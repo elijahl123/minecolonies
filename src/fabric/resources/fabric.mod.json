@@ -3,7 +3,7 @@
   "id": "minecolonies",
   "version": "${version}",
   "name": "MineColonies (Fabric)",
-  "description": "Unofficial Fabric 26.3 port of MineColonies, bundling Structurize, BlockUI and Domum Ornamentum. Not supported by the MineColonies team.",
+  "description": "Unofficial Fabric 26.4.1 port of MineColonies, bundling Structurize, BlockUI and Domum Ornamentum. Not supported by the MineColonies team.",
   "authors": ["LDT Team"],
   "contact": {
     "homepage": "https://minecolonies.com",
@@ -30,7 +30,7 @@
   "accessWidener": "minecolonies.classtweaker",
   "depends": {
     "fabricloader": ">=0.20.1",
-    "minecraft": "~26.3",
+    "minecraft": "~26.4.1",
     "java": ">=25",
     "fabric-api": "*"
   },

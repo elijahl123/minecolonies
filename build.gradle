@@ -52,6 +52,18 @@ sourceSets {
     }
 }
 
+// Optional integrations (JEI, JourneyMap, Mod Menu). -PoptionalIntegrations=false builds without them, for when their mavens
+// can't be reached or they have no release for this Minecraft version yet.
+def optionalIntegrations = project.findProperty('optionalIntegrations')?.toString() != 'false'
+if (!optionalIntegrations) {
+    sourceSets.main.java {
+        exclude 'com/minecolonies/core/compatibility/jei/**'
+        exclude 'com/minecolonies/core/compatibility/journeymap/**'
+        exclude 'com/ldtteam/domumornamentum/jei/**'
+        exclude 'com/ldtteam/shim/fabric/client/config/ShimModMenuIntegration.java'
+    }
+}
+
 loom {
     accessWidenerPath = file('src/fabric/resources/minecolonies.classtweaker')
 
@@ -155,10 +167,12 @@ dependencies {
     compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
 
     // Optional integrations - compiled against, but not required at runtime.
-    compileOnly "mezz.jei:jei-${project.jei_mc_version}-fabric-api:${project.jei_version}"
-    compileOnly "info.journeymap:journeymap-api-fabric:${project.journeymap_api_version}"
-    // Mod Menu: the config screen entry (modmenu entrypoint, com.ldtteam.shim.fabric.client.config.ShimModMenuIntegration).
-    compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    if (optionalIntegrations) {
+        compileOnly "mezz.jei:jei-${project.jei_mc_version}-fabric-api:${project.jei_version}"
+        compileOnly "info.journeymap:journeymap-api-fabric:${project.journeymap_api_version}"
+        // Mod Menu: the config screen entry (modmenu entrypoint, com.ldtteam.shim.fabric.client.config.ShimModMenuIntegration).
+        compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    }
 }
 
 // en_us.json is git-ignored (Crowdin uses it as the translation source) and generated: hand-written strings (manual_en_us.json) plus the
