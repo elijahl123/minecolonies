@@ -1,4 +1,4 @@
-# Fabric 26.3 port: manual test plan
+# Fabric 26.4.1 port: manual test plan
 
 Work through the tests in order: later tests depend on earlier ones. For each test, tick the box if the **Expected** result happens. If anything goes wrong, note the test number and send:
 
@@ -151,7 +151,7 @@ There is no `buildForge`: this port has no NeoForge/Forge build.
 
 - [ ] Expected: the recipe can be added, the worker crafts it when requested, and the recipe list shows proper item icons.
 
-**E3. JEI** (only if you install JEI for Fabric 26.3 into `run/mods`)
+**E3. JEI** (not in the 26.4.1 build yet; only if you build with the optional integrations and install JEI into `run/mods`)
 
 - [ ] Expected: MineColonies recipe categories appear in JEI with no errors.
 

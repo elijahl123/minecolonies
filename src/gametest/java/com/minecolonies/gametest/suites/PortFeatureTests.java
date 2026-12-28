@@ -493,6 +493,23 @@ public class PortFeatureTests
     /**
      * Every double rack among the positions pairs with the rack it faces, and both see each other as the other half of the inventory.
      */
+
+    /**
+     * PRT-07: a new stack of every item of the mod and its libraries is a valid recipe result. Since 26.4 a recipe gives nothing if its
+     * result doesn't pass {@code ItemStack#validateStrict}, which rejects items with a maximum damage of 0.
+     */
+    @GameTest(maxTicks = 100)
+    public void prt07_itemsAreValidRecipeResults(final GameTestHelper helper)
+    {
+        final List<String> invalid = new ArrayList<>();
+        BuiltInRegistries.ITEM.listElements()
+          .filter(item -> List.of("minecolonies", "structurize", "domum_ornamentum", "blockui").contains(item.key().identifier().getNamespace()))
+          .forEach(item -> ItemStack.validateStrict(new ItemStack(item)).error()
+            .ifPresent(error -> invalid.add(item.key().identifier() + ": " + error.message())));
+        helper.assertTrue(invalid.isEmpty(), "items that no recipe can give: " + invalid);
+        helper.succeed();
+    }
+
     private static void assertRacksConsistent(final GameTestHelper helper, final List<BlockPos> positions, final String what)
     {
         final ServerLevel level = helper.getLevel();

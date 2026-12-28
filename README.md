@@ -17,19 +17,19 @@ It also includes specialized buildings such as the Warehouse, House, Town Hall, 
 #### Website:
 https://www.minecolonies.com/
 
-## Fabric 26.3 port (`fabric` branch)
+## Fabric 26.4.1 port
 
-> **Unofficial and unsupported.** This branch is an AI-assisted port of MineColonies to Fabric for Minecraft 26.3. It is not made, endorsed or supported by the MineColonies team. Please don't report its bugs to the MineColonies issue tracker or Discord.
+> **Unofficial and unsupported.** This branch is an AI-assisted port of MineColonies to Fabric for Minecraft 26.4.1. It is not made, endorsed or supported by the MineColonies team. Please don't report its bugs to the MineColonies issue tracker or Discord.
 
-It is based on upstream MineColonies `version/1.21` (NeoForge 1.21.1). Structurize, BlockUI and Domum Ornamentum are bundled into the same jar (their sources are in [`vendor/`](vendor/SOURCES.txt)), and the NeoForge APIs MineColonies uses are re-implemented on Fabric by a compatibility layer in `src/fabric/java/com/ldtteam/shim`.
+It started from the unofficial Fabric 26.3 port [CP02A/Minecraft-Mod-Minecolonies](https://github.com/CP02A/Minecraft-Mod-Minecolonies), which is based on upstream MineColonies `version/1.21` (NeoForge 1.21.1). Structurize, BlockUI and Domum Ornamentum are bundled into the same jar (their sources are in [`vendor/`](vendor/SOURCES.txt)), and the NeoForge APIs MineColonies uses are re-implemented on Fabric by a compatibility layer in `src/fabric/java/com/ldtteam/shim`.
 
 ### Fabric or NeoForge: which jar?
 
-This branch builds **one jar, for Fabric only**: `minecolonies-fabric-<version>.jar` for Minecraft 26.3. It does not run on NeoForge, and there is no combined Fabric + NeoForge jar. The two loaders also target different Minecraft versions here (26.3 vs. 1.21.1).
+This branch builds **one jar, for Fabric only**: `minecolonies-fabric-<version>.jar` for Minecraft 26.4.1. It does not run on NeoForge, and there is no combined Fabric + NeoForge jar. The two loaders also target different Minecraft versions here (26.4.1 vs. 1.21.1).
 
 | You play on | Use |
 |---|---|
-| Fabric, Minecraft 26.3 | this branch (`./gradlew build`) |
+| Fabric, Minecraft 26.4.1 | this branch |
 | NeoForge, Minecraft 1.21.1 | the official MineColonies releases ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/minecolonies/files/all)) together with Structurize, BlockUI and Domum Ornamentum |
 
 Only one jar is needed on Fabric: Structurize, BlockUI and Domum Ornamentum are inside it, so don't install them separately.
@@ -37,14 +37,22 @@ Only one jar is needed on Fabric: Structurize, BlockUI and Domum Ornamentum are 
 ### Build it in one command
 
 ```sh
-./gradlew build
+./gradlew build -PoptionalIntegrations=false
 ```
 
-(On Windows, `gradlew build` in cmd or PowerShell.) The build compiles the mod and runs the isolation checks, not the game tests (see below). The mod jar ends up in `build/libs/minecolonies-fabric-<version>.jar`. Put it in your `mods` folder with [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft 26.3. The same jar works on clients and dedicated servers.
+(On Windows, `gradlew` instead of `./gradlew` in cmd or PowerShell. The option is explained [below](#build-without-jei-journeymap-and-mod-menu).) The build compiles the mod and runs the isolation checks, not the game tests (see below). The mod jar ends up in `build/libs/minecolonies-fabric-<version>.jar`. Put it in your `mods` folder with [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft 26.4.1. The same jar works on clients and dedicated servers.
 
-Requirements: any JDK 17 or newer to start the Gradle wrapper, plus an internet connection on the first run. Minecraft 26.3 needs Java 25, and Gradle downloads a Java 25 JDK automatically if you don't have one. The first build takes several minutes because it downloads and sets up Minecraft.
+Requirements: any JDK 17 or newer to start the Gradle wrapper, plus an internet connection on the first run. Minecraft 26.4.1 needs Java 25, and Gradle downloads a Java 25 JDK automatically if you don't have one. The first build takes several minutes because it downloads and sets up Minecraft.
 
 `src/main/resources/assets/minecolonies/lang/en_us.json` is not in git: the Gradle task `mergeTranslations` (run by every build and run task) generates it from `manual_en_us.json` and the datagen lang files, as the NeoForge build did. Without it MineColonies crashes at start, so keep the task and don't commit the file.
+
+### Build without JEI, JourneyMap and Mod Menu
+
+```sh
+./gradlew build -PoptionalIntegrations=false
+```
+
+This leaves out the code for these three mods and doesn't need their download sites. It is the only build that has been compiled and tested on 26.4.1. Pass the same option to the test tasks.
 
 ### Development and testing
 
@@ -61,10 +69,11 @@ Back up the world first. When the world is loaded, the port moves the old colony
 
 ### Status and known limitations
 
-- **Tested so far:** a dedicated server starts, generates a world and saves; in the client: founding a colony, placing and upgrading huts with the build tool, blueprint previews, citizen windows and requests, building windows, and citizens working. Raids, every job and long-running colonies are not play-tested yet. Expect bugs.
-- **Not available on Fabric:** Dynamic Trees and Tinkers' Construct integrations (those mods have no Fabric versions). JEI and Journeymap integrations are compiled in but untested in-game; on dedicated servers JEI's crafter categories get their recipes from the server (vanilla and other mods' recipe types).
+- **Tested on 26.4.1:** the automated server game tests and UI tests (see below), without JEI, JourneyMap and Mod Menu and without sound. Nobody has played it for longer yet.
+- **Tested by hand on 26.3:** a dedicated server starts, generates a world and saves; in the client: founding a colony, placing and upgrading huts with the build tool, blueprint previews, citizen windows and requests, building windows, and citizens working. Raids, every job and long-running colonies are not play-tested yet. Expect bugs.
+- **Not available on Fabric:** Dynamic Trees and Tinkers' Construct integrations (those mods have no Fabric versions). The JEI, JourneyMap and Mod Menu integrations have not been ported to 26.4.1: build with `-PoptionalIntegrations=false`, which leaves them out (a build with them has not been tried on 26.4.1). Once they are in, on dedicated servers JEI's crafter categories get their recipes from the server (vanilla and other mods' recipe types).
 - **Other differences from NeoForge:** workers ignore the NeoForge "prevent remote movement" flag on dropped items (Fabric has no equivalent), citizen equipment changes are synced by vanilla immediately instead of at most once per second, and some Structurize placeholder blocks fall back to dirt.
-- **Settings screen:** install [Mod Menu](https://modrinth.com/mod/modmenu) (optional) to get the in-game settings: MineColonies' entry in its mod list opens the settings of MineColonies and Structurize (client, common and server settings, saved to the same files in `config/` and `<world>/serverconfig/`). Server settings can be changed only in a singleplayer world; in the main menu and on a server they are shown read-only. Without Mod Menu, edit the files directly.
+- **Settings screen** (only in a build with the optional integrations): install [Mod Menu](https://modrinth.com/mod/modmenu) (optional) to get the in-game settings: MineColonies' entry in its mod list opens the settings of MineColonies and Structurize (client, common and server settings, saved to the same files in `config/` and `<world>/serverconfig/`). Server settings can be changed only in a singleplayer world; in the main menu and on a server they are shown read-only. Without Mod Menu, edit the files directly.
 - Remaining smaller gaps are marked `FABRIC-PORT TODO` in the code (`grep -rn "FABRIC-PORT TODO" src vendor`).
 
 ## For Users

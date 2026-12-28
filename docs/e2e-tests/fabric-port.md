@@ -303,3 +303,19 @@ slab was ever accepted.
 - The brick extra slab satisfies the request (`Stack#matches`); the red brick extra one does not.
 
 **Time budget:** 100 ticks (finishes in its first tick).
+
+---
+
+## PRT-07 Items are valid recipe results
+
+**Tests:** every item of MineColonies, Structurize, Domum Ornamentum and BlockUI passes vanilla's `ItemStack#validateStrict`. Since 26.4
+a recipe gives nothing if its result doesn't, and an item with a maximum damage of 0 counts as broken. That affected the rally banner,
+the scepter (scan tool), the tag tool and the scan analyzer, which used `durability(0)` as "doesn't stack".
+
+**What happens**
+1. A new stack of each item is validated.
+
+**Passes when**
+- No item is rejected.
+
+**Time budget:** 100 ticks (finishes in its first tick).

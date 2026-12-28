@@ -1,5 +1,5 @@
 #!/usr/bin/env groovy
-// Standard pipeline shared by all Fabric 26.3 port projects (the same file in every repo).
+// Standard pipeline shared by all Fabric port projects (the same file in every repo).
 //
 // Every build: compile the Fabric jar, compile the NeoForge jar (only if the project has a `buildForge` task),
 // then run the non-UI tests (`nonUiTest`: unit tests, headless game tests, checks).

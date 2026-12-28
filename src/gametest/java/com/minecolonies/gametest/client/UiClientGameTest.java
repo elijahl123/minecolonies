@@ -162,11 +162,13 @@ public class UiClientGameTest implements FabricClientGameTest
                 runCase("UI-06", "Post box request window", true, shots -> postBox(context, colony, shots));
                 runCase("UI-07", "Warehouse window", true, shots -> warehouse(context, server, colony, shots));
                 runCase("UI-11", "Child citizen proportions", true, shots -> childCitizen(context, server, colony, shots));
+                runCase("UI-20", "Banner picker", true, shots -> PortRenderingUiTests.bannerPicker(context, colony, shots));
+                runCase("UI-19", "Rack and crafting teaching windows", true, shots -> PortRenderingUiTests.containers(context, server, colony, shots));
             }
             else
             {
                 final String reason = "UI colony setup did not finish: " + (UiBridge.setupError != null ? UiBridge.setupError : server.computeOnServer(s -> run.report()));
-                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11"))
+                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11", "UI-19", "UI-20"))
                 {
                     if (E2EMode.uiTestSelected(id))
                     {
@@ -175,6 +177,9 @@ public class UiClientGameTest implements FabricClientGameTest
                 }
             }
 
+            // These move the player away from the colony, so they come after its tests.
+            runCase("UI-17", "Blueprint preview in the world", true, shots -> PortRenderingUiTests.blueprintPreview(context, server, shots));
+            runCase("UI-18", "Architect's cutter and placement preview", true, shots -> PortRenderingUiTests.architectsCutter(context, server, shots));
             runCase("UI-10", "Spear item renders in 3D", true, shots -> spear(context, server, shots));
 
             closeScreen(context);

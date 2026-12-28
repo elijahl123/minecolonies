@@ -5,6 +5,12 @@
 This is the summary of all end-to-end test work. Details per group are in the [group protocols](#group-protocols). The bugs found in the
 original MineColonies and Structurize code are written up for reporting in [Upstream-bugs.md](../Upstream-bugs.md).
 
+> This protocol describes the work on Minecraft 26.3. The tests were ported to 26.4.1 later; on 2026-12-28 they ran on Linux with
+> `-PoptionalIntegrations=false`. UI-14 failed because it needs Mod Menu.
+> Every other test passed, but three server tests timed out once each in full runs and passed when run again (cause not found):
+> `bld07_decorationWithEntitiesMaterialList` and `crf06_alchemistHarvests` (while the UI tests ran at the same time) and
+> `gat06_netherWorkerReturnsAfterTravel`.
+
 ## Summary
 
 - **Date:** 2026-11-12 to 2026-11-13.

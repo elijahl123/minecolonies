@@ -83,8 +83,8 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
      */
     public static Properties defaultProperties(final Properties properties)
     {
-        // FABRIC-PORT: setNoRepair() removed in 26.x; durability 0 items are not repairable anyway
-        return properties.durability(0)
+        // FABRIC-PORT: was durability(0).setNoRepair(); since 26.4 an item with a maximum damage of 0 counts as broken and its recipe gives nothing
+        return properties.stacksTo(1)
             .rarity(Rarity.UNCOMMON)
             .component(ModDataComponents.SCAN_TOOL.get(), ScanToolData.EMPTY);
     }

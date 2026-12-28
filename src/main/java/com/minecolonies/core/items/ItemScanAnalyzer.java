@@ -54,7 +54,7 @@ public class ItemScanAnalyzer extends AbstractItemWithPosSelector
       @NotNull final String name,
       final Item.Properties properties)
     {
-        super(properties.durability(0)
+        super(properties.stacksTo(1)
             .component(net.minecraft.core.component.DataComponents.REPAIRABLE, null)
             .rarity(Rarity.UNCOMMON)
             .component(ModDataComponents.POS_SELECTION.get(), PosSelection.EMPTY));

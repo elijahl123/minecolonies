@@ -461,3 +461,83 @@ changes while the same item stays selected (scan tool slot switched), the name s
 **Screenshots:** `ui16-scan-tool-highlight.png`, `ui16-tag-substitution-highlight.png`.
 
 **Time budget:** about 3 seconds.
+
+---
+
+## UI-17 Blueprint preview
+
+**Tests:** Structurize's previews in the world are drawn: a blueprint and a selection box. Code: `client/PortRenderingUiTests`, like
+UI-18 to UI-20.
+
+**Setup**
+- The test world (no colony needed). The player looks at a free spot in the air.
+
+**What happens**
+1. Queues the preview of `fundamentals/builder1` and a box around it.
+2. Sets the preview to half transparent.
+3. Turns on Minecraft's "Improved Transparency".
+
+**Passes when**
+- Each picture differs clearly from the one without a preview, and the see-through one from the opaque one. The rest is for the eye.
+
+**Screenshots:** `ui17-no-preview.png`, `ui17-preview-opaque.png`, `ui17-preview-transparent.png`, `ui17-preview-improved-transparency.png`.
+
+**Time budget:** about 7 seconds.
+
+---
+
+## UI-18 Architect's cutter
+
+**Tests:** the cutter window works with the mouse, and a held Domum Ornamentum panel shows where it will be placed.
+
+**Setup**
+- An architect's cutter on a floor in the air; the player has oak planks and deepslate.
+
+**What happens**
+1. Opens the cutter, selects the timber frames, clicks the materials into the two slots.
+2. Holds a panel made of oak planks.
+
+**Passes when**
+- The cutter offers a block, and the client shows the same one as the server.
+- The middle of the picture changes when the panel is held.
+
+**Screenshots:** `ui18-cutter-empty.png`, `ui18-cutter-materials.png`, `ui18-no-placement-preview.png`, `ui18-placement-preview.png`.
+
+**Time budget:** about 8 seconds.
+
+---
+
+## UI-19 Rack and crafting teaching
+
+**Tests:** container windows, whose slots became widgets in 26.4, react to the mouse.
+
+**Setup**
+- A rack with 5 diamonds on a floor in the air; the shared UI colony's builder's hut.
+
+**What happens**
+1. Opens the rack, clicks the diamonds and a hotbar slot.
+2. Opens the crafting window of the builder's hut and puts an oak log into the grid.
+
+**Passes when**
+- The diamonds are in the player's hotbar on the server.
+- The crafting window's result is oak planks.
+
+**Screenshots:** `ui19-rack.png`, `ui19-rack-item-moved.png`, `ui19-crafting-teaching.png`.
+
+**Time budget:** about 8 seconds.
+
+---
+
+## UI-20 Banner picker
+
+**Tests:** the colony flag window (a plain Minecraft screen) draws its flag and pattern buttons.
+
+**What happens**
+1. Opens `WindowBannerPicker` from the town hall view, selects layer 1 and the first pattern.
+
+**Passes when**
+- The window opens and the buttons can be clicked. The pictures are for the eye.
+
+**Screenshots:** `ui20-banner-picker.png`, `ui20-banner-picker-patterns.png`, `ui20-banner-picker-pattern-chosen.png`.
+
+**Time budget:** about 3 seconds.

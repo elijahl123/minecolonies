@@ -226,6 +226,7 @@ Details: [e2e-tests/fabric-port.md](e2e-tests/fabric-port.md)
 | [FAB-08](e2e-tests/fabric-port.md#fab-08-tag-conditions-see-the-loaded-tags) | Tag conditions see the loaded tags | `tag_empty` conditions in MineColonies data see the loaded tags. | ✅ Passing |
 | [PRT-01](e2e-tests/fabric-port.md#prt-01-solid-placeholders-follow-the-worldgen-surface-rules) | Solid placeholders follow the worldgen surface rules | A pasted solid placeholder becomes the block the biome's surface rule gives (nylium in Nether forests). | ✅ Passing |
 | [PRT-02](e2e-tests/fabric-port.md#prt-02-domum-ornamentum-blocks-sound-like-their-material) | Domum Ornamentum blocks sound like their material | Place, step and fall sounds of Domum blocks are those of their main material. | ✅ Passing |
+| [PRT-07](e2e-tests/fabric-port.md#prt-07-items-are-valid-recipe-results) | Items are valid recipe results | Every item of the mod can be the result of a recipe (26.4 rejects items with a maximum damage of 0). | ✅ Passing |
 
 ## User interface
 
@@ -246,6 +247,10 @@ Details: [e2e-tests/ui.md](e2e-tests/ui.md). Run with `./gradlew runClientGameTe
 | [UI-11](e2e-tests/ui.md#ui-11-child-citizen-proportions) | Child citizen proportions | Child citizens (and their armor) are drawn with child proportions, adults full size. | ✅ Passing |
 | [UI-12](e2e-tests/ui.md#ui-12-jei-draws-blocks-in-3d) | JEI draws blocks in 3D | The JEI categories' block drawing shows each block state as a turned 3D model. | ✅ Passing |
 | [UI-13](e2e-tests/ui.md#ui-13-jei-crafter-recipes-from-synced-recipes) | JEI crafter recipes from synced recipes | On a dedicated server, the crafter recipes built from the client's recipes (Fabric sync plus MineColonies' payload, incl. another mod's serializer) equal the server's. | ✅ Passing |
-| [UI-14](e2e-tests/ui.md#ui-14-config-screen-client-settings) | Config screen: client settings | The config screen (Mod Menu) saves client values to the config file; server settings are read-only in the main menu. | ✅ Passing |
+| [UI-14](e2e-tests/ui.md#ui-14-config-screen-client-settings) | Config screen: client settings | The config screen (Mod Menu) saves client values to the config file; server settings are read-only in the main menu. | ❌ Fails in a build without Mod Menu |
 | [UI-15](e2e-tests/ui.md#ui-15-config-screen-server-settings) | Config screen: server settings | In a singleplayer world server values changed in the config screen reach the server and its serverconfig file. | ✅ Passing |
 | [UI-16](e2e-tests/ui.md#ui-16-structurize-highlight-tips) | Structurize highlight tips | The selected item name shows the scan tool's slot and the tag substitution's block. | ✅ Passing |
+| [UI-17](e2e-tests/ui.md#ui-17-blueprint-preview) | Blueprint preview | A blueprint preview and a selection box are drawn in the world, opaque and see-through. | ✅ Passing |
+| [UI-18](e2e-tests/ui.md#ui-18-architects-cutter) | Architect's cutter | The cutter takes materials by mouse and gives the block; a held panel shows its placement preview. | ✅ Passing |
+| [UI-19](e2e-tests/ui.md#ui-19-rack-and-crafting-teaching) | Rack and crafting teaching | Items move between rack and inventory by mouse; a recipe can be laid out in a hut's crafting window. | ✅ Passing |
+| [UI-20](e2e-tests/ui.md#ui-20-banner-picker) | Banner picker | The colony flag window draws the flag and patterns, and a pattern can be chosen. | ✅ Passing |

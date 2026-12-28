@@ -51,7 +51,7 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      */
     public ItemBannerRallyGuards(final Properties properties)
     {
-        super("banner_rally_guards", properties.stacksTo(1).durability(0));
+        super("banner_rally_guards", properties.stacksTo(1));
     }
 
     @NotNull
