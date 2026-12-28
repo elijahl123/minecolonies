@@ -111,19 +111,6 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
         return level().getGameTime() - lastHorizontalCollision < 10;
     }
 
-
-    @Override
-    protected void removeFrost()
-    {
-
-    }
-
-    @Override
-    protected void tryAddFrost()
-    {
-
-    }
-
     @Override
     public void onInsideBubbleColumn(boolean down)
     {

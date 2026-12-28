@@ -9,7 +9,7 @@ public abstract class AbstractBlockTrapdoor<B extends AbstractBlockTrapdoor<B>> 
 {
     public AbstractBlockTrapdoor(final Properties properties)
     {
-        super(BlockSetType.OAK, properties);
+        super(BlockSetType.DEFAULT_WOOD, properties);
     }
 
     @Override

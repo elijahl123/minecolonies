@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.citizen;
 
+import java.util.Optional;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.*;
@@ -1249,10 +1250,10 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     private float lastBlockedDamage = 0;
 
     @Override
-    public float applyItemBlocking(final ServerLevel level, final DamageSource source, final float damage)
+    public Optional<Float> applyItemBlocking(final ServerLevel level, final DamageSource source, final float damage)
     {
-        final float blocked = super.applyItemBlocking(level, source, damage);
-        lastBlockedDamage = blocked;
+        final Optional<Float> blocked = super.applyItemBlocking(level, source, damage);
+        lastBlockedDamage = blocked.orElse(0F);
         return blocked;
     }
 

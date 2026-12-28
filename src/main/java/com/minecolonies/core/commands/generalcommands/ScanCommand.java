@@ -249,15 +249,11 @@ public class ScanCommand extends AbstractCommand
             }
         }
 
-        final StructureTemplateManager structuretemplatemanager = ((ServerLevel) world).getStructureTemplateManager();
         final BlockPos newZero = new BlockPos(zero.getX(), Math.max(zero.getY(), lowestY - 1), zero.getZ());
         final int yDif = newZero.getY() - zero.getY();
-        StructureTemplate structuretemplate;
         try
         {
-            final Identifier location = Identifier.fromNamespaceAndPath(Constants.MOD_ID, fileName.replace(".blueprint", "").replace(" ", "").toLowerCase(Locale.US));
-            structuretemplate = structuretemplatemanager.getOrCreate(location);
-            structuretemplate.fillFromWorld(world, newZero, new BlockPos(box.getXSpan(), box.getYSpan() - yDif, box.getZSpan()), false, java.util.List.of(Blocks.STRUCTURE_VOID));
+            final StructureTemplate structuretemplate = StructureTemplate.createFromWorld((ServerLevel) world, newZero, new BlockPos(box.getXSpan(), box.getYSpan() - yDif, box.getZSpan()), player.getScoreboardName(), false, java.util.List.of(Blocks.STRUCTURE_VOID));
             new SaveStructureNBTMessage(structuretemplate.save(new CompoundTag()), fileName.replace(".blueprint", ".nbt").toLowerCase(Locale.US)).sendToPlayer((ServerPlayer) player);
         }
         catch (final IdentifierException resLocEx)

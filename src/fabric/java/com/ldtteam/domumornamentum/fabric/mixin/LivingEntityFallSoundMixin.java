@@ -1,5 +1,7 @@
 package com.ldtteam.domumornamentum.fabric.mixin;
 
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.ldtteam.domumornamentum.fabric.MaterialSoundTypes;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -18,13 +20,13 @@ public abstract class LivingEntityFallSoundMixin
 {
     @WrapOperation(
         method = "playBlockFallSound",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getSoundType()Lnet/minecraft/world/level/block/SoundType;")
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getSounds(Lnet/minecraft/world/level/LevelReader;)Lnet/minecraft/world/level/block/sounds/BlockSoundSet;")
     )
-    private SoundType domum$materialFallSound(final BlockState state, final Operation<SoundType> original)
+    private BlockSoundSet domum$materialFallSound(final BlockState state, final LevelReader reader, final Operation<BlockSoundSet> original)
     {
         final LivingEntity self = (LivingEntity) (Object) this;
         // Same position as vanilla's lookup: floor(x), floor(y - 0.2), floor(z).
         final BlockPos pos = BlockPos.containing(self.getX(), self.getY() - 0.2F, self.getZ());
-        return MaterialSoundTypes.get(original.call(state), state, self.level(), pos, self);
+        return MaterialSoundTypes.get(original.call(state, reader), state, self.level(), pos, self);
     }
 }

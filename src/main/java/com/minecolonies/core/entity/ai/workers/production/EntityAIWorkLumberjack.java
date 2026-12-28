@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.production;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.compatibility.Compatibility;
 import com.minecolonies.api.entity.ai.statemachine.AITarget;
@@ -844,13 +845,9 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
                 final Block block = ((BlockItem) stack.getItem()).getBlock();
                 placeSaplings(saplingSlot, stack, block);
 
-                final SoundType soundType = world.getBlockState(location).getSoundType();
-                world.playSound(null,
-                  this.worker.blockPosition(),
-                  soundType.getPlaceSound(),
-                  SoundSource.BLOCKS,
-                  soundType.getVolume(),
-                  soundType.getPitch());
+                final BlockSoundSet sounds = world.getBlockState(location).getSounds(world);
+                sounds.placeSound()
+                  .ifPresent(sound -> world.playSound(null, this.worker.blockPosition(), sound, SoundSource.BLOCKS, sounds.volume(), sounds.pitch()));
             }
 
             worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);

@@ -6,6 +6,7 @@
   "mixins": [
     "entity.AbstractArrowShouldFallMixin",
     "entity.AbstractHorseAccessor",
+    "entity.LivingEntityFrostMixin",
     "entity.MobAccessor",
     "entity.AbstractFurnaceBlockEntityInvoker",
     "entity.BrewingStandBlockEntityAccessor",

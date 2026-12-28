@@ -1,5 +1,7 @@
 package com.ldtteam.domumornamentum.fabric.mixin.client;
 
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.ldtteam.domumornamentum.fabric.MaterialSoundTypes;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -18,10 +20,10 @@ public abstract class ClientLevelHitSoundMixin
 {
     @WrapOperation(
         method = "playBreakingSound",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getSoundType()Lnet/minecraft/world/level/block/SoundType;")
+        at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getSounds(Lnet/minecraft/world/level/LevelReader;)Lnet/minecraft/world/level/block/sounds/BlockSoundSet;")
     )
-    private SoundType domum$materialHitSound(final BlockState state, final Operation<SoundType> original, final BlockPos pos, final BlockState blockState)
+    private BlockSoundSet domum$materialHitSound(final BlockState state, final LevelReader reader, final Operation<BlockSoundSet> original, final BlockPos pos, final BlockState blockState)
     {
-        return MaterialSoundTypes.get(original.call(state), state, (ClientLevel) (Object) this, pos, null);
+        return MaterialSoundTypes.get(original.call(state, reader), state, (ClientLevel) (Object) this, pos, null);
     }
 }

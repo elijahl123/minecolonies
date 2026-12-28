@@ -1,5 +1,6 @@
 package com.ldtteam.structurize.blockentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.api.Log;
 import com.ldtteam.structurize.component.CapturedBlock;
@@ -211,7 +212,7 @@ public class BlockEntityTagSubstitution extends BlockEntity implements IBlueprin
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(final HolderGetter.Provider provider)
     {
         return saveCustomOnly(provider);
     }

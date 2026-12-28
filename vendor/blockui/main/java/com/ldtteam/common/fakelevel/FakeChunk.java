@@ -110,9 +110,9 @@ public class FakeChunk extends LevelChunk
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int x, int y, int z)
+    public Holder<Biome> getBiome(int x, int y, int z)
     {
-        return fakeLevel.getNoiseBiome(x, y, z);
+        return fakeLevel.getBiome(x, y, z);
     }
 
     @Override

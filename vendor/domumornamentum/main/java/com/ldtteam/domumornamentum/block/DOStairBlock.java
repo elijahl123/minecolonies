@@ -128,7 +128,7 @@ public class DOStairBlock extends Block implements SimpleWaterloggedBlock
                                     direction != Direction.DOWN && (direction == Direction.UP || !(p_56872_.getClickLocation().y - (double) blockpos.getY() > 0.5D))
                                       ? Half.BOTTOM
                                       : Half.TOP)
-                                  .setValue(WATERLOGGED, Boolean.valueOf(fluidstate.getType() == Fluids.WATER));
+                                  .setValue(WATERLOGGED, Boolean.valueOf(fluidstate.isSourceOfType(Fluids.WATER)));
         return blockstate.setValue(SHAPE, getStairsShape(blockstate, p_56872_.getLevel(), blockpos));
     }
 

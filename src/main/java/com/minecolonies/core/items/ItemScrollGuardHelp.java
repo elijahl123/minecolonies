@@ -140,7 +140,7 @@ public class ItemScrollGuardHelp extends AbstractItemScroll
                 }
             }
 
-            SoundUtils.playSoundForPlayer(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.3f, 1.0f);
+            SoundUtils.playSoundForPlayer(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), 0.3f, 1.0f);
         }
 
 

@@ -78,7 +78,7 @@ public final class FireworkUtils
         final ItemStack fireworkItem = new ItemStack(Items.FIREWORK_ROCKET);
         List<FireworkExplosion> list = new ArrayList<>();
 
-        final int[] dyeColors = Arrays.stream(DyeColor.values()).mapToInt(DyeColor::getFireworkColor).toArray();
+        final int[] dyeColors = Arrays.stream(DyeColor.values()).mapToInt(FireworkExplosion.DEFAULT_COLOR_TINTS::pick).toArray();
 
         for (int i = 0; i < explosionAmount; i++)
         {

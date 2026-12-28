@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.connections.ColonyConnectionNode;
 import com.minecolonies.api.colony.IColony;
@@ -170,7 +171,7 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(final HolderGetter.Provider provider)
     {
         return this.saveWithoutMetadata(provider);
     }

@@ -29,7 +29,7 @@ public class EnumArgument<T extends Enum<T>> implements SerializableArgument.Con
     private static final Codec<EnumArgument<?>> CODEC = Codec.STRING.comapFlatMap(EnumArgument::byClassName, arg -> arg.enumClass.getName());
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static final SerializableArgument.Type<EnumArgument<?>> TYPE = new SerializableArgument.Type(
-            CODEC.fieldOf("enum"), ByteBufCodecs.fromCodec(CODEC));
+            CODEC.fieldOf("enum"), ByteBufCodecs.fromCodecTrusted(CODEC));
 
     private static final Dynamic2CommandExceptionType INVALID_ENUM = new Dynamic2CommandExceptionType(
             (found, constants) -> Component.translatable("commands.neoforge.arguments.enum.invalid", constants, found));

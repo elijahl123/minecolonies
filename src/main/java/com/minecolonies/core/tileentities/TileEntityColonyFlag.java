@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -94,6 +95,6 @@ public class TileEntityColonyFlag extends BlockEntity
     }
 
     @Override
-    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider) { return this.saveWithoutMetadata(provider); }
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider) { return this.saveWithoutMetadata(provider); }
 
 }

@@ -1,7 +1,7 @@
 package com.ldtteam.blockui.util;
 
 import com.ldtteam.blockui.mod.Log;
-import net.minecraft.util.Util;
+import net.minecraft.util.DevUtil;
 import com.ldtteam.shim.fml.loading.FMLEnvironment;
 import java.util.Objects;
 
@@ -23,7 +23,7 @@ public class SafeError
         }
         else
         {
-            throw Util.pauseInIde(exception);
+            throw DevUtil.pauseInIde(exception);
         }
     }
 

@@ -182,7 +182,7 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
 
         worker.decreaseSaturationForContinuousAction();
         studyPos = null;
-        worker.queueSound(SoundEvents.BOOK_PAGE_TURN, worker.blockPosition().above(), 80, 15, 0.25f, 1.5f);
+        worker.queueSound(SoundEvents.BOOK_PAGE_TURN.value(), worker.blockPosition().above(), 80, 15, 0.25f, 1.5f);
 
         setDelay(STUDY_DELAY);
         return getState();

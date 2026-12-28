@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
@@ -281,7 +282,7 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
         return saveWithoutMetadata(provider);
     }
@@ -488,7 +489,7 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
                                 int i;
                                 for (i = 0; i < Math.min(lines.size(), 3); i++)
                                 {
-                                    mutableText.setLine(i, Component.literal(lines.get(i).getString()));
+                                    mutableText.setLine(i, Component.literal(lines.get(i).getString(FormattedText.DEFAULT_MAX_ITERATION)));
                                 }
 
                                 mutableText.setLine(i, Component.literal(buildingView.getBuildingLevel() + ""));

@@ -72,7 +72,7 @@ public class BarrelBlock extends AbstractBlock<BarrelBlock> implements SimpleWat
     {
         FluidState fluidstate = context.getLevel().getFluidState(context.getClickedPos());
         return Objects.requireNonNull(super.getStateForPlacement(context))
-                 .setValue(HORIZONTAL_FACING, context.getHorizontalDirection()).setValue(WATERLOGGED, fluidstate.getType() == Fluids.WATER);
+                 .setValue(HORIZONTAL_FACING, context.getHorizontalDirection()).setValue(WATERLOGGED, fluidstate.isSourceOfType(Fluids.WATER));
     }
     @Override
     public @NotNull FluidState getFluidState(BlockState state)

@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.crafting;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
@@ -275,12 +276,8 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             CitizenItemUtils.setHeldItem(worker, InteractionHand.MAIN_HAND, slot);
 
             worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
-            world.playSound(null,
-              walkTo,
-              state.getSoundType().getBreakSound(),
-              SoundSource.BLOCKS,
-              state.getSoundType().getVolume(),
-              state.getSoundType().getPitch());
+            final BlockSoundSet sounds = state.getSounds(world);
+            sounds.breakSound().ifPresent(sound -> world.playSound(null, walkTo, sound, SoundSource.BLOCKS, sounds.volume(), sounds.pitch()));
             new BlockParticleEffectMessage(walkTo, state, worker.getRandom().nextInt(7) - 1).sendToTrackingEntity(worker);
             if (worker.getRandom().nextInt(40) <= 0)
             {

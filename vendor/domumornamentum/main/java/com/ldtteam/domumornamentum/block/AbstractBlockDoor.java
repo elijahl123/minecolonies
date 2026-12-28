@@ -17,7 +17,7 @@ public abstract class AbstractBlockDoor<B extends AbstractBlockDoor<B>> extends 
      */
     public AbstractBlockDoor(final Properties properties)
     {
-        super(BlockSetType.OAK, properties);
+        super(BlockSetType.DEFAULT_WOOD, properties);
     }
 
     @Override

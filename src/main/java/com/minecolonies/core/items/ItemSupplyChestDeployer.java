@@ -224,7 +224,7 @@ public class ItemSupplyChestDeployer extends AbstractItemMinecolonies implements
             {
                 placementErrorList.add(new PlacementError(PlacementError.PlacementErrorType.NOT_WATER, pos));
             }
-            else if (!world.getBlockState(pos).getFluidState().getType().isSame(Fluids.LAVA) && !isOverworld)
+            else if (world.getBlockState(pos).getFluidState().getType() != Fluids.LAVA && !isOverworld)
             {
                 placementErrorList.add(new PlacementError(PlacementError.PlacementErrorType.NOT_WATER, pos));
             }

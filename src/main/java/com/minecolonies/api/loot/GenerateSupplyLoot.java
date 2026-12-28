@@ -37,4 +37,11 @@ public class GenerateSupplyLoot implements LootItemCondition
     {
         return MineColonies.getConfig().getCommon().generateSupplyLoot.get();
     }
+
+    @Override
+    public @org.jetbrains.annotations.Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context)
+    {
+        // Only known at runtime.
+        return null;
+    }
 }

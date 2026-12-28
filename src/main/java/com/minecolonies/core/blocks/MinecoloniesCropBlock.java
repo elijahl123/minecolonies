@@ -171,7 +171,7 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
             {
                 if (level instanceof ServerLevel serverLevel)
                 {
-                    for (final ItemStack dropStack : getDrops(state, serverLevel, pos, null))
+                    for (final ItemStack dropStack : getDrops(state, serverLevel, pos, null, null, ItemStack.EMPTY))
                     {
                         InventoryUtils.spawnItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, dropStack);
                     }

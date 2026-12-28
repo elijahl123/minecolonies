@@ -213,7 +213,8 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
                   .increment(BLOCKS_PLACED, structureAI.getWorker().getCitizenColonyHandler().getColonyOrRegister().getDay());
             }
 
-            structureAI.getWorker().queueSound(state.getSoundType().getPlaceSound(), worldPos, 10, 0);
+            state.getSounds(structureAI.getWorker().level()).placeSound()
+              .ifPresent(sound -> structureAI.getWorker().queueSound(sound.value(), worldPos, 10, 0));
         }
 
         if (state.getBlock() == ModBlocks.blockWayPoint)

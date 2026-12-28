@@ -74,7 +74,7 @@ public class ItemScrollColonyAreaTP extends AbstractItemScroll
             for (final ServerPlayer sPlayer : getAffectedPlayers(player))
             {
                 doTeleport(sPlayer, getColony(itemStack), itemStack);
-                SoundUtils.playSoundForPlayer(sPlayer, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.1f, 1.0f);
+                SoundUtils.playSoundForPlayer(sPlayer, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value(), 0.1f, 1.0f);
             }
 
             itemStack.shrink(1);

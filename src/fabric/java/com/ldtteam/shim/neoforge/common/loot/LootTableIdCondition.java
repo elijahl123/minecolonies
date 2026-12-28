@@ -66,4 +66,11 @@ public class LootTableIdCondition implements LootItemCondition
             return new LootTableIdCondition(this.targetLootTableId);
         }
     }
+
+    @Override
+    public @org.jetbrains.annotations.Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context)
+    {
+        // Only known at runtime.
+        return null;
+    }
 }

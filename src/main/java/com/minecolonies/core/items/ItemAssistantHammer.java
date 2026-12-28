@@ -1,5 +1,6 @@
 package com.minecolonies.core.items;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.ldtteam.structurize.blocks.ModBlocks;
 import com.ldtteam.structurize.placement.SimplePlacementContext;
 import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
@@ -381,13 +382,15 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                         }
 
                         // placement sound of the block being placed, also heared by other players nearby
-                        player.level()
-                            .playSound(player,
-                                workPos,
-                                blockInfo.getState().getSoundType().getPlaceSound(),
-                                SoundSource.BLOCKS,
-                                blockInfo.getState().getSoundType().getVolume() * (0.75f + ColonyConstants.rand.nextFloat(0.5f)) * 2,
-                                blockInfo.getState().getSoundType().getPitch() * (0.9f + ColonyConstants.rand.nextFloat(0.2f)));
+                        final BlockSoundSet sounds = blockInfo.getState().getSounds(player.level());
+                        sounds.placeSound()
+                            .ifPresent(sound -> player.level()
+                                .playSound(player,
+                                    workPos,
+                                    sound,
+                                    SoundSource.BLOCKS,
+                                    sounds.volume() * (0.75f + ColonyConstants.rand.nextFloat(0.5f)) * 2,
+                                    sounds.pitch() * (0.9f + ColonyConstants.rand.nextFloat(0.2f))));
 
                         return new BuildAttemptResult(true, true);
                     }

@@ -1,5 +1,6 @@
 package com.ldtteam.domumornamentum.entity.block;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.domumornamentum.block.decorative.DynamicTimberFrameBlock;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.domumornamentum.client.model.properties.ModProperties;
@@ -148,7 +149,7 @@ public class DynamicTimberFrameBlockEntity extends AbstractMateriallyTexturedBlo
     }
 
     @Override
-    public @NonNull CompoundTag getUpdateTag(final HolderLookup.@NonNull Provider registries)
+    public @NonNull CompoundTag getUpdateTag(final HolderGetter.@NonNull Provider registries)
     {
         try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
             TagValueOutput output = TagValueOutput.createWithContext(reporter, registries);

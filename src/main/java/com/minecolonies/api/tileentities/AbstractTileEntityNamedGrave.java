@@ -1,5 +1,6 @@
 package com.minecolonies.api.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -82,7 +83,7 @@ public class AbstractTileEntityNamedGrave extends BlockEntity
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
         return this.saveWithoutMetadata(provider);
     }

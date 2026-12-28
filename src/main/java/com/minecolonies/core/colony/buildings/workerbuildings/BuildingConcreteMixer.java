@@ -69,7 +69,7 @@ public class BuildingConcreteMixer extends AbstractBuilding
     {
         if (!blockState.getFluidState().isEmpty() && (blockState.isAir() || blockState.getBlock() == Blocks.WATER))
         {
-            if (blockState.getFluidState().getType() == Fluids.FLOWING_WATER && blockState.getFluidState().getAmount() <= WATER_DEPTH_SUPPORT)
+            if (blockState.getFluidState().getType() == Fluids.WATER && !blockState.getFluidState().isSource() && blockState.getFluidState().getAmount() <= WATER_DEPTH_SUPPORT)
             {
                 final List<BlockPos> fluidPos = waterPos.getOrDefault(blockState.getFluidState().getAmount(), new ArrayList<>());
                 if (!fluidPos.contains(pos))

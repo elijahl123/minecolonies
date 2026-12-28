@@ -29,7 +29,6 @@ import net.minecraft.world.level.ExplosionDamageCalculator;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -142,8 +141,6 @@ public class FakeLevel<SOURCE extends IFakeLevelBlockGetter> extends Level
             realLevel.registryAccess(),
             realLevel.dimensionTypeRegistration(),
             realLevel.isClientSide(),
-            false,
-            0,
             0);
         this.levelSource = levelSource;
         this.lightProvider = lightProvider;
@@ -477,15 +474,9 @@ public class FakeLevel<SOURCE extends IFakeLevelBlockGetter> extends Level
     }
 
     @Override
-    public Holder<Biome> getBiome(BlockPos pos)
+    public Holder<Biome> getBiome(int x, int y, int z)
     {
-        return realLevel().getBiome(worldPos.offset(pos));
-    }
-
-    @Override
-    public BiomeManager getBiomeManager()
-    {
-        return realLevel().getBiomeManager();
+        return realLevel().getBiome(worldPos.getX() + x, worldPos.getY() + y, worldPos.getZ() + z);
     }
 
     @Override
@@ -501,15 +492,9 @@ public class FakeLevel<SOURCE extends IFakeLevelBlockGetter> extends Level
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z)
+    public Holder<Biome> getUncachedBiome(int x, int y, int z)
     {
-        return realLevel().getUncachedNoiseBiome(x, y, z);
-    }
-
-    @Override
-    public Holder<Biome> getNoiseBiome(int x, int y, int z)
-    {
-        return realLevel().getNoiseBiome(x, y, z);
+        return realLevel().getUncachedBiome(x, y, z);
     }
 
     @Override

@@ -71,7 +71,7 @@ public abstract class AbstractBlockGate extends DoorBlock implements LiquidBlock
 
     public AbstractBlockGate(final String name, final float hardness, final int maxWidth, final int maxHeight)
     {
-        super(BlockSetType.SPRUCE, Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(hardness, hardness * 5).noOcclusion());
+        super(BlockSetType.DEFAULT_WOOD, Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(hardness, hardness * 5).noOcclusion());
         registerDefaultState(defaultBlockState());
         this.name = name;
         this.maxWidth = maxWidth;
@@ -520,7 +520,7 @@ public abstract class AbstractBlockGate extends DoorBlock implements LiquidBlock
         @NotNull final BlockGetter blockGetter,
         @NotNull final BlockPos pos,
         @NotNull final BlockState state,
-        @NotNull final Fluid fluid)
+        @NotNull final FluidState fluid)
     {
         return false;
     }

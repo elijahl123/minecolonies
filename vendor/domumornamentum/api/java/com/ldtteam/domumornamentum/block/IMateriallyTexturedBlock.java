@@ -118,7 +118,7 @@ public interface IMateriallyTexturedBlock
      * {@code com.ldtteam.domumornamentum.fabric.MaterialSoundTypes} (mixins in {@code com.ldtteam.domumornamentum.fabric.mixin}).
      */
     default Optional<Holder<BlockSoundSet>> getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
-        return getDOSoundType((s, l, p, e) -> s.getSoundType(), state, level, pos, entity);
+        return getDOSoundType((s, l, p, e) -> s.getSoundsAsHolder(l), state, level, pos, entity);
     }
 
     default Optional<Holder<BlockSoundSet>> getDOSoundType(final QuadFunction<BlockState, LevelReader, BlockPos, Entity, Optional<Holder<BlockSoundSet>>> inputFunction, BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
@@ -131,7 +131,7 @@ public interface IMateriallyTexturedBlock
             Block block = mtbe.getTextureData().components().get(getMainComponent().getId());
             if (block != null)
             {
-                return block.defaultBlockState().getSoundType();
+                return block.defaultBlockState().getSoundsAsHolder(level);
             }
         }
 

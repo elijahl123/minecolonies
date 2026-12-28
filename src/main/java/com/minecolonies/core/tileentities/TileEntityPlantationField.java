@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.IColony;
@@ -312,7 +313,7 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
         return this.saveWithoutMetadata(provider);
     }

@@ -61,9 +61,9 @@ public class FakeLevelChunkSection extends LevelChunkSection
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int x, int y, int z)
+    public Holder<Biome> getBiome(int x, int y, int z)
     {
-        return fakeLevel.getNoiseBiome(chunkPos.x(), yIdx * SectionPos.SECTION_SIZE, chunkPos.z());
+        return fakeLevel.getBiome(formGlobalPos(x, y, z));
     }
 
     @Override

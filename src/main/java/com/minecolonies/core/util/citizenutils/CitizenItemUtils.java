@@ -1,5 +1,7 @@
 package com.minecolonies.core.util.citizenutils;
 
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.util.*;
 import com.minecolonies.core.network.messages.client.BlockParticleEffectMessage;
@@ -170,12 +172,7 @@ public class CitizenItemUtils
                 new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), BlockParticleEffectMessage.BREAK_BLOCK)
                     .sendToTargetPoint((ServerLevel) citizen.level(), null, blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_SOUND_RANGE);
             }
-            CompatibilityUtils.getWorldFromCitizen(citizen).playSound(null,
-              blockPos,
-              blockState.getSoundType().getBreakSound(),
-              SoundSource.BLOCKS,
-              blockState.getSoundType().getVolume(),
-              blockState.getSoundType().getPitch());
+            playBreakSound(citizen, blockPos, blockState);
             WorldUtil.removeBlock(CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, false);
 
             damageItemInHand(citizen, citizen.getUsedItemHand(), 1);
@@ -190,13 +187,22 @@ public class CitizenItemUtils
                 new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), facing.ordinal())
                     .sendToTargetPoint((ServerLevel) citizen.level(), null, blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_PARTICLE_RANGE);
             }
-            CompatibilityUtils.getWorldFromCitizen(citizen).playSound(null,
-              blockPos,
-              blockState.getSoundType().getBreakSound(),
-              SoundSource.BLOCKS,
-              blockState.getSoundType().getVolume(),
-              blockState.getSoundType().getPitch());
+            playBreakSound(citizen, blockPos, blockState);
         }
+    }
+
+    /**
+     * Plays the break sound of a block for everyone near it.
+     *
+     * @param citizen    the citizen hitting the block.
+     * @param blockPos   the position of the block.
+     * @param blockState the state of the block.
+     */
+    private static void playBreakSound(@NotNull final AbstractEntityCitizen citizen, @NotNull final BlockPos blockPos, @NotNull final BlockState blockState)
+    {
+        final Level world = CompatibilityUtils.getWorldFromCitizen(citizen);
+        final BlockSoundSet sounds = blockState.getSounds(world);
+        sounds.breakSound().ifPresent(sound -> world.playSound(null, blockPos, sound, SoundSource.BLOCKS, sounds.volume(), sounds.pitch()));
     }
 
     /**

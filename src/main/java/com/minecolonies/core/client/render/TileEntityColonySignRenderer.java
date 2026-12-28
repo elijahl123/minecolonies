@@ -193,7 +193,7 @@ public class TileEntityColonySignRenderer implements BlockEntityRenderer<TileEnt
             final List<FormattedText> splitName = font.getSplitter().splitLines(colonyName, 90, Style.EMPTY);
             for (int i = 0; i < Math.min(2, splitName.size()); i++)
             {
-                addText(lines, splitName.get(i).getString(), i, offset);
+                addText(lines, splitName.get(i).getString(FormattedText.DEFAULT_MAX_ITERATION), i, offset);
             }
             addText(lines, Component.translatable("com.minecolonies.coremod.dist.blocks", distance).getString(), 3, offset);
         }

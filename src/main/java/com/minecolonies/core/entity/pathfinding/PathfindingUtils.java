@@ -329,7 +329,7 @@ public class PathfindingUtils
         }
 
         final Fluid fluid = fluidState.getType();
-        return fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
+        return fluid == Fluids.WATER;
     }
 
     /**
@@ -365,7 +365,7 @@ public class PathfindingUtils
         }
 
         final Fluid fluid = fluidState.getType();
-        return fluid == Fluids.LAVA || fluid == Fluids.FLOWING_LAVA;
+        return fluid == Fluids.LAVA;
     }
 
     /**

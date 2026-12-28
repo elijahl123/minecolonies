@@ -218,7 +218,7 @@ public class BuildingSmeltery extends AbstractBuilding
                 }
 
                 Block b = Block.byItem(input.value());
-                List<ItemStack> drops = Block.getDrops(b.defaultBlockState(), (ServerLevel) building.getColony().getWorld(), building.getID(), null);
+                List<ItemStack> drops = Block.getDrops(b.defaultBlockState(), (ServerLevel) building.getColony().getWorld(), building.getID(), null, null, ItemStack.EMPTY);
                 for (ItemStack drop : drops)
                 {
                     if (!drop.isEmpty())

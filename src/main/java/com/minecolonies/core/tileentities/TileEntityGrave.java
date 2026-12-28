@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.blocks.AbstractBlockMinecoloniesGrave;
 import com.minecolonies.api.blocks.types.GraveType;
@@ -191,7 +192,7 @@ public class TileEntityGrave extends AbstractTileEntityGrave implements Clearabl
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
         return this.saveWithoutMetadata(provider);
     }

@@ -1,5 +1,6 @@
 package com.ldtteam.domumornamentum.entity.block;
 
+import net.minecraft.core.HolderGetter;
 import com.ldtteam.domumornamentum.block.IMateriallyTexturedBlock;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.domumornamentum.client.model.properties.ModProperties;
@@ -50,7 +51,7 @@ public class MateriallyTexturedBlockEntity extends AbstractMateriallyTexturedBlo
     }
 
     @Override
-    public @NotNull CompoundTag getUpdateTag(final HolderLookup.@NonNull Provider provider)
+    public @NotNull CompoundTag getUpdateTag(final HolderGetter.@NonNull Provider provider)
     {
         return this.saveWithoutMetadata(provider);
     }

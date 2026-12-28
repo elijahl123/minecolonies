@@ -1,5 +1,7 @@
 package com.ldtteam.common.util;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.material.Fluid;
 import com.ldtteam.blockui.mod.item.BlockStateRenderingData;
 import com.ldtteam.common.fakelevel.SingleBlockFakeLevel.SidedSingleBlockFakeLevel;
 import net.minecraft.core.BlockPos;
@@ -100,6 +102,15 @@ public class BlockToItemHelper
     }
 
     /**
+     * @param fluid any fluid
+     * @return its bucket item, air if it has none
+     */
+    public static Item bucketOf(final Fluid fluid)
+    {
+        return BuiltInRegistries.ITEM.getValue(fluid.getBucket());
+    }
+
+    /**
      * @param blockState source for item
      * @return vanilla result with few fixes
      */
@@ -108,11 +119,11 @@ public class BlockToItemHelper
         final Block block = blockState.getBlock();
         if (block instanceof final LiquidBlock liquid)
         {
-            return liquid.defaultBlockState().getFluidState().getType().getBucket();
+            return bucketOf(liquid.defaultBlockState().getFluidState().getType());
         }
         else if (block instanceof BubbleColumnBlock)
         {
-            return Fluids.WATER.getBucket();
+            return bucketOf(Fluids.WATER);
         }
         else if (block instanceof BaseFireBlock)
         {

@@ -38,7 +38,7 @@ public record CapturedBlock(BlockState blockState, Optional<CompoundTag> seriali
             .apply(builder, CapturedBlock::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, CapturedBlock> STREAM_CODEC =
-        StreamCodec.composite(ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY),
+        StreamCodec.composite(Block.BLOCK_STATE_REGISTRY_STREAM_CODEC,
             CapturedBlock::blockState,
             ByteBufCodecs.OPTIONAL_COMPOUND_TAG,
             CapturedBlock::serializedBE,

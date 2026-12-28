@@ -113,4 +113,11 @@ public class ResearchUnlocked implements LootItemCondition
                 .map(c -> c.getResearchManager().getResearchEffects().getEffectStrength(this.effectId))
                 .map(s -> s >= this.minStrength && s < this.maxStrength);
     }
+
+    @Override
+    public @org.jetbrains.annotations.Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context)
+    {
+        // Only known at runtime.
+        return null;
+    }
 }

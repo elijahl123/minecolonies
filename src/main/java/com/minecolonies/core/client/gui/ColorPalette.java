@@ -1,5 +1,6 @@
 package com.minecolonies.core.client.gui;
 
+import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.gui.screens.Screen;
@@ -84,8 +85,8 @@ public class ColorPalette
         protected void extractContents(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
         {
             this.active = selected != this.color;
-            // FABRIC-PORT: 26.x DyeColor#getTextColor is opaque ARGB; brighten()/fillButton() expect plain RGB.
-            int color = this.color.getTextColor() & 0xFFFFFF;
+            // FABRIC-PORT: 26.x sign text colours are opaque ARGB; brighten()/fillButton() expect plain RGB.
+            int color = AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(this.color) & 0xFFFFFF;
             boolean pressed = selected == this.color;
 
             this.fillButton(stack, 0, 0, 0, 0, isHovered ? 0xFFFFFF : pressed ? brighten(color, 0.5F) : 0x0);

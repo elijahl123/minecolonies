@@ -190,12 +190,12 @@ public abstract class AbstractPostBlock<B extends AbstractPostBlock<B>> extends 
         if( direction.getAxis().isVertical()){
             return blockstate.setValue(UPRIGHT, true)
                 .setValue(FACING, context.getNearestLookingDirection().getOpposite())
-                .setValue(WATERLOGGED, fluidstate.getType() == Fluids.WATER);
+                .setValue(WATERLOGGED, fluidstate.isSourceOfType(Fluids.WATER));
         }
 
         return blockstate.setValue(UPRIGHT, false)
                 .setValue(FACING, direction)
-                .setValue(WATERLOGGED, fluidstate.getType() == Fluids.WATER);
+                .setValue(WATERLOGGED, fluidstate.isSourceOfType(Fluids.WATER));
 
     }
 

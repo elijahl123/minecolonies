@@ -92,7 +92,7 @@ public class CitizenCombatTracker extends CombatTracker
                 }
                 else
                 {
-                    return Component.translatableEscape(Objects.requireNonNullElse(fallEntry.fallLocation(), FallLocation.GENERIC).languageKey(), nameComponent);
+                    return Component.translatableEscape(Objects.requireNonNullElse(fallEntry.fellFromLocation(), FellFromLocation.GENERIC).languageKey(), nameComponent);
                 }
             }
             else if (messageType == DeathMessageType.INTENTIONAL_GAME_DESIGN)

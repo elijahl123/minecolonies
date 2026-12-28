@@ -1,5 +1,8 @@
 package com.ldtteam.structurize.util;
 
+import net.minecraft.world.level.levelgen.material.rule.SequenceRule;
+import net.minecraft.world.level.levelgen.material.rule.BlockRule;
+import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
 import com.ldtteam.common.util.BlockToItemHelper;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.domumornamentum.entity.block.MateriallyTexturedBlockEntity;
@@ -181,7 +184,7 @@ public final class BlockUtils
 
     /**
      * Evaluates the dimension's worldgen material rule (26.x name of the surface rule) at one position, the way world generation
-     * ({@code MaterialSystem#buildSurface}) does for that column: grass/sand/nylium on top, dirt/sandstone below, the dimension's base
+     * ({@code ChunkTerrainBuilder#fillColumn}) does for that column: grass/sand/nylium on top, dirt/sandstone below, the dimension's base
      * block deeper down. Port of upstream's {@code SurfaceRules.Context} evaluation.
      *
      * @return the block the material rule picks, or null if the rule picks none (callers then use the dimension's default block).
@@ -196,22 +199,19 @@ public final class BlockUtils
         final NoiseGeneratorSettings generatorSettings = chunkGenerator.generatorSettings().value();
         final RandomState randomState = serverLevel.getChunkSource().randomState();
 
-        // VANILLA INLINE: MaterialSystem#buildSurface / MaterialSystem#topMaterial (single-position context).
+        // VANILLA INLINE: ChunkTerrainBuilder#fillColumn / MaterialSystem#topMaterial (single-position context).
         final ChunkAccess chunk = serverLevel.getChunk(location);
         final int locX = location.getX();
         final int locY = location.getY();
         final int locZ = location.getZ();
 
         final net.minecraft.world.level.levelgen.material.MaterialRuleContext ctx =
-            com.ldtteam.structurize.fabric.mixin.MaterialRuleContextInvoker.structurize$create(randomState.surfaceSystem(),
+            new net.minecraft.world.level.levelgen.material.MaterialRuleContext(randomState.materialSystem(),
                 randomState,
                 new net.minecraft.world.level.levelgen.densityfunction.DensityVolume(1, 1, 1, locX, locY, locZ),
                 randomState.samplersWithContext(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
-                serverLevel.getBiomeManager()::getBiome,
-                new WorldGenerationContext(chunkGenerator, serverLevel),
+                serverLevel,
                 null);
-        final com.ldtteam.structurize.fabric.mixin.MaterialRuleContextInvoker ctxAccess =
-            (com.ldtteam.structurize.fabric.mixin.MaterialRuleContextInvoker) (Object) ctx;
         final net.minecraft.world.level.levelgen.material.rule.RuleEvaluator rule = generatorSettings.materialRule().value().compile(ctx);
 
         // Same as buildSurface: blocks counted downwards from the open surface (fluids don't count, the topmost fluid sets the water
@@ -262,8 +262,8 @@ public final class BlockUtils
         final int gradientZ = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, Math.min(z + 1, 15))
                                 - chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, Math.max(z - 1, 0));
 
-        ctxAccess.structurize$updateXZ(locX, locZ, gradientX, gradientZ);
-        ctxAccess.structurize$updateY(stoneDepthAbove, stoneDepthBelow, waterHeight, locY);
+        ctx.updateXZ(locX, locZ, gradientX, gradientZ);
+        ctx.updateY(stoneDepthAbove, stoneDepthBelow, waterHeight, locY);
 
         return rule.tryApply(locX, locY, locZ);
     }
@@ -480,7 +480,7 @@ public final class BlockUtils
     {
         if (blockState.getBlock() instanceof final LiquidBlock liquid)
         {
-            return new ItemStack(blockState.getFluidState().getType().getBucket(), 1);
+            return new ItemStack(BlockToItemHelper.bucketOf(blockState.getFluidState().getType()), 1);
         }
         final Item item = getItem(blockState);
         if (item != Items.AIR && item != null)
@@ -592,7 +592,7 @@ public final class BlockUtils
             // place
             if (sourceBlock instanceof final LiquidBlockContainer liquidContainer)
             {
-                if (liquidContainer.canPlaceLiquid(fakePlayer, world, here, blockState, fluid))
+                if (liquidContainer.canPlaceLiquid(fakePlayer, world, here, blockState, fluid.defaultFluidState()))
                 {
                     liquidContainer.placeLiquid(world, here, blockState, fluid.defaultFluidState());
                     bucket.checkExtraContent(null, world, stackToPlace, here);
@@ -663,10 +663,30 @@ public final class BlockUtils
             final ChunkGenerator generator = serverLevel.getChunkSource().getGenerator();
             if (generator instanceof NoiseBasedChunkGenerator chunkGenerator)
             {
-                return chunkGenerator.generatorSettings().value().defaultBlock();
+                // 26.4 has no default block setting any more: it is the unconditional block at the end of the material rule.
+                final BlockState baseBlock = getUnconditionalBlock(chunkGenerator.generatorSettings().value().materialRule().value());
+                return baseBlock == null ? defaultValue : baseBlock;
             }
         }
         return defaultValue;
+    }
+
+    /**
+     * @param rule a worldgen material rule.
+     * @return the block the rule falls back to when none of its conditions apply, or null if it has none.
+     */
+    @Nullable
+    private static BlockState getUnconditionalBlock(final MaterialRule rule)
+    {
+        if (rule instanceof final BlockRule blockRule)
+        {
+            return blockRule.resultState();
+        }
+        if (rule instanceof final SequenceRule sequenceRule && !sequenceRule.sequence().isEmpty())
+        {
+            return getUnconditionalBlock(sequenceRule.sequence().getLast());
+        }
+        return null;
     }
 
     /**

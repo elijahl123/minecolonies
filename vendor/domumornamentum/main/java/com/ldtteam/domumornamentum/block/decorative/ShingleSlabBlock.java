@@ -146,7 +146,7 @@ public class ShingleSlabBlock extends AbstractBlockDirectional<ShingleSlabBlock>
         return getSlabShape(
             this.defaultBlockState()
                 .setValue(FACING, facing)
-                .setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).getType() == Fluids.WATER),
+                .setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER)),
             context.getLevel(),
             context.getClickedPos());
     }

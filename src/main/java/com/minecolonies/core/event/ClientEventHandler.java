@@ -33,6 +33,7 @@ import com.minecolonies.core.colony.crafting.CustomRecipe;
 import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.minecolonies.core.util.DomumOrnamentumUtils;
 import com.minecolonies.core.util.SchemAnalyzerUtil;
+import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -157,7 +158,7 @@ public class ClientEventHandler
                 event.getToolTip().removeIf(line -> line.getContents() instanceof TranslatableContents t && t.getKey().equals("item.dyed"));
                 event.getToolTip().add(1, Component.translatable("%s: %s",
                     Component.translatable("item.dyed"),
-                    Component.translatable("color.minecraft." + c.getName()).withStyle(Style.EMPTY.withColor(c.getTextColor()).withItalic(false)))
+                    Component.translatable("color.minecraft." + c.getName()).withStyle(Style.EMPTY.withColor(AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(c)).withItalic(false)))
                     .withStyle(Style.EMPTY.withColor(ChatFormatting.GRAY).withItalic(true)));
             });
         }
