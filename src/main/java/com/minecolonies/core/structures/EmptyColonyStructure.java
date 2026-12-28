@@ -95,9 +95,10 @@ public class EmptyColonyStructure extends Structure
         int landHeight = context.chunkGenerator().getFirstOccupiedHeight(blockPos.getX(), blockPos.getZ(), Heightmap.Types.WORLD_SURFACE_WG, context.heightAccessor(), context.randomState());
         NoiseColumn columnOfBlocks = context.chunkGenerator().getBaseColumn(blockPos.getX(), blockPos.getZ(), context.heightAccessor(), context.randomState());
 
-        BlockState topBlock = columnOfBlocks.getBlock(landHeight);
+        // Solid terrain is null in a noise column (NoiseColumn.SOLID).
+        final BlockState topBlock = columnOfBlocks.getBlock(landHeight);
 
-        return topBlock.getFluidState().isEmpty() && landHeight < 200;
+        return (topBlock == NoiseColumn.SOLID || topBlock.getFluidState().isEmpty()) && landHeight < 200;
     }
 
     @Override
@@ -182,13 +183,12 @@ public class EmptyColonyStructure extends Structure
                 {
                     NoiseColumn blockView = context.chunkGenerator().getBaseColumn(mutable.getX(), mutable.getZ(), context.heightAccessor(), context.randomState());
                     mutable.set(curChunkX << 4, currentY, curChunkZ << 4);
-                    if (blockView.getBlock(mutable.getY()).isAir())
+                    if (blockView.isEmpty(mutable.getY()))
                     {
                         int airCount = 1;
                         while (mutable.getY() > context.chunkGenerator().getMinY())
                         {
-                            BlockState state = blockView.getBlock(mutable.getY());
-                            if (state.isAir())
+                            if (blockView.isEmpty(mutable.getY()))
                             {
                                 airCount++;
                             }
@@ -202,8 +202,7 @@ public class EmptyColonyStructure extends Structure
                         mutable.setY(currentY);
                         while (mutable.getY() < context.chunkGenerator().getMinY() + context.chunkGenerator().getGenDepth())
                         {
-                            BlockState state = blockView.getBlock(mutable.getY());
-                            if (state.isAir())
+                            if (blockView.isEmpty(mutable.getY()))
                             {
                                 airCount++;
                                 if (airCount >= 32)

@@ -541,3 +541,22 @@ UI-18 to UI-20.
 **Screenshots:** `ui20-banner-picker.png`, `ui20-banner-picker-patterns.png`, `ui20-banner-picker-pattern-chosen.png`.
 
 **Time budget:** about 3 seconds.
+
+---
+
+## UI-21 World with normal terrain
+
+**Tests:** a singleplayer world with normal terrain can be created and MineColonies' structures generate in it. All other tests use flat
+worlds. Since 26.4 the terrain columns structures look at hold `null` for solid ground, which crashed the abandoned colonies. Code:
+`client/WorldGenerationUiTests`.
+
+**What happens**
+1. Creates a world with default settings and a fixed seed, and generates 21x21 chunks around the origin in the Overworld and the Nether.
+2. Finds the nearest of each MineColonies structure and generates 11x11 chunks around it.
+
+**Passes when**
+- Each structure is found and has pieces. A crash in world generation can also show as a hang: the game waits for the chunk forever.
+
+**Screenshots:** `ui21-normal-world.png`.
+
+**Time budget:** about 2 minutes, depending on the processor.
