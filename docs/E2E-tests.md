@@ -254,3 +254,4 @@ Details: [e2e-tests/ui.md](e2e-tests/ui.md). Run with `./gradlew runClientGameTe
 | [UI-18](e2e-tests/ui.md#ui-18-architects-cutter) | Architect's cutter | The cutter takes materials by mouse and gives the block; a held panel shows its placement preview. | ✅ Passing |
 | [UI-19](e2e-tests/ui.md#ui-19-rack-and-crafting-teaching) | Rack and crafting teaching | Items move between rack and inventory by mouse; a recipe can be laid out in a hut's crafting window. | ✅ Passing |
 | [UI-20](e2e-tests/ui.md#ui-20-banner-picker) | Banner picker | The colony flag window draws the flag and patterns, and a pattern can be chosen. | ✅ Passing |
+| [UI-21](e2e-tests/ui.md#ui-21-world-with-normal-terrain) | World with normal terrain | A world with normal terrain can be created, and every MineColonies structure generates in it. | ✅ Passing |

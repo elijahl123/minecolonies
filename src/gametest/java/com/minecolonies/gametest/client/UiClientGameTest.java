@@ -198,6 +198,8 @@ public class UiClientGameTest implements FabricClientGameTest
             }
         }
 
+        runCase("UI-21", "World with normal terrain", true, shots -> WorldGenerationUiTests.normalWorld(context, shots));
+
         reportAndFail();
     }
 
