@@ -30,11 +30,19 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.recipe.v1.sync.ClientRecipeSynchronizedEvent;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelTranslucentRenderContext;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.debug.DebugColumn;
+import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import org.slf4j.Logger;
@@ -139,18 +147,35 @@ public final class ShimClientHooks
           new RenderLevelStageEvent.AfterOpaqueBlocks(ctx.levelRenderer(), ctx.levelState(), null, null)));
         LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> NeoForge.EVENT_BUS.post(
           new RenderLevelStageEvent.AfterEntities(ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector())));
+        // only the collect phase can submit geometry, later stages have neither a pose stack nor a collector
         LevelRenderEvents.AFTER_SOLID_FEATURES.register(ctx -> NeoForge.EVENT_BUS.post(
-          new RenderLevelStageEvent.AfterOpaqueFeatures(ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector())));
+          new RenderLevelStageEvent.AfterOpaqueFeatures(ctx.levelRenderer(), ctx.levelState(), null, null)));
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register(ctx -> {
+            if (!isFinalTranslucentPass(ctx))
+            {
+                return;
+            }
             NeoForge.EVENT_BUS.post(new RenderLevelStageEvent.AfterTranslucentBlocks(RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS,
-              ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector()));
+              ctx.levelRenderer(), ctx.levelState(), null, null));
             NeoForge.EVENT_BUS.post(new RenderLevelStageEvent.AfterTranslucentBlocks(RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS,
-              ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector()));
+              ctx.levelRenderer(), ctx.levelState(), null, null));
         });
-        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register(ctx -> NeoForge.EVENT_BUS.post(
-          new RenderLevelStageEvent.AfterTranslucentFeatures(ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector())));
+        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register(ctx -> {
+            if (isFinalTranslucentPass(ctx))
+            {
+                NeoForge.EVENT_BUS.post(new RenderLevelStageEvent.AfterTranslucentFeatures(ctx.levelRenderer(), ctx.levelState(), null, null));
+            }
+        });
         LevelRenderEvents.END_MAIN.register(ctx -> NeoForge.EVENT_BUS.post(
-          new RenderLevelStageEvent.AfterLevel(ctx.levelRenderer(), ctx.levelState(), ctx.poseStack(), ctx.submitNodeCollector())));
+          new RenderLevelStageEvent.AfterLevel(ctx.levelRenderer(), ctx.levelState(), null, null)));
+    }
+
+    /**
+     * With improved transparency translucent geometry is drawn once per {@link OitStage}, but listeners expect one event per frame.
+     */
+    private static boolean isFinalTranslucentPass(final LevelTranslucentRenderContext context)
+    {
+        return context.oitStage() == null || context.oitStage() == OitStage.ACCUMULATE;
     }
 
     private static void registerHudLayers()
@@ -174,29 +199,42 @@ public final class ShimClientHooks
         ids.remove(VanillaGuiLayers.SAVING_INDICATOR);
         for (final Identifier id : ids)
         {
-            HudElementRegistry.replaceElement(id, original -> (graphics, deltaTracker) -> {
-                final RenderGuiLayerEvent.Pre pre = NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Pre(graphics, deltaTracker, id));
-                if (!pre.isCanceled())
-                {
-                    original.extractRenderState(graphics, deltaTracker);
-                    NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Post(graphics, deltaTracker, id));
-                }
-            });
+            HudElementRegistry.replaceElement(id, original -> new GuiLayerElement(id, original));
+        }
+    }
+
+    /**
+     * Wraps a vanilla hud element with the gui layer events.
+     */
+    private record GuiLayerElement(Identifier id, HudElement original) implements HudElement
+    {
+        @Override
+        public void update(final DeltaTracker deltaTracker)
+        {
+            original.update(deltaTracker);
+        }
+
+        @Override
+        public void extractRenderState(final GuiGraphicsExtractor graphics)
+        {
+            final DeltaTracker deltaTracker = graphics.deltaTracker();
+            final RenderGuiLayerEvent.Pre pre = NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Pre(graphics, deltaTracker, id));
+            if (!pre.isCanceled())
+            {
+                original.extractRenderState(graphics);
+                NeoForge.EVENT_BUS.post(new RenderGuiLayerEvent.Post(graphics, deltaTracker, id));
+            }
         }
     }
 
     private static void registerDebugText()
     {
-        DebugScreenEntries.register(Identifier.fromNamespaceAndPath("minecolonies", "shim_debug_text"), (DebugScreenEntry) (displayer, level, clientChunk, serverChunk) -> {
+        final DebugGroup left = DebugGroup.Builder.titleless().withPreferredColumn(DebugColumn.Side.LEFT).build();
+        final DebugGroup right = DebugGroup.Builder.titleless().withPreferredColumn(DebugColumn.Side.RIGHT).build();
+        Registry.register(BuiltInClientRegistries.DEBUG_SCREEN_ENTRY, Identifier.fromNamespaceAndPath("minecolonies", "shim_debug_text"), (DebugScreenEntry) (displayer, level, clientChunk, serverChunk) -> {
             final CustomizeGuiOverlayEvent.DebugText event = NeoForge.EVENT_BUS.post(new CustomizeGuiOverlayEvent.DebugText(new ArrayList<>(), new ArrayList<>()));
-            for (final String line : event.getLeft())
-            {
-                displayer.addLine(line);
-            }
-            for (final String line : event.getRight())
-            {
-                displayer.addLine(line);
-            }
+            displayer.addToGroup(left, event.getLeft());
+            displayer.addToGroup(right, event.getRight());
         });
     }
 }

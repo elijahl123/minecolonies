@@ -5,7 +5,7 @@ import com.minecolonies.api.inventory.container.ContainerCitizenInventory;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
@@ -90,7 +90,7 @@ public class WindowCitizenInventory extends AbstractContainerScreen<ContainerCit
      * Draw the foreground layer for the GuiContainer (everything in front of the items)
      */
     @Override
-    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY)
+    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack)
     {
         stack.text(this.font, this.menu.getDisplayName(), 80, 9, 0xFF404040, false);
         stack.text(this.font, this.playerInventoryTitle.getString(), 8, 25 + this.inventoryRows * SLOT_OFFSET, 0xFF404040, false);
@@ -100,27 +100,29 @@ public class WindowCitizenInventory extends AbstractContainerScreen<ContainerCit
      * Draws the background layer of this container (behind the items).
      */
     @Override
-    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        super.extractBackground(stack, mouseX, mouseY, partialTicks);
+        final int mouseX = stack.mouseX();
+        final int mouseY = stack.mouseY();
+        super.extractBackground(stack);
         int i = (this.width - this.imageWidth) / 2;
         int j = (this.height - this.imageHeight) / 2;
 
 
-        stack.blit(RenderPipelines.GUI_TEXTURED, TEXT, i, j, 0, 0, this.imageWidth,  10 + this.inventoryRows * SLOT_OFFSET + 12, TEXTURE_SIZE, TEXTURE_SIZE);
+        stack.blit(GuiPipeline.TEXTURED, TEXT, i, j, 0, 0, this.imageWidth,  10 + this.inventoryRows * SLOT_OFFSET + 12, TEXTURE_SIZE, TEXTURE_SIZE);
 
 
-        stack.blit(RenderPipelines.GUI_TEXTURED, TEXT, i, j + 10 + this.inventoryRows * SLOT_OFFSET + 12, 0, TEXTURE_OFFSET, this.imageWidth, TEXTURE_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
+        stack.blit(GuiPipeline.TEXTURED, TEXT, i, j + 10 + this.inventoryRows * SLOT_OFFSET + 12, 0, TEXTURE_OFFSET, this.imageWidth, TEXTURE_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
 
 
-        //stack.blit(RenderPipelines.GUI_TEXTURED, TEXT, i, j, 0, 0, this.imageWidth,  this.inventoryRows * SLOT_OFFSET + 12, TEXTURE_SIZE, TEXTURE_SIZE);
+        //stack.blit(GuiPipeline.TEXTURED, TEXT, i, j, 0, 0, this.imageWidth,  this.inventoryRows * SLOT_OFFSET + 12, TEXTURE_SIZE, TEXTURE_SIZE);
 
 
-        stack.blit(RenderPipelines.GUI_TEXTURED, TEXT, i + 172, j + 22, 0, 227, 49, 72, TEXTURE_SIZE, TEXTURE_SIZE);
+        stack.blit(GuiPipeline.TEXTURED, TEXT, i + 172, j + 22, 0, 227, 49, 72, TEXTURE_SIZE, TEXTURE_SIZE);
 
         for (int index = 0; index < 4; index++)
         {
-            stack.blit(RenderPipelines.GUI_TEXTURED, TEXT, i + 222, j + 22 + index * 18, 0, 300, 18, 18, TEXTURE_SIZE, TEXTURE_SIZE);
+            stack.blit(GuiPipeline.TEXTURED, TEXT, i + 222, j + 22 + index * 18, 0, 300, 18, 18, TEXTURE_SIZE, TEXTURE_SIZE);
         }
 
         renderEntityInInventoryFollowsMouse(stack, i + 172, j + 22, i + 222, j + 94, 30, (float)(i + 51) - mouseX, (float)(j + 75 - 50) - mouseY, this.menu.getEntity());

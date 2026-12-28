@@ -15,7 +15,7 @@ import com.minecolonies.core.network.messages.server.SwitchRecipeCraftingTeachin
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
 import com.minecolonies.core.util.DomumOrnamentumUtils;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -171,7 +171,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
 
         this.switchButton = new ImageButton(leftPos + SWITCH_X_OFFSET, topPos + SWITCH_Y_OFFSET, CRAFTING_SWITCH_SIZE.width, CRAFTING_SWITCH_SIZE.height,
                 CRAFTING_SWITCH, btn -> new SwitchRecipeCraftingTeachingMessage().sendToServer());
-        this.switchButton.visible = false;
+        this.switchButton.setVisible(false);
         this.addRenderableWidget(this.switchButton);
 
         final ImageButton requestsButton = new ImageButton(leftPos + REQUEST_X_OFFSET, topPos + REQUEST_Y_OFFSET, CRAFTING_SWITCH_SIZE.width, CRAFTING_SWITCH_SIZE.height,
@@ -180,7 +180,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
             requestables.clear();
             new WindowSelectRequest(module, this::matchingRequest, this::reopenWithRequest).open();
         });
-        requestsButton.visible = Compatibility.jeiProxy.isLoaded();
+        requestsButton.setVisible(Compatibility.jeiProxy.isLoaded());
         this.addRenderableWidget(requestsButton);
     }
 
@@ -189,7 +189,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
     {
         super.containerTick();
 
-        this.switchButton.visible = this.menu.canSwitchRecipes();
+        this.switchButton.setVisible(this.menu.canSwitchRecipes());
     }
 
     private boolean matchingRequest(@NotNull final IRequest<?> request)
@@ -245,7 +245,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
      * Draw the foreground layer for the GuiContainer (everything in front of the items)
      */
     @Override
-    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY)
+    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack)
     {
         stack.text(this.font, Component.translatableEscape("container.crafting").getString(), X_OFFSET, Y_OFFSET, GUI_COLOR, false);
     }
@@ -254,9 +254,9 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
      * Draws the background layer of this container (behind the items).
      */
     @Override
-    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY, final float partialTicks)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        super.extractBackground(stack, mouseX, mouseY, partialTicks);
+        super.extractBackground(stack);
         final Identifier texture;
         if (completeCrafting)
         {
@@ -266,6 +266,6 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
         {
             texture = CRAFTING_TABLE_GUI_TEXTURES;
         }
-        stack.blit(RenderPipelines.GUI_TEXTURED, texture, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
+        stack.blit(GuiPipeline.TEXTURED, texture, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
     }
 }

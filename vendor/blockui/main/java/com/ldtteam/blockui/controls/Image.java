@@ -66,7 +66,7 @@ public class Image extends Pane
      */
     public static SizeI getImageDimensions(final Identifier resourceLocation)
     {
-        final var texture = Minecraft.getInstance().getTextureManager().getTexture(resourceLocation).getTexture();
+        final var texture = Minecraft.getInstance().getTextureManager().getTexture(resourceLocation).textureView().texture();
         return new SizeI(texture.getWidth(0), texture.getHeight(0));
     }
 

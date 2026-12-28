@@ -3,8 +3,7 @@ package com.ldtteam.shim.neoforge.client.event;
 
 import com.ldtteam.shim.bus.api.Event;
 import com.ldtteam.shim.fml.event.IModBusEvent;
-import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import com.ldtteam.shim.client.ClientRegistryCompat;
 import net.fabricmc.fabric.api.client.rendering.v1.ModelLayerRegistry;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
@@ -41,15 +40,14 @@ public abstract class EntityRenderersEvent extends Event implements IModBusEvent
 
         public <T extends Entity> void registerEntityRenderer(final EntityType<? extends T> entityType, final EntityRendererProvider<T> entityRendererProvider)
         {
-            EntityRendererRegistry.register(entityType, entityRendererProvider);
+            ClientRegistryCompat.registerEntityRenderer(entityType, entityRendererProvider);
         }
 
-        @SuppressWarnings({"unchecked", "rawtypes"})
         public <T extends BlockEntity, S extends BlockEntityRenderState> void registerBlockEntityRenderer(
           final BlockEntityType<? extends T> blockEntityType,
           final BlockEntityRendererProvider<T, S> blockEntityRendererProvider)
         {
-            BlockEntityRendererRegistry.register((BlockEntityType) blockEntityType, (BlockEntityRendererProvider) blockEntityRendererProvider);
+            ClientRegistryCompat.registerBlockEntityRenderer(blockEntityType, blockEntityRendererProvider);
         }
     }
 }

@@ -3,6 +3,7 @@ package com.ldtteam.shim.neoforge.client.event;
 
 import com.ldtteam.shim.bus.api.Event;
 import com.ldtteam.shim.fml.event.IModBusEvent;
+import com.ldtteam.shim.client.ClientRegistryCompat;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
@@ -10,7 +11,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 
 /**
- * Mod bus event to register menu screens; forwarded to {@link MenuScreens#register}.
+ * Mod bus event to register menu screens; forwarded to the menu screen registry.
  */
 public class RegisterMenuScreensEvent extends Event implements IModBusEvent
 {
@@ -18,6 +19,6 @@ public class RegisterMenuScreensEvent extends Event implements IModBusEvent
 
     public <M extends AbstractContainerMenu, U extends Screen & MenuAccess<M>> void register(final MenuType<? extends M> menuType, final MenuScreens.ScreenConstructor<M, U> screenConstructor)
     {
-        MenuScreens.register(menuType, screenConstructor);
+        ClientRegistryCompat.registerMenuScreen(menuType, screenConstructor);
     }
 }

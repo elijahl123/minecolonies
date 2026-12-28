@@ -467,7 +467,6 @@ public class FakeLevel<SOURCE extends IFakeLevelBlockGetter> extends Level
         return dragonParts;
     }
 
-    @Override
     public String gatherChunkSourceStats()
     {
         return "Fake level for: " + levelSource;

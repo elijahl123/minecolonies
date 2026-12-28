@@ -25,7 +25,10 @@ import net.minecraft.ReportType;
 import net.minecraft.ReportedException;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import com.ldtteam.shim.client.PipelineSnippets;
+import com.ldtteam.shim.client.QuadWriter;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.BlockRenderPipelineVariant;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
@@ -118,18 +121,18 @@ public class BlueprintRenderer implements AutoCloseable
     {
         if (TRANSPARENT_BLOCKS == null)
         {
-            final RenderPipeline pipeline = RenderPipeline.builder(RenderPipelines.BLOCK_SNIPPET)
+            final RenderPipeline pipeline = RenderPipeline.builder(PipelineSnippets.BLOCK)
                 .withLocation(Constants.resLocStruct("pipeline/transparent_preview_block"))
                 .withShaderDefine("ALPHA_CUTOUT", 0.004F)
                 .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
                 .build();
-            final RenderSetup setup = RenderSetup.builder(pipeline)
+            final RenderSetup setup = RenderSetup.builder(stage -> stage == null ? pipeline :
+                    RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.TRANSLUCENT, stage)))
                 .useLightmap()
                 .withTexture("Sampler0",
                     TextureAtlas.LOCATION_BLOCKS,
                     () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, true))
                 .sortOnUpload()
-                .setOitPipelines(RenderPipelines.OIT_TRANSLUCENT_BLOCK)
                 .createRenderSetup();
             TRANSPARENT_BLOCKS = RenderType.create(Constants.MOD_ID + "_transparent_preview_block", setup);
         }
@@ -182,14 +185,13 @@ public class BlueprintRenderer implements AutoCloseable
         final ModelBlockRenderer blockRenderer = new ModelBlockRenderer(mc.options.ambientOcclusion().get(), true, mc.getBlockColors());
         final FluidRenderer fluidRenderer = new FluidRenderer(mc.getModelManager().getFluidStateModelSet());
         final boolean cutoutLeaves = mc.options.cutoutLeaves().get();
-        final ChunkOffsetBufferBuilderWrapper fluidBufferWrapper = new ChunkOffsetBufferBuilderWrapper();
 
         // offset by a tiny amount to prevent z-fighting with real world
         final float zFightOffset = 0.001f;
-        final BlockQuadOutput quadOutput = (x, y, z, quad, instance) -> chunkBuffers.get(quad.materialInfo().layer())
-            .putBlockBakedQuad(x + zFightOffset, y + zFightOffset, z + zFightOffset, quad, instance);
-        final BlockQuadOutput opaqueQuadOutput = (x, y, z, quad, instance) -> chunkBuffers.get(ChunkSectionLayer.SOLID)
-            .putBlockBakedQuad(x + zFightOffset, y + zFightOffset, z + zFightOffset, quad, instance);
+        final BlockQuadOutput quadOutput = (x, y, z, quad, instance) -> QuadWriter.putBlockQuad(chunkBuffers.get(quad.materialInfo().layer()),
+            x + zFightOffset, y + zFightOffset, z + zFightOffset, quad, instance);
+        final BlockQuadOutput opaqueQuadOutput = (x, y, z, quad, instance) -> QuadWriter.putBlockQuad(chunkBuffers.get(ChunkSectionLayer.SOLID),
+            x + zFightOffset, y + zFightOffset, z + zFightOffset, quad, instance);
 
         BlockModelLighter.enableCaching();
         for (final BlockInfo blockInfo : blueprint.getBlockInfoAsList())
@@ -229,10 +231,18 @@ public class BlueprintRenderer implements AutoCloseable
                         chunkOffsetZ = blockPos.getZ() - (blockPos.getZ() & 15);
 
                     final BlockState fluidBlockState = state;
-                    fluidRenderer.tesselate(blockAccess, blockPos, layer -> {
-                        fluidBufferWrapper.setOffset(chunkBuffers.get(layer), chunkOffsetX, chunkOffsetY, chunkOffsetZ);
-                        return fluidBufferWrapper;
-                    }, fluidBlockState, fluidState);
+                    fluidRenderer.tesselate(blockAccess,
+                        blockPos,
+                        (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> QuadWriter.putFluidQuad(chunkBuffers.get(layer),
+                            chunkOffsetX + x,
+                            chunkOffsetY + y,
+                            chunkOffsetZ + z,
+                            quad,
+                            tintColor,
+                            brightness,
+                            lightCoords),
+                        fluidBlockState,
+                        fluidState);
                 }
 
                 if (state.getRenderShape() == RenderShape.MODEL)

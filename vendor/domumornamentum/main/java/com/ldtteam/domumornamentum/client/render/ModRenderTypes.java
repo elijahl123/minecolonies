@@ -47,7 +47,7 @@ public enum ModRenderTypes
 
 		private static RenderType measurementLines()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.MEASUREMENT_LINES.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.MEASUREMENT_LINES.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.createRenderSetup();
 			return RenderType.create(Constants.MOD_ID + ":measurement_lines", state);
@@ -57,7 +57,7 @@ public enum ModRenderTypes
 
 		private static RenderType chiselPreviewInsideBlocks()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.CHISEL_PREVIEW_INSIDE_BLOCKS.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.CHISEL_PREVIEW_INSIDE_BLOCKS.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.createRenderSetup();
 			return RenderType.create(Constants.MOD_ID + ":chisel_preview_inside_blocks", state);
@@ -67,7 +67,7 @@ public enum ModRenderTypes
 
 		private static RenderType chiselPreviewOutsideBlocks()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.CHISEL_PREVIEW_OUTSIDE_BLOCKS.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.CHISEL_PREVIEW_OUTSIDE_BLOCKS.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.createRenderSetup();
 			return RenderType.create(Constants.MOD_ID + ":chisel_preview_outside_blocks", state);
@@ -77,7 +77,7 @@ public enum ModRenderTypes
 
 		private static RenderType wireframeLines()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.WIREFRAME_LINES.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.WIREFRAME_LINES.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.sortOnUpload()
 					.createRenderSetup();
@@ -88,7 +88,7 @@ public enum ModRenderTypes
 
 		private static RenderType wireframeLinesAlways()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.WIREFRAME_LINES_ALWAYS.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.WIREFRAME_LINES_ALWAYS.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.sortOnUpload()
 					.createRenderSetup();
@@ -101,7 +101,7 @@ public enum ModRenderTypes
 
 		private static RenderType wireframeBody()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.WIREFRAME_BODY.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.WIREFRAME_BODY.pipeline())
 					.setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
 					.sortOnUpload()
 					.createRenderSetup();
@@ -115,7 +115,7 @@ public enum ModRenderTypes
 		@SuppressWarnings("deprecation")
 		private static RenderType ghostBlockPreview()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.GHOST_BLOCK.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.GHOST_BLOCK.pipeline())
 					.withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
 					.useLightmap()
 					.useOverlay()
@@ -130,7 +130,7 @@ public enum ModRenderTypes
 		@SuppressWarnings("deprecation")
 		private static RenderType ghostBlockPreviewGreater()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.GHOST_BLOCK_GREATER.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.GHOST_BLOCK_GREATER.pipeline())
 					.withTexture("Sampler0", TextureAtlas.LOCATION_BLOCKS)
 					.useLightmap()
 					.useOverlay()
@@ -146,7 +146,7 @@ public enum ModRenderTypes
 
 		private static RenderType ghostBlockColoredPreview()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.GHOST_BLOCK_COLORED.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.GHOST_BLOCK_COLORED.pipeline())
 					.affectsCrumbling()
 					.sortOnUpload()
 					.createRenderSetup();
@@ -157,7 +157,7 @@ public enum ModRenderTypes
 
 		private static RenderType ghostBlockColoredPreviewAlways()
 		{
-			var state = RenderSetup.builder(ModRenderPipelines.GHOST_BLOCK_COLORED_ALWAYS.pipeline())
+			var state = RenderSetup.nonOitBuilder(ModRenderPipelines.GHOST_BLOCK_COLORED_ALWAYS.pipeline())
 					.affectsCrumbling()
 					.sortOnUpload()
 					.createRenderSetup();

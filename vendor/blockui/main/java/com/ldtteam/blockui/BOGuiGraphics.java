@@ -20,9 +20,11 @@ public class BOGuiGraphics extends GuiGraphicsExtractor
     private int cursorMaxDepth = -1;
     private CursorType selectedCursor = Cursor.DEFAULT;
 
-    public BOGuiGraphics(final Minecraft mc, final CountingMatrix3x2fStack ps, final GuiRenderState renderState, final int mx, final int my)
+    public BOGuiGraphics(final Minecraft mc, final GuiRenderState renderState, final int mx, final int my)
     {
-        super(mc, ps, renderState, mx, my);
+        super(mc, renderState, mx, my);
+        // vanilla methods use the field directly, so it has to be replaced (see minecolonies.classtweaker)
+        this.pose = new CountingMatrix3x2fStack(16);
     }
 
     private Font getFont(@Nullable final ItemStack itemStack)

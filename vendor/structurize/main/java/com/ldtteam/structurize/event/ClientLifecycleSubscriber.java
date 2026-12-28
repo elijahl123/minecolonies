@@ -10,9 +10,10 @@ import com.ldtteam.structurize.client.TagSubstitutionRenderer;
 import com.ldtteam.structurize.items.ItemStackTooltip;
 import com.ldtteam.structurize.storage.ClientStructurePackLoader;
 import com.ldtteam.structurize.util.WorldRenderMacros;
-import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
+import com.ldtteam.shim.client.ClientRegistryCompat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -46,7 +47,7 @@ public class ClientLifecycleSubscriber
         // block entity renderers are registered in onClientSetup, once the block entity types are registered.
 
         // was IClientItemExtensions#getCustomRenderer (BEWLR), now a special item model renderer used by assets/structurize/items/blocktagsubstitution.json
-        SpecialModelRenderers.ID_MAPPER.put(Constants.resLocStruct("tag_substitution"), TagSubstitutionRenderer.ItemRenderer.Unbaked.MAP_CODEC);
+        Registry.register(BuiltInClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, Constants.resLocStruct("tag_substitution"), TagSubstitutionRenderer.ItemRenderer.Unbaked.MAP_CODEC);
 
         // FABRIC-PORT: ItemBlockRenderTypes#setRenderLayer(blockSubstitution, translucent) is gone in 26.x, chunk layers are derived from texture transparency
     }
@@ -59,7 +60,7 @@ public class ClientLifecycleSubscriber
     @SubscribeEvent
     public static void onClientSetup(final com.ldtteam.shim.fml.event.lifecycle.FMLClientSetupEvent event)
     {
-        BlockEntityRendererRegistry.register(ModBlockEntities.TAG_SUBSTITUTION.get(), TagSubstitutionRenderer::new);
+        ClientRegistryCompat.registerBlockEntityRenderer(ModBlockEntities.TAG_SUBSTITUTION.get(), TagSubstitutionRenderer::new);
     }
 
     @SubscribeEvent

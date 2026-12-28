@@ -51,8 +51,10 @@ public class BOScreen extends Screen
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor ms, final int mx, final int my, final float f)
+    public void extractRenderState(final GuiGraphicsExtractor ms)
     {
+        final int mx = ms.mouseX();
+        final int my = ms.mouseY();
         if (minecraft == null || !isOpen) // should never happen though
         {
             return;
@@ -101,16 +103,15 @@ public class BOScreen extends Screen
         hack.mul(oldProjection.invertOrtho());
         hack.mul(ourProjection);
 
-        final var newMs = new BOGuiGraphics.CountingMatrix3x2fStack(16);
+        final double newMx = calcRelativeX(mx), newMy = calcRelativeY(my);
+        final BOGuiGraphics target = new BOGuiGraphics(minecraft, ms.guiRenderState, (int) newMx, (int) newMy);
+        final var newMs = target.pose();
         // inject hack
         newMs.mul(new Matrix3x2f(new Matrix2f(hack.m00(), hack.m01(), hack.m10(), hack.m11())));
         // our stuff, this assumes projection matrix is size of FB
 
         try
         {
-            final double newMx = calcRelativeX(mx), newMy = calcRelativeY(my);
-            final BOGuiGraphics target = new BOGuiGraphics(minecraft, newMs, ms.guiRenderState, (int) newMx, (int) newMy);
-
             if (window.hasBlurredBackground() && minecraft.gui.screen() == this)
             {
                 try
@@ -166,7 +167,7 @@ public class BOScreen extends Screen
     }
 
     @Override // INLINE: partial inline - completely remove any extraction
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         this.minecraft.gui.hud.extractDeferredSubtitles();
     }
 

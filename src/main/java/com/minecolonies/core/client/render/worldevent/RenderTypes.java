@@ -23,8 +23,7 @@ public class RenderTypes
      * Textured, translucent, no depth test pipeline (POSITION_TEX_COLOR, quads).
      * FABRIC-PORT: 26.x replaced RenderStateShards by render pipelines; vertices must now also carry a color.
      */
-    public static final RenderPipeline WORLD_ENTITY_ICON_PIPELINE = RenderPipelines.register(
-      RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+    public static final RenderPipeline WORLD_ENTITY_ICON_PIPELINE = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
         .withBindGroupLayout(BindGroupLayouts.PROJECTION)
         .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
         .withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/world_entity_icon"))
@@ -36,11 +35,11 @@ public class RenderTypes
         .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
         .withPrimitiveTopology(PrimitiveTopology.QUADS)
         .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
-        .build());
+        .build();
 
     private static final Function<Identifier, RenderType> WORLD_ENTITY_ICON = Util.memoize(
       texture -> RenderType.create("minecolonies_entity_icon",
-        RenderSetup.builder(WORLD_ENTITY_ICON_PIPELINE).withTexture("Sampler0", texture).sortOnUpload().createRenderSetup()));
+        RenderSetup.nonOitBuilder(WORLD_ENTITY_ICON_PIPELINE).withTexture("Sampler0", texture).sortOnUpload().createRenderSetup()));
 
     /**
      * Usable for rendering simple flat textures.

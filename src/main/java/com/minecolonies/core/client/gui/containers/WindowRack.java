@@ -5,7 +5,7 @@ import com.minecolonies.api.blocks.types.RackType;
 import com.minecolonies.api.inventory.container.ContainerRack;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.resources.Identifier;
@@ -123,7 +123,7 @@ public class WindowRack extends AbstractContainerScreen<ContainerRack>
      * Draw the foreground layer for the GuiContainer (everything in front of the items)
      */
     @Override
-    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY)
+    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack)
     {
         stack.text(this.font, this.title.getString(), 8, 6, 0xFF404040, false);
         stack.text(this.font, this.playerInventoryTitle.getString(), 8, (this.imageHeight - 94), 0xFF404040, false);
@@ -133,21 +133,21 @@ public class WindowRack extends AbstractContainerScreen<ContainerRack>
      * Draws the background layer of this container (behind the items).
      */
     @Override
-    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY, final float partialTicks)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        super.extractBackground(stack, mouseX, mouseY, partialTicks);
+        super.extractBackground(stack);
         final Identifier loc = getCorrectTextureForSlots(inventoryRows);
 
         if (inventoryRows <= GOOD_SIZE)
         {
             final int rowsHeight = this.inventoryRows * PLAYER_INVENTORY_OFFSET_EACH + PLAYER_INVENTORY_OFFSET_EACH - 1;
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, this.leftPos, this.topPos, 0, 0, this.imageWidth, rowsHeight, TEXTURE_SIZE, TEXTURE_SIZE);
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, this.leftPos, this.topPos + rowsHeight, 0,
+            stack.blit(GuiPipeline.TEXTURED, loc, this.leftPos, this.topPos, 0, 0, this.imageWidth, rowsHeight, TEXTURE_SIZE, TEXTURE_SIZE);
+            stack.blit(GuiPipeline.TEXTURED, loc, this.leftPos, this.topPos + rowsHeight, 0,
               TEXTURE_OFFSET, this.imageWidth, TEXTURE_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
         }
         else
         {
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, TEXTURE_SIZE, TEXTURE_SIZE);
+            stack.blit(GuiPipeline.TEXTURED, loc, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, TEXTURE_SIZE, TEXTURE_SIZE);
         }
     }
 

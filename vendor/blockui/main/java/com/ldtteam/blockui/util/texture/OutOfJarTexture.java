@@ -3,44 +3,47 @@ package com.ldtteam.blockui.util.texture;
 import com.ldtteam.blockui.util.resloc.OutOfJarResourceLocation;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.ReloadableTexture;
-import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 
 /**
- * Inspired by {@link SimpleTexture}
+ * Loads textures of {@link OutOfJarResourceLocation}s.
  */
-public class OutOfJarTexture extends ReloadableTexture
+public class OutOfJarTexture extends TextureProvider2d
 {
+    private static final Logger LOGGER = LoggerFactory.getLogger(OutOfJarTexture.class);
+
     protected final OutOfJarResourceLocation resourceLocation;
 
     public OutOfJarTexture(final OutOfJarResourceLocation resourceLocation)
     {
-        super(resourceLocation);
         this.resourceLocation = resourceLocation;
     }
 
     @Override
-    public TextureContents loadContents(final ResourceManager resourceManager) throws IOException
+    public TextureContents prepareState(final ResourceManager resourceManager, final Identifier identifier) throws IOException
     {
         final Resource resource = OutOfJarResourceLocation.getResourceHandle(resourceLocation, resourceManager);
 
         // redirect to sprite
         if (resource.metadata().getSection(AnimationMetadataSection.TYPE).isPresent())
         {
-            throw new UnsupportedOperationException("Trying to load sprite texture without texture atlas isn't supporsed since 26.1");
-            // ^ throwing anything else but IO crashes client, but we need to take missing texture path (so this object dies properly)
+            // anything but a missing file would abort the whole resource reload, so take the missing texture path
+            LOGGER.error("Animated textures without a texture atlas are not supported since 26.1: {}", resourceLocation);
+            return missingState();
         }
 
         final TextureMetadataSection textureMeta = resource.metadata().getSection(TextureMetadataSection.TYPE).orElse(null);
@@ -58,9 +61,9 @@ public class OutOfJarTexture extends ReloadableTexture
         return new TextureContents(nativeImage, textureMeta);
     }
 
-    public static AbstractTexture assertLoadedDefaultManagers(final Identifier resLoc)
+    public static TextureHandle assertLoadedDefaultManagers(final Identifier resLoc)
     {
-        return assertLoaded(resLoc, Minecraft.getInstance().getTextureManager(), Minecraft.getInstance().getResourceManager());
+        return assertLoaded(resLoc, Minecraft.getInstance().getTextureManager());
     }
 
     /**
@@ -68,23 +71,14 @@ public class OutOfJarTexture extends ReloadableTexture
      *
      * @return valid texture instance (including missing texture)
      */
-    public static AbstractTexture assertLoaded(final Identifier resLoc, final TextureManager textureManager, final ResourceManager resourceManager)
+    public static TextureHandle assertLoaded(final Identifier resLoc, final TextureManager textureManager)
     {
-        if (!(resLoc instanceof final OutOfJarResourceLocation outOfJarResLoc))
+        // if not out-of-jar use normal vanilla systems
+        if (resLoc instanceof final OutOfJarResourceLocation outOfJarResLoc && !IsOurTexture.isOur(textureManager, resLoc))
         {
-            // if not out-of-jar use normal vanilla systems
-            return textureManager.getTexture(resLoc);
+            IsOurTexture.register(textureManager, resLoc, new OutOfJarTexture(outOfJarResLoc));
         }
 
-        final AbstractTexture current = textureManager.getTexture(resLoc);
-        if (IsOurTexture.isOur(current))
-        {
-            return current;
-        }
-
-        final OutOfJarTexture outOfJarTexture = new OutOfJarTexture(outOfJarResLoc);
-        textureManager.registerAndLoad(outOfJarResLoc, outOfJarTexture); // this causes texture to load
-
-        return outOfJarTexture;
+        return textureManager.getTexture(resLoc); // this causes texture to load
     }
 }

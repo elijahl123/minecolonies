@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -56,12 +56,14 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
     }
 
     @Override
-    public void extractBackground(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTicks) {
-        super.extractBackground(graphics, mouseX, mouseY, partialTicks);
+    public void extractBackground(final @NonNull GuiGraphicsExtractor graphics) {
+        final int mouseX = graphics.mouseX();
+        final int mouseY = graphics.mouseY();
+        super.extractBackground(graphics);
         int guiLeft = this.leftPos;
         int guiTop = this.topPos;
 
-        graphics.blit(RenderPipelines.GUI_TEXTURED, getBackGroundTexture(), guiLeft, guiTop, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, getBackGroundTexture(), guiLeft, guiTop, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 256, 256);
 
         if (this.menu.getCurrentGroup() == null)
         {
@@ -83,12 +85,12 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
         {
             int sliderOffset1 = (int) (5.0F * this.recipeSliderProgress);
             Identifier sprite = this.canScrollRecipes() ? SCROLLER_SPRITE : SCROLLER_DISABLED_SPRITE;
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, guiLeft + CUTTER_SLIDER_X, guiTop + CUTTER_SLIDER_Y + CUTTER_RECIPE_SPACING + sliderOffset1, CUTTER_SLIDER_W, CUTTER_SLIDER_H);
+            graphics.blitSprite(GuiPipeline.TEXTURED, sprite, guiLeft + CUTTER_SLIDER_X, guiTop + CUTTER_SLIDER_Y + CUTTER_RECIPE_SPACING + sliderOffset1, CUTTER_SLIDER_W, CUTTER_SLIDER_H);
         }
 
         int sliderOffset2 = (int)(5.0F * this.typeSliderProgress);
         Identifier sprite = this.canScrollTypes() ? SCROLLER_SPRITE : SCROLLER_DISABLED_SPRITE;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, guiLeft + CUTTER_SLIDER_X, guiTop + CUTTER_SLIDER_Y + sliderOffset2, CUTTER_SLIDER_W, CUTTER_SLIDER_H);
+        graphics.blitSprite(GuiPipeline.TEXTURED, sprite, guiLeft + CUTTER_SLIDER_X, guiTop + CUTTER_SLIDER_Y + sliderOffset2, CUTTER_SLIDER_W, CUTTER_SLIDER_H);
 
         int recipeAreaLeft = this.leftPos + CUTTER_RECIPE_X;
         int recipeAreaTop = this.topPos + CUTTER_RECIPE_Y;
@@ -188,7 +190,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
                 {
                     graphics.text(this.font, Component.translatable(input.get(i).getNamespace() + ".desc." + input.get(i).getPath(), Component.translatable(Constants.MOD_ID + ".desc.material", "")), drawLeft - 88, drawTop + 5, 0xFF404040, false);
                 }
-                graphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND_TEXTURE1, drawLeft, drawTop, CUTTER_SLOT_U + (i >= numComponents ? CUTTER_SLOT_W : 0), CUTTER_SLOT_V, CUTTER_SLOT_W, CUTTER_SLOT_H, 256, 256);
+                graphics.blit(GuiPipeline.TEXTURED, BACKGROUND_TEXTURE1, drawLeft, drawTop, CUTTER_SLOT_U + (i >= numComponents ? CUTTER_SLOT_W : 0), CUTTER_SLOT_V, CUTTER_SLOT_W, CUTTER_SLOT_H, 256, 256);
             }
         }
     }
@@ -210,7 +212,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
                 sprite = RECIPE_SPRITE;
             }
 
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, drawLeft, drawTop - 1, CUTTER_RECIPE_W, CUTTER_RECIPE_H);
+            graphics.blitSprite(GuiPipeline.TEXTURED, sprite, drawLeft, drawTop - 1, CUTTER_RECIPE_W, CUTTER_RECIPE_H);
             if (x >= drawLeft && y >= drawTop - 1 && x < drawLeft + CUTTER_RECIPE_W && y < drawTop - 1 + CUTTER_RECIPE_H) {
                 graphics.requestCursor(CursorTypes.POINTING_HAND);
             }
@@ -234,7 +236,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
                     sprite = RECIPE_SPRITE;
                 }
 
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, drawLeft, drawTop - 1, CUTTER_RECIPE_W, CUTTER_RECIPE_H);
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprite, drawLeft, drawTop - 1, CUTTER_RECIPE_W, CUTTER_RECIPE_H);
                 if (x >= drawLeft && y >= drawTop - 1 && x < drawLeft + CUTTER_RECIPE_W && y < drawTop - 1 + CUTTER_RECIPE_H) {
                     graphics.requestCursor(CursorTypes.POINTING_HAND);
                 }
@@ -243,8 +245,12 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
     }
 
     @Override
-    protected void extractTooltip(final @NonNull GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-        super.extractTooltip(graphics, mouseX, mouseY);
+    public void extractRenderState(final @NonNull GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
+        extractRecipeTooltips(graphics, graphics.mouseX(), graphics.mouseY());
+    }
+
+    private void extractRecipeTooltips(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
         {
             int i = this.leftPos + CUTTER_RECIPE_X;
             int j = this.topPos + CUTTER_RECIPE_Y;

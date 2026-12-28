@@ -37,6 +37,12 @@ public class LootTableIdCondition implements LootItemCondition
     }
 
     @Override
+    public void validate(final net.minecraft.world.level.storage.loot.ValidationContext context)
+    {
+        // nothing to validate
+    }
+
+    @Override
     public boolean test(final LootContext lootContext)
     {
         return ShimLoot.getQueriedLootTableId().equals(this.targetLootTableId);

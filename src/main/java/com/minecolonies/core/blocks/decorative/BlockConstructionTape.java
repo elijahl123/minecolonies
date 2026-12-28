@@ -8,7 +8,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.item.FallingBlockEntity;
-import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -126,7 +125,6 @@ public class BlockConstructionTape extends AbstractBlockMinecoloniesConstruction
      */
     public static BlockState getPlacementState(@Nullable BlockState state, BlockGetter world, BlockPos pos, Direction face)
     {
-        Fluid fluid = world.getFluidState(pos).getType();
         List<Direction> connections = getConnections(world, pos, face, state.getValue(CORNER));
 
         return state
@@ -135,7 +133,7 @@ public class BlockConstructionTape extends AbstractBlockMinecoloniesConstruction
                  .setValue(SOUTH, connections.contains(Direction.SOUTH))
                  .setValue(WEST, connections.contains(Direction.WEST))
                  .setValue(FACING, face)
-                 .setValue(WATERLOGGED, fluid == Fluids.WATER);
+                 .setValue(WATERLOGGED, world.getFluidState(pos).isSourceOfType(Fluids.WATER));
     }
 
     public static List<Direction> getConnections(BlockGetter world, BlockPos pos, Direction face, boolean corner)

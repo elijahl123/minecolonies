@@ -3,7 +3,7 @@ package com.minecolonies.core.client.gui.containers;
 import com.minecolonies.api.inventory.container.ContainerGrave;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.resources.Identifier;
@@ -111,7 +111,7 @@ public class WindowGrave extends AbstractContainerScreen<ContainerGrave>
      * Draw the foreground layer for the GuiContainer (everything in front of the items)
      */
     @Override
-    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY)
+    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack)
     {
         stack.text(this.font, this.title.getString(), 8, 6, 0xFF404040, false);
         stack.text(this.font, this.playerInventoryTitle.getString(), 8, (this.imageHeight - (inventoryRows > 6 ? 110 : 94)), 0xFF404040, false);
@@ -121,9 +121,9 @@ public class WindowGrave extends AbstractContainerScreen<ContainerGrave>
      * Draws the background layer of this container (behind the items).
      */
     @Override
-    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY, final float partialTicks)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        super.extractBackground(stack, mouseX, mouseY, partialTicks);
+        super.extractBackground(stack);
         final Identifier loc = getCorrectTextureForSlots(inventoryRows);
 
         final int i = (this.width - this.imageWidth) / 2;
@@ -131,15 +131,15 @@ public class WindowGrave extends AbstractContainerScreen<ContainerGrave>
 
         if (inventoryRows < SLOTS_EACH_ROW)
         {
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, i, j, 0, 0, this.imageWidth, this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, TEXTURE_SIZE, TEXTURE_SIZE);
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, i, j + this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, 0,
+            stack.blit(GuiPipeline.TEXTURED, loc, i, j, 0, 0, this.imageWidth, this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, TEXTURE_SIZE, TEXTURE_SIZE);
+            stack.blit(GuiPipeline.TEXTURED, loc, i, j + this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, 0,
               TEXTURE_OFFSET, this.imageWidth, TEXTURE_HEIGHT, TEXTURE_SIZE, TEXTURE_SIZE);
         }
         else
         {
             final int textureOffset = TEXTURE_OFFSET - EXTRA_OFFSET;
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, i, j, 0, 0, (this.imageWidth * SIZE_MULTIPLIER) / 2, this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, TEXTURE_SIZE, TEXTURE_SIZE);
-            stack.blit(RenderPipelines.GUI_TEXTURED, loc, i,
+            stack.blit(GuiPipeline.TEXTURED, loc, i, j, 0, 0, (this.imageWidth * SIZE_MULTIPLIER) / 2, this.inventoryRows * SLOT_OFFSET + SLOT_OFFSET - 1, TEXTURE_SIZE, TEXTURE_SIZE);
+            stack.blit(GuiPipeline.TEXTURED, loc, i,
               j + Math.min(SLOTS_EACH_ROW, this.inventoryRows) * SLOT_OFFSET + SLOT_OFFSET - 1,
               0,
               textureOffset,

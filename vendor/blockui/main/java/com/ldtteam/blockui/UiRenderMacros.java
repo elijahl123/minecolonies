@@ -6,12 +6,13 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.ldtteam.shim.client.PipelineSnippets;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling.NineSlice;
@@ -32,31 +33,31 @@ public class UiRenderMacros
 {
     public static final double HALF_BIAS = 0.5;
     /** alpha/blending enabled by default */
-    public static final RenderPipeline GUI_POS_COLOR_TRIANGLES = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+    public static final GuiPipeline GUI_POS_COLOR_TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder(PipelineSnippets.GUI)
         .withLocation(BlockUI.resLoc("gui_pos_color_triangles"))
         .withVertexShader("core/position_color")
         .withFragmentShader("core/position_color")
         .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-        .build();
+        .build());
     /** alpha/blending enabled by default */
-    public static final RenderPipeline GUI_POS_TEX_TRIANGLES = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+    public static final GuiPipeline GUI_POS_TEX_TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder(PipelineSnippets.GUI_TEXTURED)
         .withLocation(BlockUI.resLoc("gui_pos_tex_triangles"))
         .withVertexShader("core/position_tex")
         .withFragmentShader("core/position_tex")
         .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-        .build();
+        .build());
     /** alpha/blending enabled by default */
-    public static final RenderPipeline GUI_POS_TEX_COLOR_TRIANGLES = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+    public static final GuiPipeline GUI_POS_TEX_COLOR_TRIANGLES = GuiPipeline.of(() -> RenderPipeline.builder(PipelineSnippets.GUI_TEXTURED)
         .withLocation(BlockUI.resLoc("gui_pos_tex_color_triangles"))
         .withVertexShader("core/position_tex_color")
         .withFragmentShader("core/position_tex_color")
         .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR).withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-        .build();
+        .build());
     /** alpha/blending enabled by default */
-    public static final RenderPipeline GUI_POS_COLOR_LINES = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+    public static final GuiPipeline GUI_POS_COLOR_LINES = GuiPipeline.of(() -> RenderPipeline.builder(PipelineSnippets.GUI)
         .withLocation(BlockUI.resLoc("gui_pos_color_lines"))
         .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR).withPrimitiveTopology(PrimitiveTopology.DEBUG_LINES)
-        .build();
+        .build());
 
     public static void drawLineRectGradient(final GuiGraphicsExtractor ps,
         final int x,
@@ -791,7 +792,7 @@ public class UiRenderMacros
     }
 
     public static void submitNoTex(final GuiGraphicsExtractor target,
-        final RenderPipeline pipeline,
+        final GuiPipeline pipeline,
         final int x,
         final int y,
         final int w,
@@ -808,7 +809,7 @@ public class UiRenderMacros
     }
 
     public static void submitBlit(final GuiGraphicsExtractor target,
-        final RenderPipeline pipeline,
+        final GuiPipeline pipeline,
         final int x,
         final int y,
         final int w,
@@ -817,8 +818,8 @@ public class UiRenderMacros
         final BiConsumer<Matrix3x2f, VertexConsumer> task)
     {
         innerSubmit(target, x, y, w, h, (pose, bounds, scissors) -> {
-            final AbstractTexture texture = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(texResLoc);
-            final TextureSetup textureSetup = TextureSetup.singleTexture(texture.getTextureView(), texture.getSampler());
+            final TextureHandle texture = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(texResLoc);
+            final TextureSetup textureSetup = TextureSetup.singleTexture(texture.textureView(), texture.sampler());
             target.guiRenderState.addGuiElement(
                 new UiRenderMacrosGuiElementRenderState(pose, task, pipeline, textureSetup, bounds, scissors));
         });
@@ -852,7 +853,7 @@ public class UiRenderMacros
 
     public record UiRenderMacrosGuiElementRenderState(Matrix3x2f pose,
         BiConsumer<Matrix3x2f, VertexConsumer> task,
-        RenderPipeline pipeline,
+        GuiPipeline pipeline,
         TextureSetup textureSetup,
         @Nullable ScreenRectangle bounds,
         @Nullable ScreenRectangle scissorArea) implements GuiElementRenderState

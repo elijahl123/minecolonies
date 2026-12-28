@@ -3,7 +3,8 @@ package com.ldtteam.domumornamentum.client.model.loader;
 import com.ldtteam.domumornamentum.client.model.item.MateriallyTexturedItemModel;
 import com.ldtteam.domumornamentum.util.Constants;
 import com.ldtteam.shim.neoforge.client.model.block.CustomUnbakedBlockStateModel;
-import net.minecraft.client.renderer.item.ItemModels;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
 
 /**
  * Registers Domum's custom model types (Fabric: called from the client initializer, replaces NeoForge's
@@ -28,6 +29,6 @@ public class MateriallyTexturedModelLoader {
         }
         registered = true;
         CustomUnbakedBlockStateModel.register(Constants.MATERIALLY_TEXTURED_MODEL_LOADER, MateriallyTexturedUnbakedModel.CODEC);
-        ItemModels.ID_MAPPER.put(Constants.MATERIALLY_TEXTURED_MODEL_LOADER, MateriallyTexturedItemModel.Unbaked.MAP_CODEC);
+        Registry.register(BuiltInClientRegistries.ITEM_MODEL_TYPE, Constants.MATERIALLY_TEXTURED_MODEL_LOADER, MateriallyTexturedItemModel.Unbaked.MAP_CODEC);
     }
 }

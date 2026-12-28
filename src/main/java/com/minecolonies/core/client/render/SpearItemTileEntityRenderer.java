@@ -9,7 +9,8 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.special.NoDataSpecialModelRenderer;
 import net.minecraft.client.renderer.special.SpecialModelRenderer;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Unit;
 import org.joml.Vector3fc;
@@ -54,7 +55,7 @@ public class SpearItemTileEntityRenderer implements NoDataSpecialModelRenderer
      */
     public static void register()
     {
-        SpecialModelRenderers.ID_MAPPER.put(ID, Unbaked.MAP_CODEC);
+        Registry.register(BuiltInClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, ID, Unbaked.MAP_CODEC);
     }
 
     @Override

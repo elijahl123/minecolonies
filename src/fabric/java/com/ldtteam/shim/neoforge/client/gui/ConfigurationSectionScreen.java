@@ -648,10 +648,10 @@ public class ConfigurationSectionScreen extends Screen
         }
 
         @Override
-        public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a)
+        public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered)
         {
             widget.setPosition(getContentXMiddle() - widget.getWidth() / 2, getContentYMiddle() - widget.getHeight() / 2);
-            widget.extractRenderState(graphics, mouseX, mouseY, a);
+            widget.extractRenderState(graphics);
         }
 
         @Override
@@ -730,7 +730,7 @@ public class ConfigurationSectionScreen extends Screen
         }
 
         @Override
-        public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a)
+        public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered)
         {
             final int top = getContentY();
             final int left = getContentX();
@@ -746,9 +746,9 @@ public class ConfigurationSectionScreen extends Screen
             }
             reset.setPosition(getContentRight() - RESET_WIDTH, top);
             editor.widget().setPosition(getContentRight() - RESET_WIDTH - 4 - WIDGET_WIDTH, top);
-            editor.widget().extractRenderState(graphics, mouseX, mouseY, a);
+            editor.widget().extractRenderState(graphics);
             reset.active = isEditable() && !(editor instanceof ReadOnlyEditor) && !Objects.equals(editor.value(), value.getDefault());
-            reset.extractRenderState(graphics, mouseX, mouseY, a);
+            reset.extractRenderState(graphics);
         }
 
         @Override
@@ -808,9 +808,11 @@ public class ConfigurationSectionScreen extends Screen
         }
 
         @Override
-        public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a)
+        public void extractWidgetRenderState(final GuiGraphicsExtractor graphics)
         {
-            super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
+            final int mouseX = graphics.mouseX();
+            final int mouseY = graphics.mouseY();
+            super.extractWidgetRenderState(graphics);
             final Row hovered = getHovered();
             if (hovered != null && hovered.tooltip() != null)
             {

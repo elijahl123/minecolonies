@@ -88,7 +88,8 @@ public class ClientEventSubscriber
                         try
                         {
                             Files.createDirectories(dumpingFolder);
-                            atlas.dumpContents(resLoc, dumpingFolder);
+                            atlas.dumpSpriteNames(resLoc, dumpingFolder);
+                            Minecraft.getInstance().getTextureManager().dumpTextures(dumpingFolder);
                         }
                         catch (IOException e)
                         {

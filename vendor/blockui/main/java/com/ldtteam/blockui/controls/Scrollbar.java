@@ -116,7 +116,7 @@ public class Scrollbar extends Pane
     @Override
     public void drawSelf(final BOGuiGraphics target, final double mx, final double my)
     {
-        barClicked = barClicked && (mc.mouseHandler.isLeftPressed() || BOScreen.isMouseLeftDown);
+        barClicked = barClicked && BOScreen.isMouseLeftDown;
         // TODO: catch from screen
         if (barClicked)
         {

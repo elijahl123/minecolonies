@@ -293,7 +293,7 @@ public class FakeChunk extends LevelChunk
     }
 
     @Override
-    public void fillBiomesFromNoise(BiomeResolver p_187638_)
+    public void fillBiomes(BiomeResolver p_187638_)
     {
         // Noop
     }

@@ -3,7 +3,8 @@ package com.ldtteam.domumornamentum.client.model.item;
 import com.ldtteam.domumornamentum.util.Constants;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.core.Registry;
 import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.Identifier;
@@ -50,7 +51,7 @@ public final class BlockTypeItemProperty implements RangeSelectItemModelProperty
         for (final String id : IDS)
         {
             final Identifier key = Identifier.fromNamespaceAndPath(Constants.MOD_ID, id);
-            RangeSelectItemModelProperties.ID_MAPPER.put(key, new BlockTypeItemProperty().codec);
+            Registry.register(BuiltInClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, key, new BlockTypeItemProperty().codec);
         }
     }
 

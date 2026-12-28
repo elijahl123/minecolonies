@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import com.ldtteam.blockui.fabric.mixin.ItemStackRenderStateAccessor;
 import com.ldtteam.blockui.fabric.mixin.LayerRenderStateAccessor;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
+import com.ldtteam.shim.client.QuadWriter;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.FluidStateModelSet;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
@@ -154,7 +155,12 @@ public class BlockStatePipRenderer extends PictureInPictureRenderer<BlockStateRe
         final PoseStack.Pose pose)
     {
         final FluidRenderer.Output output =
-            layer -> targetLayer.test(layer) ? new PoseTransformingVertexConsumer(buffer, pose) : NoopVertexConsumer.INSTANCE;
+            (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
+                if (targetLayer.test(layer))
+                {
+                    QuadWriter.putFluidQuad(new PoseTransformingVertexConsumer(buffer, pose), x, y, z, quad, tintColor, brightness, lightCoords);
+                }
+            };
         NEIGHBORHOOD.blockState = data.blockState();
         NEIGHBORHOOD.blockEntity = data.blockEntity();
         fluidRenderer.tesselate(NEIGHBORHOOD, BlockPos.ZERO, output, data.blockState(), fluidState);
@@ -255,65 +261,6 @@ public class BlockStatePipRenderer extends PictureInPictureRenderer<BlockStateRe
                     bounds,
                     scissors));
             });
-        }
-    }
-
-    private static final class NoopVertexConsumer implements VertexConsumer
-    {
-        private static final NoopVertexConsumer INSTANCE = new NoopVertexConsumer();
-
-        @Override
-        public VertexConsumer addVertex(final float x, final float y, final float z)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(final int r, final int g, final int b, final int a)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(final int color)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv(final float u, final float v)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv1(final int u, final int v)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv2(final int u, final int v)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setNormal(final float x, final float y, final float z)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setLineWidth(final float width)
-        {
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv3(final float u, final float v)
-        {
-            return this;
         }
     }
 

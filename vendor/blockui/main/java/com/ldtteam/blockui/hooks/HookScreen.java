@@ -27,7 +27,7 @@ public class HookScreen extends BOScreen
 
     @Override
     @Deprecated
-    public void extractRenderState(final GuiGraphicsExtractor target, final int mx, final int my, final float f)
+    public void extractRenderState(final GuiGraphicsExtractor target)
     {
         render(null);
     }

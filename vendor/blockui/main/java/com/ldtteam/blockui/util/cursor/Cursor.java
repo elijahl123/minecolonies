@@ -8,7 +8,7 @@ import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.platform.cursor.CursorType;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import com.ldtteam.blockui.fabric.mixin.CursorTypeAccessor;
@@ -61,15 +61,10 @@ public class Cursor
         }
 
         final TextureManager texManager = Minecraft.getInstance().getTextureManager();
-        final AbstractTexture texture = texManager.getTexture(resLoc);
-        if (!(texture instanceof CursorTexture))
+        final boolean wasOurs = IsOurTexture.isOur(texManager, resLoc);
+        if (CursorTexture.assertRegistered(resLoc, texManager) && wasOurs)
         {
-            if (IsOurTexture.isOur(texture))
-            {
-                LOGGER.warn("Trying to use special BlockUI texture as cursor? Things may not work well: " + resLoc.toString());
-            }
-
-            texManager.registerAndLoad(resLoc, new CursorTexture(resLoc));
+            LOGGER.warn("Trying to use special BlockUI texture as cursor? Things may not work well: " + resLoc.toString());
         }
 
         return TEXTURED_BY_RESLOC.computeIfAbsent(resLoc, key -> {
@@ -96,13 +91,13 @@ public class Cursor
             return false;
         }
 
-        final AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(resLoc);
-        if (!(texture instanceof final CursorTexture cursorTexture))
+        final TextureHandle texture = Minecraft.getInstance().getTextureManager().getTexture(resLoc);
+        if (!(texture instanceof final CursorTexture.CursorHandle cursorHandle))
         {
             throw new IllegalArgumentException("Did you forget to load CursorTexture (or create CursorType) for: " + resLoc);
         }
 
-        SDLMouse.SDL_SetCursor(cursorTexture.getGlfwCursorAddress());
+        SDLMouse.SDL_SetCursor(cursorHandle.cursorAddress());
         return true;
     }
 }

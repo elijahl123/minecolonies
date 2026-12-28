@@ -82,7 +82,7 @@ public class ColorPalette
         }
 
         @Override
-        protected void extractContents(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
+        protected void extractContents(final GuiGraphicsExtractor stack)
         {
             this.active = selected != this.color;
             // FABRIC-PORT: 26.x sign text colours are opaque ARGB; brighten()/fillButton() expect plain RGB.

@@ -15,16 +15,15 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import com.ldtteam.shim.client.PipelineSnippets;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -52,7 +51,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>
  * FABRIC-PORT: Minecraft 26.x replaced immediate mode level rendering by the submit node system. Rendering is driven from Fabric's
  * {@code LevelRenderEvents#COLLECT_SUBMITS} event: all {@link Stage stages} are run in order within that single event
- * (see {@link #renderWorldLastEvent(LevelRenderContext)}), {@link #bufferSource} records vertices and submits them as custom geometry
+ * (see {@link #renderWorldLastEvent(LevelSubmitContext)}), {@link #bufferSource} records vertices and submits them as custom geometry
  * at the end. Instances can be registered with {@link #register(WorldRenderMacros)} so Structurize drives them every frame.
  */
 public abstract class WorldRenderMacros
@@ -103,7 +102,7 @@ public abstract class WorldRenderMacros
     /**
      * Called by Structurize from the Fabric level render event, drives all registered contexts.
      */
-    public static void renderAllRegistered(final LevelRenderContext context)
+    public static void renderAllRegistered(final LevelSubmitContext context)
     {
         for (final WorldRenderMacros macros : REGISTERED)
         {
@@ -115,7 +114,7 @@ public abstract class WorldRenderMacros
     /**
      * Current fabric level render context
      */
-    public LevelRenderContext levelRenderContext;
+    public LevelSubmitContext levelRenderContext;
     public SubmitNodeCollector submitNodeCollector;
     public CameraRenderState cameraRenderState;
     public Frustum frustum;
@@ -136,7 +135,7 @@ public abstract class WorldRenderMacros
      *
      * @param context fabric context
      */
-    public void renderWorldLastEvent(final LevelRenderContext context)
+    public void renderWorldLastEvent(final LevelSubmitContext context)
     {
         mc = Minecraft.getInstance();
         levelRenderContext = context;
@@ -1362,7 +1361,7 @@ public abstract class WorldRenderMacros
             final boolean depthWrite,
             final boolean cull)
         {
-            final RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+            final RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(PipelineSnippets.DEBUG_FILLED)
                 .withLocation(Constants.resLocStruct("pipeline/" + name))
                 .withColorTargetState(new ColorTargetState(blend))
                 .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
@@ -1370,15 +1369,13 @@ public abstract class WorldRenderMacros
                 .withCull(cull)
                 .withDepthStencilState(new DepthStencilState(depthTest == null ? CompareOp.ALWAYS_PASS : depthTest, depthWrite));
 
-            final OitPipelineSet.Builder oit = OitPipelineSet.builder(Constants.MOD_ID + "_" + name,
-                RenderPipeline.builder(RenderPipelines.OIT_DEBUG_FILLED_SNIPPET).withPrimitiveTopology(topology).withCull(cull));
-            if (depthTest == null || depthTest == CompareOp.ALWAYS_PASS)
-            {
-                oit.withoutDepthTest();
-            }
+            final boolean hasDepthTest = depthTest != null && depthTest != CompareOp.ALWAYS_PASS;
+            final RenderPipeline.Snippet oitBase =
+                RenderPipeline.builder(PipelineSnippets.OIT_DEBUG_FILLED).withPrimitiveTopology(topology).withCull(cull).buildSnippet();
 
             // FABRIC-PORT: 26.x can only sort QUADS draws (StagedVertexBuffer throws "Cannot sort draw with TRIANGLES"), so only sort quads.
-            final RenderSetup.RenderSetupBuilder setupBuilder = RenderSetup.builder(pipelineBuilder.build()).setOitPipelines(oit.build());
+            final RenderSetup.RenderSetupBuilder setupBuilder = RenderSetup.builder(
+                PipelineSnippets.oitPipelines(Constants.resLocStruct("pipeline/" + name), pipelineBuilder.build(), oitBase, hasDepthTest));
             if (topology == PrimitiveTopology.QUADS)
             {
                 setupBuilder.sortOnUpload();

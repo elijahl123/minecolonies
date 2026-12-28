@@ -184,7 +184,7 @@ public class WindowBannerPicker extends Screen
                 pressed -> layers.remove(activeLayer), supplier -> supplier.get())
         {
             @Override
-            protected void extractContents(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
+            protected void extractContents(final GuiGraphicsExtractor stack)
             {
                 this.active = activeLayer < layers.size() && activeLayer != 0; // TODO: port this last vital condition
                 this.extractDefaultSprite(stack);
@@ -271,9 +271,9 @@ public class WindowBannerPicker extends Screen
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
+    public void extractRenderState(final GuiGraphicsExtractor stack)
     {
-        super.extractRenderState(stack, mouseX, mouseY, partialTicks);
+        super.extractRenderState(stack);
         drawFlag(stack);
 
         // Draw the scrollbar
@@ -439,7 +439,7 @@ public class WindowBannerPicker extends Screen
         }
 
         @Override
-        protected void extractContents(final GuiGraphicsExtractor stack, int p_render_1_, int p_render_2_, float p_render_3_)
+        protected void extractContents(final GuiGraphicsExtractor stack)
         {
             this.active = this.layer <= layers.size();
             this.extractDefaultSprite(stack);
@@ -491,8 +491,10 @@ public class WindowBannerPicker extends Screen
         }
 
         @Override
-        protected void extractContents(final GuiGraphicsExtractor stack, int mx, int my, float p_renderButton_3_)
+        protected void extractContents(final GuiGraphicsExtractor stack)
         {
+            final int mx = stack.mouseX();
+            final int my = stack.mouseY();
             boolean isVisible = scrollRow * PATTERN_COLUMNS <= this.index && this.index < PATTERN_COLUMNS * (scrollRow + PATTERN_ROWS);
             this.active = activeLayer != 0;
 

@@ -10,7 +10,7 @@ import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -102,7 +102,7 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
         /*
          * The button to click done after finishing the recipe.
          */
-        final Button doneButton = new Button.Builder(buttonDisplay, new WindowBrewingstandCrafting.OnButtonPress()).pos(leftPos + BUTTON_X_OFFSET, topPos + BUTTON_Y_POS).size(BUTTON_WIDTH, BUTTON_HEIGHT).build();
+        final Button doneButton = Button.builder(buttonDisplay, new WindowBrewingstandCrafting.OnButtonPress()).pos(leftPos + BUTTON_X_OFFSET, topPos + BUTTON_Y_POS).size(BUTTON_WIDTH, BUTTON_HEIGHT).build();
         this.addRenderableWidget(doneButton);
         if (!module.canLearn(ModCraftingTypes.BREWING.get()))
         {
@@ -158,13 +158,15 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
     }
 
     @Override
-    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY, final float partialTicks)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        super.extractBackground(stack, mouseX, mouseY, partialTicks);
-        stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
+        final int mouseX = stack.mouseX();
+        final int mouseY = stack.mouseY();
+        super.extractBackground(stack);
+        stack.blit(GuiPipeline.TEXTURED, BREWING_STAND_LOCATION, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
         int l = Math.clamp((20 - 1) / 20, 0, 18);
         if (l > 0) {
-            stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, mouseX + 60, mouseY + 44, 176, 29, l, 4, 256, 256);
+            stack.blit(GuiPipeline.TEXTURED, BREWING_STAND_LOCATION, mouseX + 60, mouseY + 44, 176, 29, l, 4, 256, 256);
         }
     }
 }

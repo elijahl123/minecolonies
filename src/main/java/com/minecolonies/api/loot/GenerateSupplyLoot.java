@@ -33,6 +33,12 @@ public class GenerateSupplyLoot implements LootItemCondition
     }
 
     @Override
+    public void validate(final net.minecraft.world.level.storage.loot.ValidationContext context)
+    {
+        // nothing to validate
+    }
+
+    @Override
     public boolean test(@NotNull final LootContext lootContext)
     {
         return MineColonies.getConfig().getCommon().generateSupplyLoot.get();

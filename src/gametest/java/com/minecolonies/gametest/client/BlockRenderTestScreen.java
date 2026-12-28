@@ -64,9 +64,10 @@ public class BlockRenderTestScreen extends Screen
     }
 
     @Override
-    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a)
+    public void extractRenderState(final GuiGraphicsExtractor graphics)
     {
-        super.extractRenderState(graphics, mouseX, mouseY, a);
+        final float a = graphics.partialTicks();
+        super.extractRenderState(graphics);
         graphics.fill(10, 10, this.width - 10, this.height - 10, BACKGROUND);
         graphics.text(this.font, "RenderHelper#renderBlock (JEI categories); item icon below for comparison", 16, 16, TEXT);
 

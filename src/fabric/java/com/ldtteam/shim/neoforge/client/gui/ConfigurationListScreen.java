@@ -231,12 +231,12 @@ public class ConfigurationListScreen extends Screen
         }
 
         @Override
-        public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a)
+        public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered)
         {
             box.setPosition(getContentX(), getContentY());
-            box.extractRenderState(graphics, mouseX, mouseY, a);
+            box.extractRenderState(graphics);
             remove.setPosition(getContentRight() - 20, getContentY());
-            remove.extractRenderState(graphics, mouseX, mouseY, a);
+            remove.extractRenderState(graphics);
         }
 
         @Override
