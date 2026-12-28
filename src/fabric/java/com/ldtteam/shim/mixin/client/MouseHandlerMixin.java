@@ -4,9 +4,13 @@ import com.ldtteam.shim.neoforge.client.event.InputEvent;
 import com.ldtteam.shim.neoforge.common.NeoForge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.input.MouseButtonInfo;
+import org.jetbrains.annotations.Nullable;
+import com.mojang.blaze3d.platform.InputConstants;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -22,19 +26,21 @@ public abstract class MouseHandlerMixin
     private Minecraft minecraft;
 
     @Shadow
-    public abstract double xpos();
+    private double xpos;
 
     @Shadow
-    public abstract double ypos();
+    private double ypos;
 
+    /** The button held down, null if there is none. */
     @Shadow
-    public abstract boolean isLeftPressed();
+    @Nullable
+    private MouseButtonInfo activeButton;
 
-    @Shadow
-    public abstract boolean isMiddlePressed();
-
-    @Shadow
-    public abstract boolean isRightPressed();
+    @Unique
+    private boolean minecolonies$isPressed(final int button)
+    {
+        return activeButton != null && activeButton.button() == button;
+    }
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void minecolonies$onScroll(final long handle, final double xoffset, final double yoffset, final CallbackInfo ci)
@@ -48,7 +54,13 @@ public abstract class MouseHandlerMixin
         final double scaledX = (discreteScroll ? Math.signum(xoffset) : xoffset) * sensitivity;
         final double scaledY = (discreteScroll ? Math.signum(yoffset) : yoffset) * sensitivity;
         final InputEvent.MouseScrollingEvent event =
-          new InputEvent.MouseScrollingEvent(scaledX, scaledY, isLeftPressed(), isMiddlePressed(), isRightPressed(), xpos(), ypos());
+          new InputEvent.MouseScrollingEvent(scaledX,
+            scaledY,
+            minecolonies$isPressed(InputConstants.MOUSE_BUTTON_LEFT),
+            minecolonies$isPressed(InputConstants.MOUSE_BUTTON_MIDDLE),
+            minecolonies$isPressed(InputConstants.MOUSE_BUTTON_RIGHT),
+            xpos,
+            ypos);
         NeoForge.EVENT_BUS.post(event);
         if (event.isCanceled())
         {
