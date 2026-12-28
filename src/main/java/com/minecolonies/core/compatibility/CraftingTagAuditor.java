@@ -20,20 +20,21 @@ import com.minecolonies.core.colony.buildings.modules.SimpleCraftingModule;
 import com.minecolonies.core.colony.crafting.*;
 import com.minecolonies.core.util.SchemAnalyzerUtil;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,6 +43,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.CitizenConstants.FULL_SATURATION;
 import static com.minecolonies.api.util.constant.Constants.MOD_ID;
@@ -57,6 +59,8 @@ import static com.minecolonies.api.util.constant.Constants.MOD_ID;
  */
 public class CraftingTagAuditor
 {
+    private static Map<ItemStorage, List<IGenericRecipe>> cachedFoodRecipes = new HashMap<>();
+
     /**
      * Run the auditor to generate the output file.
      * @param server the current Minecraft server
@@ -113,7 +117,7 @@ public class CraftingTagAuditor
     {
         final ICompatibilityManager compatibility = IColonyManager.getInstance().getCompatibilityManager();
         final List<ItemStack> items = new ArrayList<>(compatibility.getListOfAllItems());
-        items.sort(Comparator.comparing(stack -> ForgeRegistries.ITEMS.getKey(stack.getItem()).toString()));
+        items.sort(Comparator.comparing(stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()));
         return items;
     }
 
@@ -128,7 +132,7 @@ public class CraftingTagAuditor
         {
             writeItemData(writer, item);
 
-            item.getTags()
+            item.typeHolder().tags()
                     .map(t -> t.location().toString())
                     .sorted()
                     .forEach(t ->
@@ -153,30 +157,24 @@ public class CraftingTagAuditor
         writer.write("block,name,tags...");
         writer.newLine();
 
-        for (final Map.Entry<ResourceKey<Block>, Block> entry : ForgeRegistries.BLOCKS.getEntries())
+        for (final Map.Entry<ResourceKey<Block>, Block> entry : BuiltInRegistries.BLOCK.entrySet()
+                .stream().sorted(Comparator.comparing(e -> e.getKey().identifier().toString())).toList())
         {
-            writer.write(entry.getKey().location().toString());
+            writer.write(entry.getKey().identifier().toString());
             writer.write(',');
             writer.write('"');
-            writer.write(Component.translatable(entry.getValue().getDescriptionId()).getString().replace("\"", "\"\""));
+            writer.write(Component.translatableEscape(entry.getValue().getDescriptionId()).getString().replace("\"", "\"\""));
             writer.write('"');
-            ForgeRegistries.BLOCKS.tags().getReverseTag(entry.getValue()).ifPresent(tags ->
-            {
-                tags.getTagKeys()
-                        .map(t -> t.location().toString())
-                        .sorted()
-                        .forEach(t ->
-                        {
-                            try
-                            {
-                                writer.write(',');
-                                writer.write(t);
-                            }
-                            catch (IOException e)
-                            {
-                                e.printStackTrace();
-                            }
-                        });
+            entry.getValue().builtInRegistryHolder().tags().map(t -> t.location().toString()).sorted().forEach(t -> {
+                try
+                {
+                    writer.write(',');
+                    writer.write(t);
+                }
+                catch (IOException e)
+                {
+                    e.printStackTrace();
+                }
             });
             writer.newLine();
         }
@@ -188,9 +186,10 @@ public class CraftingTagAuditor
         writer.write("block,name,path,climbable,dangerous");
         writer.newLine();
 
-        for (final Map.Entry<ResourceKey<Block>, Block> entry : ForgeRegistries.BLOCKS.getEntries())
+        for (final Map.Entry<ResourceKey<Block>, Block> entry : server.registryAccess().lookupOrThrow(Registries.BLOCK).entrySet()
+                .stream().sorted(Comparator.comparing(e -> e.getKey().identifier().toString())).toList())
         {
-            writer.write(entry.getKey().location().toString());
+            writer.write(entry.getKey().identifier().toString());
             writer.write(',');
             writer.write('"');
             writer.write(Component.translatable(entry.getValue().getDescriptionId()).getString().replace("\"", "\"\""));
@@ -220,10 +219,10 @@ public class CraftingTagAuditor
         writer.write("block,name,score,tier0,tier1,tier2,tier3,tier4,tier5,tier6");
         writer.newLine();
 
-        for (final Map.Entry<ResourceKey<Block>, Block> entry : server.registryAccess().registryOrThrow(Registries.BLOCK).entrySet()
-            .stream().sorted(Comparator.comparing(e -> e.getKey().location().toString())).toList())
+        for (final Map.Entry<ResourceKey<Block>, Block> entry : server.registryAccess().lookupOrThrow(Registries.BLOCK).entrySet()
+            .stream().sorted(Comparator.comparing(e -> e.getKey().identifier().toString())).toList())
         {
-            writer.write(entry.getKey().location().toString());
+            writer.write(entry.getKey().identifier().toString());
             writer.write(',');
             writer.write('"');
             writer.write(Component.translatable(entry.getValue().getDescriptionId()).getString().replace("\"", "\"\""));
@@ -244,17 +243,17 @@ public class CraftingTagAuditor
         writer.write("biome,name,tags...");
         writer.newLine();
 
-        final Registry<Biome> biomes = server.registryAccess().registry(Registries.BIOME).orElse(null);
+        final Registry<Biome> biomes = server.registryAccess().lookup(Registries.BIOME).orElse(null);
         if (biomes == null) { return; }
 
-        for (final ResourceLocation id : biomes.keySet().stream().sorted().toList())
+        for (final Identifier id : biomes.keySet().stream().sorted().toList())
         {
             writer.write(id.toString());
             writer.write(',');
             writer.write('"');
             writer.write(Component.translatable(id.toLanguageKey("biome")).getString().replace("\"", "\"\""));
             writer.write('"');
-            biomes.getHolder(ResourceKey.create(biomes.key(), id)).ifPresent(holder ->
+            biomes.get(ResourceKey.create(biomes.key(), id)).ifPresent(holder ->
                     holder.tags()
                         .map(t -> t.location().toString())
                         .sorted()
@@ -324,6 +323,7 @@ public class CraftingTagAuditor
         }
         writer.newLine();
 
+        cachedFoodRecipes.clear();
         for (final ItemStack item : getAllItems())
         {
             writeItemData(writer, item);
@@ -341,6 +341,16 @@ public class CraftingTagAuditor
                 writeCrafterValue(writer, crafterMap, herder);
             }
             writer.newLine();
+
+            if (ItemStackUtils.ISFOOD.test(item))
+            {
+                cachedFoodRecipes.put(new ItemStorage(item), crafterMap.values().stream()
+                    .flatMap(List::stream)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toCollection(() -> Collections.newSetFromMap(new IdentityHashMap<>())))
+                    .stream()
+                    .toList());
+            }
         }
     }
 
@@ -348,7 +358,7 @@ public class CraftingTagAuditor
                                      @NotNull final MinecraftServer server) throws IOException
     {
         final List<IGenericRecipe> cutterRecipes = new ArrayList<>(ModCraftingTypes.ARCHITECTS_CUTTER.get().findRecipes(server.getRecipeManager(), server.overworld()));
-        cutterRecipes.sort(Comparator.comparing(r -> ForgeRegistries.ITEMS.getKey(r.getPrimaryOutput().getItem()).toString()));
+        cutterRecipes.sort(Comparator.comparing(r -> BuiltInRegistries.ITEM.getKey(r.getPrimaryOutput().getItem()).toString()));
         final List<ICraftingBuildingModule> crafters = getCraftingModules()
                 .stream()
                 .filter(m -> m.canLearn(ModCraftingTypes.ARCHITECTS_CUTTER.get()))
@@ -372,7 +382,7 @@ public class CraftingTagAuditor
                     .flatMap(Collection::stream)
                     .map(ItemStorage::new)
                     .distinct()
-                    .sorted(Comparator.comparing(s -> ForgeRegistries.ITEMS.getKey(s.getItem()).toString()))
+                    .sorted(Comparator.comparing(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()))
                     .map(ItemStorage::getItemStack)
                     .toList();
             for (final ItemStack skin : allSkins)
@@ -399,7 +409,7 @@ public class CraftingTagAuditor
     private static void doToolsAudit(@NotNull final BufferedWriter writer,
                                      @NotNull final MinecraftServer server) throws IOException
     {
-        final List<ToolUsage> toolUsages = ToolsAnalyzer.findTools();
+        final List<ToolUsage> toolUsages = ToolsAnalyzer.findTools(server.overworld());
 
         writeItemHeaders(writer);
         for (final ToolUsage tool : toolUsages)
@@ -435,20 +445,20 @@ public class CraftingTagAuditor
                                     @NotNull final MinecraftServer server) throws IOException
     {
         writeItemHeaders(writer);
-        writer.write(",nutrition,maxlevel,tier,foodvalue,fullhealth");
+        writer.write(",nutrition,maxlevel,tier,foodvalue,fullhealth,tags,output,ingredients");
         writer.newLine();
 
         for (final ItemStack item : getAllItems())
         {
             if (!ItemStackUtils.ISFOOD.test(item)) continue;
 
-            final FoodProperties properties = item.getItem().getFoodProperties(item, null);
+            final FoodProperties properties = item.get(net.minecraft.core.component.DataComponents.FOOD);
             if (properties == null) continue;
 
             writeItemData(writer, item);
 
             writer.write(',');
-            writer.write(Integer.toString(properties.getNutrition()));
+            writer.write(Integer.toString(properties.nutrition()));
             writer.write(',');
             writer.write(Integer.toString(FoodUtils.getBuildingLevelForFood(item)));
             writer.write(',');
@@ -460,6 +470,22 @@ public class CraftingTagAuditor
             writer.write(Double.toString(FoodUtils.getFoodValue(item, properties, 0)));
             writer.write(',');
             writer.write(Double.toString(FULL_SATURATION / FoodUtils.getFoodValue(item, properties, 0)));
+            writer.write(',');
+            writer.write('"' + item.typeHolder().tags()
+                .map(t -> t.location().toString())
+                .sorted()
+                .collect(Collectors.joining(",")) + '"');
+            writer.write(',');
+            writer.write(Integer.toString(cachedFoodRecipes.getOrDefault(new ItemStorage(item), List.of())
+                    .stream().mapToInt(r -> r.getPrimaryOutput().getCount()).max().orElse(0)));
+            writer.write(',');
+            writer.write('"' + cachedFoodRecipes.getOrDefault(new ItemStorage(item), List.of())
+                .stream().map(r -> r.getInputs().stream()
+                    .map(List::getFirst)
+                    .sorted(Comparator.comparingInt(ItemStack::getCount).reversed())
+                    .map(s -> s.getCount() + "x " + s.getDisplayName().getString())
+                    .collect(Collectors.joining(",")))
+                .collect(Collectors.joining(" OR ")) + '"');
             writer.newLine();
         }
     }
@@ -471,25 +497,26 @@ public class CraftingTagAuditor
         writer.write(",vanilla,mcol");
         writer.newLine();
 
-        final Map<Item, CompostRecipe> compostRecipes = IColonyManager.getInstance().getCompatibilityManager().getCopyOfCompostRecipes();
+        final Map<Item, RecipeHolder<CompostRecipe>> compostRecipes = IColonyManager.getInstance().getCompatibilityManager().getCopyOfCompostRecipes();
 
         for (final ItemStack item : getAllItems())
         {
             writeItemData(writer, item);
             writer.write(",");
 
-            final float vanilla = ComposterBlock.COMPOSTABLES.getFloat(item.getItem());
-            if (vanilla > 0.0f)
+            // 26.x: vanilla compostables are a data component (layers provider) instead of a chance map
+            final net.minecraft.world.item.component.Compostable vanilla = item.get(net.minecraft.core.component.DataComponents.COMPOSTABLE);
+            if (vanilla != null)
             {
-                writer.write(String.valueOf(vanilla));
+                writer.write(String.valueOf(vanilla.layers()).replace(",", ";"));
             }
 
             writer.write(",");
 
-            final CompostRecipe compostRecipe = compostRecipes.get(item.getItem());
+            final RecipeHolder<CompostRecipe> compostRecipe = compostRecipes.get(item.getItem());
             if (compostRecipe != null)
             {
-                writer.write(String.valueOf(compostRecipe.getStrength()));
+                writer.write(String.valueOf(compostRecipe.value().getStrength()));
             }
 
             writer.newLine();
@@ -514,10 +541,10 @@ public class CraftingTagAuditor
                                        @NotNull final ItemStack stack) throws IOException
     {
         writer.write('"');
-        writer.write(ForgeRegistries.ITEMS.getKey(stack.getItem()).toString());
-        if (stack.hasTag() && !stack.isDamageableItem())
+        writer.write(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        if (!stack.getComponentsPatch().isEmpty() && !stack.isDamageableItem())
         {
-            writer.write(stack.getTag().toString().replace("\"", "\"\""));
+            writer.write(stack.getComponentsPatch().toString().replace("\"", "\"\""));
         }
         writer.write('"');
     }

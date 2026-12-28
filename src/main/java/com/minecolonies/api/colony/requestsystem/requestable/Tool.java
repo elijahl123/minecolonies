@@ -7,10 +7,14 @@ import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.ReflectionUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.item.*;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
@@ -67,14 +71,14 @@ public class Tool implements IDeliverable
      * @return The CompoundTag containing the equipment data.
      */
     @NotNull
-    public static CompoundTag serialize(final IFactoryController controller, final Tool equipment)
+    public static CompoundTag serialize(@NotNull final HolderLookup.Provider provider, final IFactoryController controller, final Tool equipment)
     {
         final CompoundTag compound = new CompoundTag();
 
         compound.putString(NBT_TYPE, equipment.getEquipmentType().getRegistryName().toString());
         compound.putInt(NBT_MIN_LEVEL, equipment.getMinLevel());
         compound.putInt(NBT_MAX_LEVEL, equipment.getMaxLevel());
-        compound.put(NBT_RESULT, equipment.getResult().serializeNBT());
+        compound.put(NBT_RESULT, ItemStackUtils.saveOptional(equipment.getResult(), provider));
 
         return compound;
     }
@@ -120,14 +124,14 @@ public class Tool implements IDeliverable
      * @return An instance of equipment with the data contained in the given NBT.
      */
     @NotNull
-    public static Tool deserialize(final IFactoryController controller, final CompoundTag nbt)
+    public static Tool deserialize(@NotNull final HolderLookup.Provider provider, final IFactoryController controller, final CompoundTag nbt)
     {
         //API:Map the given strings a proper way.
-        String resLoc = nbt.getString(NBT_TYPE);
+        String resLoc = nbt.getStringOr(NBT_TYPE, "");
         final EquipmentTypeEntry type = ModEquipmentTypes.getRegistry().getValue(EquipmentTypeEntry.parseResourceLocation(resLoc));
-        final Integer minLevel = nbt.getInt(NBT_MIN_LEVEL);
-        final Integer maxLevel = nbt.getInt(NBT_MAX_LEVEL);
-        final ItemStack result = ItemStack.of(nbt.getCompound(NBT_RESULT));
+        final Integer minLevel = nbt.getIntOr(NBT_MIN_LEVEL, 0);
+        final Integer maxLevel = nbt.getIntOr(NBT_MAX_LEVEL, 0);
+        final ItemStack result = ItemStackUtils.parseOptional(provider, nbt.getCompoundOrEmpty(NBT_RESULT));
 
         return new Tool(type, minLevel, maxLevel, result);
     }
@@ -139,15 +143,15 @@ public class Tool implements IDeliverable
      * @param buffer     the the buffer to write to.
      * @param input      the input to serialize.
      */
-    public static void serialize(final IFactoryController controller, final FriendlyByteBuf buffer, final Tool input)
+    public static void serialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer, final Tool input)
     {
-        buffer.writeResourceLocation(input.getEquipmentType().getRegistryName());
+        buffer.writeIdentifier(input.getEquipmentType().getRegistryName());
         buffer.writeInt(input.getMinLevel());
         buffer.writeInt(input.getMaxLevel());
         buffer.writeBoolean(!ItemStackUtils.isEmpty(input.result));
         if (!ItemStackUtils.isEmpty(input.result))
         {
-            buffer.writeItem(input.result);
+            Utils.serializeCodecMess(buffer, input.result);
         }
     }
 
@@ -158,12 +162,12 @@ public class Tool implements IDeliverable
      * @param buffer     the buffer to read.
      * @return the deliverable.
      */
-    public static Tool deserialize(final IFactoryController controller, final FriendlyByteBuf buffer)
+    public static Tool deserialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer)
     {
-        final EquipmentTypeEntry type = ModEquipmentTypes.getRegistry().getValue(buffer.readResourceLocation());
+        final EquipmentTypeEntry type = ModEquipmentTypes.getRegistry().getValue(buffer.readIdentifier());
         final int minLevel = buffer.readInt();
         final int maxLevel = buffer.readInt();
-        final ItemStack result = buffer.readBoolean() ? buffer.readItem() : ItemStack.EMPTY;
+        final ItemStack result = buffer.readBoolean() ? Utils.deserializeCodecMess(buffer) : ItemStack.EMPTY;
 
         return new Tool(type, minLevel, maxLevel, result);
     }
@@ -182,7 +186,7 @@ public class Tool implements IDeliverable
         }
         catch (final Exception e)
         {
-            Log.getLogger().warn("Got exception for Itemstack when trying to match equipment level: " + stack.getDisplayName() + " - " + stack.getItem().getCreatorModId(stack), e);
+            Log.getLogger().warn("Got exception for Itemstack when trying to match equipment level: " + stack.getDisplayName() + " - " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace(), e);
             return false;
         }
     }

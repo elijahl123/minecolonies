@@ -6,10 +6,11 @@ import com.minecolonies.api.entity.ModEntities;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.events.raid.AbstractShipRaidEvent;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.MutableComponent;
 
 import org.jetbrains.annotations.NotNull;
@@ -24,7 +25,7 @@ public class NorsemenShipRaidEvent extends AbstractShipRaidEvent
     /**
      * This raids event id, registry entries use res locations as ids.
      */
-    public static final ResourceLocation NORSEMEN_RAID_EVENT_TYPE_ID = new ResourceLocation(Constants.MOD_ID, "norsemen_ship_raid");
+    public static final Identifier NORSEMEN_RAID_EVENT_TYPE_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "norsemen_ship_raid");
 
     /**
      * Ship description
@@ -48,7 +49,7 @@ public class NorsemenShipRaidEvent extends AbstractShipRaidEvent
     }
 
     @Override
-    public ResourceLocation getEventTypeID()
+    public Identifier getEventTypeID()
     {
         return NORSEMEN_RAID_EVENT_TYPE_ID;
     }
@@ -67,10 +68,10 @@ public class NorsemenShipRaidEvent extends AbstractShipRaidEvent
      * @param compound the NBT compound
      * @return the colony to load.
      */
-    public static IColonyEvent loadFromNBT(@NotNull final IColony colony, @NotNull final CompoundTag compound)
+    public static IColonyEvent loadFromNBT(@NotNull final IColony colony, @NotNull final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         final NorsemenShipRaidEvent raidEvent = new NorsemenShipRaidEvent(colony);
-        raidEvent.deserializeNBT(compound);
+        raidEvent.deserializeNBT(provider, compound);
         return raidEvent;
     }
 
@@ -95,6 +96,6 @@ public class NorsemenShipRaidEvent extends AbstractShipRaidEvent
     @Override
     protected MutableComponent getDisplayName()
     {
-        return Component.translatable(RAID_NORSEMEN);
+        return Component.translatableEscape(RAID_NORSEMEN);
     }
 }

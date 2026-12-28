@@ -17,7 +17,9 @@ import com.minecolonies.api.entity.ai.workers.util.GuardGearBuilder;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
+import com.minecolonies.api.items.component.AdventureData;
 import com.minecolonies.api.util.*;
+import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.colony.buildings.modules.ExpeditionLogModule;
 import com.minecolonies.core.colony.buildings.modules.expedition.ExpeditionLog;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingNetherWorker;
@@ -27,6 +29,8 @@ import com.minecolonies.core.items.ItemAdventureToken;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
@@ -43,9 +47,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.PortalShape;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.common.ItemAbilities;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Predicate;
@@ -58,7 +63,9 @@ import static com.minecolonies.api.util.constant.CitizenConstants.*;
 import static com.minecolonies.api.util.constant.EquipmentLevelConstants.*;
 import static com.minecolonies.api.util.constant.GuardConstants.*;
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
-import static com.minecolonies.api.util.constant.StatisticsConstants.*;
+import static com.minecolonies.api.util.constant.StatisticsConstants.ITEMS_DISCOVERED;
+import static com.minecolonies.api.util.constant.StatisticsConstants.TRIPS_COMPLETED;
+import static com.minecolonies.api.util.constant.StatisticsConstants.MINER_DEATHS;
 import static com.minecolonies.core.colony.buildings.modules.BuildingModules.NETHERMINER_MENU;
 import static com.minecolonies.core.entity.ai.workers.production.EntityAIStructureMiner.*;
 
@@ -130,11 +137,11 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
             {
                 renderData.append(RENDER_META_TORCH);
             }
-            else if (stack.canPerformAction(ToolActions.PICKAXE_DIG) && renderData.indexOf(RENDER_META_PICKAXE) == -1)
+            else if (stack.is(net.minecraft.tags.ItemTags.PICKAXES) && renderData.indexOf(RENDER_META_PICKAXE) == -1)
             {
                 renderData.append(RENDER_META_PICKAXE);
             }
-            else if (stack.canPerformAction(ToolActions.SHOVEL_DIG) && renderData.indexOf(RENDER_META_SHOVEL) == -1)
+            else if (stack.is(net.minecraft.tags.ItemTags.SHOVELS) && renderData.indexOf(RENDER_META_SHOVEL) == -1)
             {
                 renderData.append(RENDER_META_SHOVEL);
             }
@@ -146,7 +153,8 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
     @Override
     public boolean hasWorkToDo()
     {
-        return super.hasWorkToDo() || building.isReadyForTrip();
+        // A worker back from a trip still has its results to work off (decide() -> NETHER_AWAY), even if the next trip isn't allowed yet.
+        return super.hasWorkToDo() || building.isReadyForTrip() || job.isInNether();
     }
 
     @Override
@@ -383,10 +391,9 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
             {
                 if (currStack.getItem() instanceof ItemAdventureToken)
                 {
-                    if (currStack.hasTag())
+                    final @Nullable AdventureData component = AdventureData.readFromItemStack(currStack);
+                    if (component != null)
                     {
-                        CompoundTag tag = currStack.getTag();
-                        if (tag != null && tag.contains(TAG_DAMAGE))
                         {
                             equipArmor(true);
                             worker.setItemSlot(EquipmentSlot.MAINHAND, findTool(ModEquipmentTypes.sword.get()));
@@ -394,23 +401,19 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                             DamageSource source = world.damageSources().source(DamageSourceKeys.NETHER);
 
                             //Set up the mob to do battle with
-                            EntityType<?> mobType = EntityType.ZOMBIE;
-                            if (tag.contains(TAG_ENTITY_TYPE))
-                            {
-                                mobType = EntityType.byString(tag.getString(TAG_ENTITY_TYPE)).orElse(EntityType.ZOMBIE);
-                            }
-                            LivingEntity mob = (LivingEntity) mobType.create(world);
+                            EntityType<?> mobType = component.entityType();
+                            LivingEntity mob = (LivingEntity) mobType.create(world, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
                             float mobHealth = mob.getHealth();
 
                             // Calculate how much damage the mob will do if it lands a hit (Before armor)
-                            float incomingDamage = tag.getFloat(TAG_DAMAGE);
+                            float incomingDamage = component.damage();
                             incomingDamage -= incomingDamage * (getSecondarySkillLevel() * SECONDARY_DAMAGE_REDUCTION);
 
                             for (int hit = 0; mobHealth > 0 && !worker.isDeadOrDying(); hit++)
                             {
                                 // Clear anti-hurt timers.
                                 worker.hurtTime = 0;
-                                worker.invulnerableTime = 0;
+                                worker.setInvulnerableTime(0);
                                 float damageToDo = BASE_PHYSICAL_DAMAGE;
 
                                 // Figure out who gets to hit who this round
@@ -421,18 +424,19 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                                 final ItemStack sword = worker.getItemBySlot(EquipmentSlot.MAINHAND);
                                 if (!sword.isEmpty())
                                 {
-                                    if (sword.getItem() instanceof SwordItem)
+                                    if (sword.is(net.minecraft.tags.ItemTags.SWORDS))
                                     {
-                                        damageToDo += ((SwordItem) sword.getItem()).getDamage();
+                                        damageToDo += sword.getDamageValue();
                                     }
                                     else
                                     {
                                         damageToDo += TinkersToolHelper.getDamage(sword);
                                     }
-                                    damageToDo += EnchantmentHelper.getDamageBonus(sword, mob.getMobType()) / 2.5;
+
+                                    damageToDo += EnchantmentHelper.modifyDamage((ServerLevel) worker.level(), sword, mob, worker.level().damageSources().source(DamageSourceKeys.DEFAULT, worker), 1f) / 2.5f;
                                     if (doDamage)
                                     {
-                                        sword.hurtAndBreak(1, worker, entity -> {
+                                        sword.hurtAndBreak(1, (ServerLevel) worker.level(), null, item -> {
                                             // the sword broke; try to find another sword
                                             worker.setItemSlot(EquipmentSlot.MAINHAND, findTool(ModEquipmentTypes.sword.get()));
                                         });
@@ -446,7 +450,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                                 }
 
                                 // Get hit by the mob
-                                if (takeDamage && !worker.hurt(source, incomingDamage))
+                                if (takeDamage && !worker.hurtOrSimulate(source, incomingDamage))
                                 {
                                     //Shouldn't get here, but if we do we can force the damage.
                                     incomingDamage = worker.calculateDamageAfterAbsorbs(source, incomingDamage);
@@ -483,7 +487,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                                 StatsUtil.trackStat(building, MINER_DEATHS, 1);
 
                                 // Stop processing loot table data, as the worker died before finishing the trip.
-                                InventoryUtils.clearInventory(worker.getItemHandlerCitizen());
+                                InventoryUtils.clearItemHandler(worker.getItemHandlerCitizen());
                                 job.getCraftedResults().clear();
                                 job.getProcessedResults().clear();
                                 return IDLE;
@@ -492,7 +496,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                             {
                                 // Generate loot for this mob, with all the right modifiers
                                 LootParams context = this.getLootContext();
-                                LootTable loot = world.getServer().getLootData().getLootTable(mob.getLootTable());
+                                LootTable loot = mob.getLootTable().map(key -> world.getServer().reloadableRegistries().getLootTable(key)).orElse(LootTable.EMPTY);
                                 List<ItemStack> mobLoot = loot.getRandomItems(context);
                                 job.addProcessedResultsList(mobLoot);
 
@@ -504,10 +508,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                             equipArmor(false);
                         }
 
-                        if (currStack.getTag().contains(TAG_XP_DROPPED))
-                        {
-                            worker.getCitizenExperienceHandler().addExperience(CitizenItemUtils.applyMending(worker, currStack.getTag().getInt(TAG_XP_DROPPED)));
-                        }
+                        worker.getCitizenExperienceHandler().addExperience(CitizenItemUtils.applyMending(worker, component.xp()));
                     }
                 }
                 else if (!currStack.isEmpty())
@@ -518,19 +519,19 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                         final Block block = bi.getBlock();
 
                         ItemStack tool = findTool(block.defaultBlockState(), worker.blockPosition());
-                        if (tool.getItem() instanceof TieredItem)
+                        if (tool.get(net.minecraft.core.component.DataComponents.TOOL) != null)
                         {
                             worker.setItemSlot(EquipmentSlot.MAINHAND, tool);
 
                             for (int i = 0; i < currStack.getCount() && !tool.isEmpty(); i++)
                             {
                                 LootParams context = this.getLootContext();
-                                LootTable loot = world.getServer().getLootData().getLootTable(block.getLootTable());
+                                LootTable loot = block.getLootTable().map(key -> world.getServer().reloadableRegistries().getLootTable(key)).orElse(LootTable.EMPTY);
                                 List<ItemStack> mobLoot = loot.getRandomItems(context);
 
                                 job.addProcessedResultsList(mobLoot);
                                 expeditionLog.addLoot(mobLoot);
-                                tool.hurtAndBreak(1, worker, entity -> {});
+                                tool.hurtAndBreak(1, (ServerLevel) worker.level(), null, item -> {});
                                 if (tool.isEmpty())
                                 {
                                     // it's unlikely the worker will have a spare tool (mobs probably don't drop any), but
@@ -572,7 +573,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                 expeditionLog.setStatus(ExpeditionLog.Status.RETURNING_HOME);
                 for (ItemStack item : job.getProcessedResults())
                 {
-                    if (InventoryUtils.insert(worker.getItemHandlerCitizen(), item).isEmpty())
+                    if (InventoryUtils.addItemStackToItemHandler(worker.getItemHandlerCitizen(), item))
                     {
                         worker.decreaseSaturationForContinuousAction();
                         worker.getCitizenExperienceHandler().addExperience(0.2);
@@ -677,7 +678,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
             if (!block.is(Blocks.NETHER_PORTAL))
             {
                 useFlintAndSteel();
-                ps.get().createPortalBlocks();
+                ps.get().createPortalBlocks(world);
                 return NETHER_LEAVE;
             }
         }
@@ -718,12 +719,12 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
     private void useFlintAndSteel()
     {
         final ItemStack tool = findTool(ModEquipmentTypes.flint_and_steel.get());
-        tool.hurtAndBreak(1, worker, entity -> {});
+        tool.hurtAndBreak(1, (ServerLevel) world, null, item -> {});
     }
 
     private ItemStack findItem(@NotNull final Predicate<ItemStack> predicate)
     {
-        int slotOfStack = InventoryUtils.getMatchingSlot(worker.getItemHandlerCitizen(), predicate);
+        int slotOfStack = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getItemHandlerCitizen(), predicate);
         return slotOfStack < 0 ? ItemStack.EMPTY : worker.getInventoryCitizen().getStackInSlot(slotOfStack);
     }
 
@@ -757,7 +758,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                     {
                         if (!item.test(worker.getInventoryCitizen().getArmorInSlot(item.getType())))
                         {
-                            final int toBeEquipped = InventoryUtils.getMatchingSlot(worker.getItemHandlerCitizen(), item);
+                            final int toBeEquipped = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getItemHandlerCitizen(), item);
                             if (toBeEquipped > -1)
                             {
                                 final ItemStack stack = worker.getInventoryCitizen().getStackInSlot(toBeEquipped);
@@ -829,7 +830,8 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
     protected void attemptToEat()
     {
         final IDeliverable edible = new StackList(getEdiblesList(), "Edible Food", 1);
-        final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), edible::matches);
+        final int slot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(worker, edible::matches);
+        final ICitizenData citizenData = worker.getCitizenData();
         if (slot > -1)
         {
             final ItemStack stack = worker.getInventoryCitizen().getStackInSlot(slot);
@@ -877,7 +879,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                     }
                 }
 
-                final Map<IItemHandler, List<Integer>> items = building.getMatchingSlots(item);
+                final Map<IItemHandler, List<Integer>> items = InventoryUtils.findAllSlotsInProviderWith(building, item::test);
                 if (items.isEmpty())
                 {
                     // None found, check for equipped
@@ -917,12 +919,17 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
                 {
                     if (!ItemStackUtils.isEmpty(virtualEquipmentSlots.get(item.getType())))
                     {
-                        building.insertFrom(worker.getInventoryCitizen(), stack -> stack == virtualEquipmentSlots.get(item.getType()), 1);
+                        final int slot =
+                            InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), stack -> stack == virtualEquipmentSlots.get(item.getType()));
+                        if (slot > -1)
+                        {
+                            InventoryUtils.transferItemStackIntoNextFreeSlotInProvider(worker.getInventoryCitizen(), slot, building);
+                        }
                     }
 
                     // Used for further comparisons, set to the right inventory slot afterwards
                     virtualEquipmentSlots.put(item.getType(), bestHandler.getStackInSlot(bestSlot));
-                    InventoryUtils.transferFromSlot(bestHandler, worker.getInventoryCitizen(), bestSlot);
+                    InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(bestHandler, bestSlot, worker.getInventoryCitizen());
                 }
             }
         }
@@ -930,13 +937,13 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
 
     protected IAIState checkAndRequestFood()
     {
-        if (InventoryUtils.getItemCount(worker.getInventoryCitizen(), stack -> building.getModule(NETHERMINER_MENU).getMenu().contains(new ItemStorage(stack))) >= 16)
+        if (InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), stack -> building.getModule(NETHERMINER_MENU).getMenu().contains(new ItemStorage(stack))) >= 16)
         {
             // We have enough food.
             return getState();
         }
 
-        if (building.hasEnoughElseCount( stack -> building.getModule(NETHERMINER_MENU).getMenu().contains(new ItemStorage(stack)), 1) >= 1)
+        if (InventoryUtils.hasBuildingEnoughElseCount(building, stack -> building.getModule(NETHERMINER_MENU).getMenu().contains(new ItemStorage(stack)), 1) >= 1)
         {
             needsCurrently = new Tuple<>(stack -> building.getModule(NETHERMINER_MENU).getMenu().contains(new ItemStorage(stack)), 16);
             return GATHERING_REQUIRED_MATERIALS;

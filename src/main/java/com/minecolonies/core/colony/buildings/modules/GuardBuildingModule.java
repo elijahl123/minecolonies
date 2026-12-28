@@ -4,7 +4,6 @@ import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.IBuildingWorkerModule;
-import com.minecolonies.api.colony.buildings.IGuardBuilding;
 import com.minecolonies.api.colony.buildings.modules.IBuildingEventsModule;
 import com.minecolonies.api.colony.buildings.modules.ICreatesResolversModule;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
@@ -16,7 +15,7 @@ import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.util.AttributeModifierUtils;
 import com.minecolonies.core.util.BuildingUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import org.jetbrains.annotations.NotNull;
 
@@ -48,7 +47,7 @@ public class GuardBuildingModule extends WorkAtHomeBuildingModule implements IBu
         final GuardType type,
         final boolean canWorkingDuringRain,
         final Function<IBuilding, Integer> sizeLimit,
-        final ResourceLocation researchRequirement)
+        final Identifier researchRequirement)
     {
         super(type.getJobEntry().get(), type.getPrimarySkill(), type.getSecondarySkill(), canWorkingDuringRain, sizeLimit, researchRequirement);
     }
@@ -77,11 +76,6 @@ public class GuardBuildingModule extends WorkAtHomeBuildingModule implements IBu
     @Override
     public boolean isFull()
     {
-        if (building instanceof IGuardBuilding) 
-        {
-            return ((IGuardBuilding)building).getAllAssignedMilitaryUnits().size() >= getModuleMax();
-        }
-
         return building.getAllAssignedCitizen().size() >= getModuleMax();
     }
 
@@ -89,8 +83,7 @@ public class GuardBuildingModule extends WorkAtHomeBuildingModule implements IBu
     public void onColonyTick(@NotNull final IColony colony)
     {
         // Give the other assignment module also a chance.
-        int moduleNum = building.getModules(GuardBuildingModule.class).size();
-        if (moduleNum > 1 && random.nextInt(moduleNum) == 0)
+        if (random.nextInt(building.getModulesByType(GuardBuildingModule.class).size()) == 0)
         {
             return;
         }
@@ -99,7 +92,7 @@ public class GuardBuildingModule extends WorkAtHomeBuildingModule implements IBu
 
         // If we have no active worker, attempt to grab one from the appropriate trainer
         if (building.getSetting(HIRE_TRAINEE).getValue() && !isFull() &&
-            BuildingUtils.canAutoHire(building, getHiringMode(), getJobEntry()))
+                BuildingUtils.canAutoHire(building, getHiringMode(), getJobEntry()))
         {
             ICitizenData trainingCitizen = null;
             int maxSkill = 0;
@@ -110,18 +103,9 @@ public class GuardBuildingModule extends WorkAtHomeBuildingModule implements IBu
                 {
                     continue;
                 }
-                
-                if ((getJobEntry().equals(ModJobs.archer.get()) &&
-                    trainee.getJob().getJobRegistryEntry().equals(ModJobs.archerInTraining.get()) ||
-                    getJobEntry().equals(ModJobs.marksman.get()) &&
-                        trainee.getJob().getJobRegistryEntry().equals(ModJobs.archerInTraining.get()) ||
-                    getJobEntry().equals(ModJobs.knight.get()) &&
-                        trainee.getJob().getJobRegistryEntry().equals(ModJobs.knightInTraining.get()) ||
-                    getJobEntry().equals(ModJobs.cavalry.get()) &&
-                        trainee.getJob().getJobRegistryEntry().equals(ModJobs.knightInTraining.get()) ||
-                    getJobEntry().equals(ModJobs.huscarl.get()) &&
-                        trainee.getJob().getJobRegistryEntry().equals(ModJobs.knightInTraining.get())) &&
-                    trainee.getCitizenSkillHandler().getLevel(getPrimarySkill()) > maxSkill)
+                if ((getJobEntry().equals(ModJobs.archer.get()) && trainee.getJob().getJobRegistryEntry().equals(ModJobs.archerInTraining.get())
+                       || getJobEntry().equals(ModJobs.knight.get()) && trainee.getJob().getJobRegistryEntry().equals(ModJobs.knightInTraining.get()))
+                      && trainee.getCitizenSkillHandler().getLevel(getPrimarySkill()) > maxSkill)
                 {
                     maxSkill = trainee.getCitizenSkillHandler().getLevel(getPrimarySkill());
                     trainingCitizen = trainee;

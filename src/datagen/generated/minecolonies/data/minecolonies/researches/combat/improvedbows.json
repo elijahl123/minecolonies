@@ -2,9 +2,8 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:iron_block",
-      "quantity": 6
+      "count": 6,
+      "item": "minecraft:iron_block"
     }
   ],
   "effects": [

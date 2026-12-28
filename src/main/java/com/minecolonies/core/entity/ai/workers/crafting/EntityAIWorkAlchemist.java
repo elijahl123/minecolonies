@@ -21,7 +21,6 @@ import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.api.util.WorldUtil;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingAlchemist;
 import com.minecolonies.core.colony.interactionhandling.StandardInteraction;
 import com.minecolonies.core.colony.jobs.JobAlchemist;
@@ -39,7 +38,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -179,7 +178,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                 {
                     for (ItemStack netherwartDrop : netherwartDrops)
                     {
-                        StatsUtil.trackStatByName(building, INGREDIENTS_HARVESTED, netherwartDrop.getDescriptionId(), netherwartDrop.getCount());
+                        StatsUtil.trackStatByName(building, INGREDIENTS_HARVESTED, netherwartDrop.getItem().getDescriptionId(), netherwartDrop.getCount());
                     }
                     walkTo = null;
                     worker.decreaseSaturationForContinuousAction();
@@ -221,7 +220,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     {
         final List<ItemStack> localItems = new ArrayList<>();
         final ItemStack tool = worker.getMainHandItem();
-        localItems.addAll(BlockPosUtil.getBlockDrops(world, blockToMine, ItemStackUtils.getFortuneOf(tool), tool, worker));
+        localItems.addAll(BlockPosUtil.getBlockDrops(world, blockToMine, ItemStackUtils.getFortuneOf(tool, worker.level()), tool, worker));
 
         return localItems;
     }
@@ -271,23 +270,24 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
 
             final BlockState state = world.getBlockState(walkTo);
 
-            final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> ItemStackUtils.hasEquipmentLevel(stack, ModEquipmentTypes.shears.get(), TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel()));
+            final int slot =
+              InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(worker.getInventoryCitizen(), ModEquipmentTypes.shears.get(), TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel());
             CitizenItemUtils.setHeldItem(worker, InteractionHand.MAIN_HAND, slot);
 
-            worker.swing(InteractionHand.MAIN_HAND);
+            worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             world.playSound(null,
               walkTo,
-              state.getSoundType(world, walkTo, worker).getBreakSound(),
+              state.getSoundType().getBreakSound(),
               SoundSource.BLOCKS,
-              state.getSoundType(world, walkTo, worker).getVolume(),
-              state.getSoundType(world, walkTo, worker).getPitch());
-            Network.getNetwork().sendToTrackingEntity(new BlockParticleEffectMessage(walkTo, state, worker.getRandom().nextInt(7) - 1), worker);
+              state.getSoundType().getVolume(),
+              state.getSoundType().getPitch());
+            new BlockParticleEffectMessage(walkTo, state, worker.getRandom().nextInt(7) - 1).sendToTrackingEntity(worker);
             if (worker.getRandom().nextInt(40) <= 0)
             {
                 worker.decreaseSaturationForContinuousAction();
                 ItemStack mistletoe = new ItemStack(ModItems.mistletoe, 1);
-                StatsUtil.trackStatByName(building, INGREDIENTS_HARVESTED, mistletoe.getDescriptionId(), mistletoe.getCount());
-                InventoryUtils.insert(worker.getInventoryCitizen(), mistletoe);
+                StatsUtil.trackStatByName(building, INGREDIENTS_HARVESTED, mistletoe.getItem().getDescriptionId(), mistletoe.getCount());
+                InventoryUtils.addItemStackToItemHandler(worker.getInventoryCitizen(), mistletoe);
                 walkTo = null;
                 CitizenItemUtils.damageItemInHand(worker, InteractionHand.MAIN_HAND, 1);
                 return INVENTORY_FULL;
@@ -419,7 +419,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                 if (entity instanceof BrewingStandBlockEntity)
                 {
                     final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
-                    if (brewingStand.brewTime > 0 || !isEmpty(brewingStand.getItem(INGREDIENT_SLOT)))
+                    if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() > 0 || !isEmpty(brewingStand.getItem(INGREDIENT_SLOT)))
                     {
                         return CRAFT;
                     }
@@ -450,7 +450,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                 if (entity instanceof BrewingStandBlockEntity)
                 {
                     final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
-                    if (brewingStand.brewTime > 0)
+                    if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() > 0)
                     {
                         count += 1;
                     }
@@ -481,9 +481,9 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                     final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
                     for (int i = 0; i < accelerationTicks; i++)
                     {
-                        if (brewingStand.brewTime > 0)
+                        if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() > 0)
                         {
-                            BrewingStandBlockEntity.serverTick(entity.getLevel(), entity.getBlockPos(), entity.getBlockState(), brewingStand);
+                            BrewingStandBlockEntity.serverTick((net.minecraft.server.level.ServerLevel) entity.getLevel(), entity.getBlockPos(), entity.getBlockState(), brewingStand);
                         }
                     }
                 }
@@ -513,7 +513,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                     continue;
                 }
                 final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
-                if (brewingStand.brewTime <= 0 && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
+                if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() <= 0 && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
                 {
                     //We only want to return true if we're not already gathering materials.
                     return getState() != GATHERING_REQUIRED_MATERIALS;
@@ -535,8 +535,8 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
 
         final Level world = building.getColony().getWorld();
 
-        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), Items.BLAZE_POWDER)
-              && !building.hasItem(Items.BLAZE_POWDER)
+        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Items.BLAZE_POWDER)
+              && !InventoryUtils.hasItemInProvider(building, Items.BLAZE_POWDER)
               && !building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(Stack.class)))
         {
             worker.getCitizenData().createRequestAsync(new Stack(new ItemStack(Items.BLAZE_POWDER), BREWING_MIN_FUEL_COUNT * building.getAllBrewingStandPositions().size(), 1));
@@ -551,11 +551,11 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                 if (entity instanceof BrewingStandBlockEntity)
                 {
                     final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
-                    if (brewingStand.brewTime <= 0 && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
+                    if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() <= 0 && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
                     {
-                        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), Items.BLAZE_POWDER))
+                        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Items.BLAZE_POWDER))
                         {
-                            if (building.hasItem(Items.BLAZE_POWDER))
+                            if (InventoryUtils.hasItemInProvider(building, Items.BLAZE_POWDER))
                             {
                                 needsCurrently = new Tuple<>(item -> item.getItem() == Items.BLAZE_POWDER, BREWING_MIN_FUEL_COUNT);
                                 walkTo = null;
@@ -589,9 +589,9 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
      */
     private IAIState addFuelToBrewingStand()
     {
-        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), Items.BLAZE_POWDER))
+        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Items.BLAZE_POWDER))
         {
-            if (building.hasItem(Items.BLAZE_POWDER))
+            if (InventoryUtils.hasItemInProvider(building, Items.BLAZE_POWDER))
             {
                 needsCurrently = new Tuple<>(item -> item.getItem() == Items.BLAZE_POWDER, STACKSIZE);
                 return GATHERING_REQUIRED_MATERIALS;
@@ -614,11 +614,12 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             {
                 final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
                 //Stoke the brewing stands
-                if (InventoryUtils.hasItem(worker.getInventoryCitizen(), Items.BLAZE_POWDER)
-                    && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
+                if (InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Items.BLAZE_POWDER)
+                      && (hasBrewableAndNoFuel(brewingStand) || hasNeitherFuelNorBrewable(brewingStand)))
                 {
-                    InventoryUtils.transferToSlot(worker.getInventoryCitizen(),
-                        new InvWrapper(brewingStand), item -> item.getItem() == Items.BLAZE_POWDER, BREWING_MIN_FUEL_COUNT, BREWING_FUEL_SLOT);
+                    InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoInItemHandler(
+                      worker.getInventoryCitizen(), item -> item.getItem() == Items.BLAZE_POWDER, BREWING_MIN_FUEL_COUNT,
+                      new InvWrapper(brewingStand), BREWING_FUEL_SLOT);
 
                     if (preFuelState != null && preFuelState != ADD_FUEL_TO_BREWINGSTAND)
                     {
@@ -673,7 +674,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                     }
                 }
 
-                if (brewingStand.brewTime <= 0 && countInResultSlot > 0 && isEmpty(brewingStand.getItem(INGREDIENT_SLOT)))
+                if (((com.minecolonies.fabric.mixin.entity.BrewingStandBlockEntityAccessor) brewingStand).minecolonies$getBrewTime() <= 0 && countInResultSlot > 0 && isEmpty(brewingStand.getItem(INGREDIENT_SLOT)))
                 {
                     return pos;
                 }
@@ -692,17 +693,18 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
 
         final List<ItemStorage> input = storage.getCleanedInput();
         final int countInBewingStand = getExtendedCount(storage.getPrimaryOutput());
-        int outputInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, storage.getPrimaryOutput()));
+        int outputInInv =
+          InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, storage.getPrimaryOutput()));
 
         for (final ItemStorage inputStorage : input)
         {
             final Predicate<ItemStack> predicate = stack -> !ItemStackUtils.isEmpty(stack) && ItemStackUtils.compareItemStacksIgnoreStackSize(stack, inputStorage.getItemStack());
             int inputInBrewingStand = getExtendedCount(inputStorage.getItemStack());
-            int inputInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), predicate);
+            int inputInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), predicate);
 
             if (countInBewingStand + inputInBrewingStand + inputInInv + outputInInv < inputStorage.getAmount() * job.getMaxCraftingCount())
             {
-                if (building.hasItem(predicate))
+                if (InventoryUtils.hasItemInProvider(building, predicate))
                 {
                     needsCurrently = new Tuple<>(predicate, inputStorage.getAmount() * (job.getMaxCraftingCount() - countInBewingStand - inputInBrewingStand));
                     return GATHERING_REQUIRED_MATERIALS;
@@ -710,7 +712,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             }
 
             //if we don't have enough at all, cancel
-            int countOfInput = inputInInv + building.getItemCount(predicate) + countInBewingStand + inputInBrewingStand + outputInInv;
+            int countOfInput = inputInInv + InventoryUtils.getCountFromBuilding(building, predicate) + countInBewingStand + inputInBrewingStand + outputInInv;
             if (countOfInput < inputStorage.getAmount() * job.getMaxCraftingCount())
             {
                 job.finishRequest(false);
@@ -747,7 +749,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
         }
         walkTo = null;
 
-        final int preExtractCount = InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+        final int preExtractCount = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
           stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(currentRequest.getRequest().getStack(), stack));
 
         for (int slot = 0; slot < 3; slot++)
@@ -759,7 +761,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
         }
 
         //Do we have the requested item in the inventory now?
-        final int resultCount = InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+        final int resultCount = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
           stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(currentRequest.getRequest().getStack(), stack)) - preExtractCount;
 
         if (resultCount > 0)
@@ -829,10 +831,10 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     private void extractFromBrewingStandSlot(final BrewingStandBlockEntity brewingStand, final int slot)
     {
         InvWrapper standWrapper = new InvWrapper(brewingStand);
-        String extractName = standWrapper.getStackInSlot(slot).getDescriptionId();
+        String extractName = standWrapper.getStackInSlot(slot).getItem().getDescriptionId();
         int extractQty = standWrapper.getStackInSlot(slot).getCount();
         
-        InventoryUtils.transferFromSlot(standWrapper, worker.getInventoryCitizen(), slot);
+        InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(standWrapper, slot, worker.getInventoryCitizen());
         if (slot <= 3 && slot >= 0)
         {
             StatsUtil.trackStatByName(building, ITEMS_BREWED, extractName, extractQty);
@@ -892,7 +894,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
             }
             setDelay(STANDARD_DELAY);
             return START_WORKING;
@@ -912,13 +914,14 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             final BrewingStandBlockEntity brewingStand = (BrewingStandBlockEntity) entity;
             final int maxBrewingStands = getMaxUsableBrewingStands();
             final int resultInBrewingStand = getExtendedCount(currentRecipeStorage.getPrimaryOutput());
-            final int resultInCitizenInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+            final int resultInCitizenInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
               stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, currentRecipeStorage.getPrimaryOutput()));
 
             if (isEmpty(((BrewingStandBlockEntity) entity).getItem(0)) || isEmpty(((BrewingStandBlockEntity) entity).getItem(1))
                   || isEmpty(((BrewingStandBlockEntity) entity).getItem(2)))
             {
-                final ItemStack potionStack = currentRecipeStorage.getCleanedInput().get(1).getItemStack();
+
+                final ItemStack potionStack = currentRecipeStorage.getCleanedInput().get(0).getItemStack();
 
                 final Predicate<ItemStack> potion = stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(potionStack, stack);
 
@@ -930,8 +933,8 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                     return START_WORKING;
                 }
 
-                final int amountOfPotionInBuilding = building.getItemCount(potion);
-                final int amountOfPotionInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), potion);
+                final int amountOfPotionInBuilding = InventoryUtils.getCountFromBuilding(building, potion);
+                final int amountOfPotionInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), potion);
                 if (worker.getItemInHand(InteractionHand.MAIN_HAND).isEmpty())
                 {
                     worker.setItemInHand(InteractionHand.MAIN_HAND, potionStack.copy());
@@ -960,7 +963,12 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                                     return getState();
                                 }
                                 CitizenItemUtils.hitBlockWithToolInHand(worker, walkTo);
-                                InventoryUtils.transferToSlot(worker.getInventoryCitizen(), new InvWrapper(brewingStand), potion, toTransfer, slot);
+                                InventoryUtils.transferXInItemHandlerIntoSlotInItemHandler(
+                                  worker.getInventoryCitizen(),
+                                  potion,
+                                  toTransfer,
+                                  new InvWrapper(brewingStand),
+                                  slot);
                             }
                         }
                     }
@@ -981,7 +989,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             }
             else if (isEmpty(((BrewingStandBlockEntity) entity).getItem(INGREDIENT_SLOT)))
             {
-                final ItemStack ingredientStack = currentRecipeStorage.getCleanedInput().get(0).getItemStack();
+                final ItemStack ingredientStack = currentRecipeStorage.getCleanedInput().get(1).getItemStack();
                 final Predicate<ItemStack> ingredient = stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(ingredientStack, stack);
                 final int ingredientInBrewingStand = getExtendedCount(ingredientStack);
                 final int targetCount =
@@ -991,8 +999,8 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                 {
                     return START_WORKING;
                 }
-                final int amountOfIngredientInBuilding = building.getItemCount(ingredient);
-                final int amountOfIngredientInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), ingredient);
+                final int amountOfIngredientInBuilding = InventoryUtils.getCountFromBuilding(building, ingredient);
+                final int amountOfIngredientInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), ingredient);
                 if (worker.getItemInHand(InteractionHand.MAIN_HAND).isEmpty())
                 {
                     worker.setItemInHand(InteractionHand.MAIN_HAND, ingredientStack.copy());
@@ -1014,8 +1022,12 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
                                 return getState();
                             }
                             CitizenItemUtils.hitBlockWithToolInHand(worker, walkTo);
-                            InventoryUtils.transferToSlot(
-                              worker.getInventoryCitizen(), new InvWrapper(brewingStand), ingredient, toTransfer, INGREDIENT_SLOT);
+                            InventoryUtils.transferXInItemHandlerIntoSlotInItemHandler(
+                              worker.getInventoryCitizen(),
+                              ingredient,
+                              toTransfer,
+                              new InvWrapper(brewingStand),
+                              INGREDIENT_SLOT);
                         }
                     }
                 }
@@ -1066,7 +1078,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
             }
             setDelay(STANDARD_DELAY);
             return START_WORKING;

@@ -1,25 +1,26 @@
 package com.minecolonies.core.client.render.mobs.pirates;
 
+import com.minecolonies.core.client.render.mobs.AbstractRaiderRenderer;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesMonster;
-import com.minecolonies.core.client.render.mobs.RenderMinecoloniesMonster;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Renderer used for Barbarians And Archer Barbarians.
  */
-public class RendererPirate extends RenderMinecoloniesMonster<AbstractEntityMinecoloniesMonster, HumanoidModel<AbstractEntityMinecoloniesMonster>>
+public class RendererPirate extends AbstractRendererPirate<AbstractEntityMinecoloniesMonster, HumanoidModel<HumanoidRenderState>>
 {
     /**
      * Texture of the entity.
      */
-    private static final ResourceLocation TEXTURE1 = new ResourceLocation("minecolonies:textures/entity/raiders/pirate1.png");
-    private static final ResourceLocation TEXTURE2 = new ResourceLocation("minecolonies:textures/entity/raiders/pirate2.png");
-    private static final ResourceLocation TEXTURE3 = new ResourceLocation("minecolonies:textures/entity/raiders/pirate3.png");
-    private static final ResourceLocation TEXTURE4 = new ResourceLocation("minecolonies:textures/entity/raiders/pirate4.png");
+    private static final Identifier TEXTURE1 = Identifier.fromNamespaceAndPath("minecolonies", "textures/entity/raiders/pirate1.png");
+    private static final Identifier TEXTURE2 = Identifier.fromNamespaceAndPath("minecolonies", "textures/entity/raiders/pirate2.png");
+    private static final Identifier TEXTURE3 = Identifier.fromNamespaceAndPath("minecolonies", "textures/entity/raiders/pirate3.png");
+    private static final Identifier TEXTURE4 = Identifier.fromNamespaceAndPath("minecolonies", "textures/entity/raiders/pirate4.png");
 
     /**
      * Constructor method for renderer
@@ -28,12 +29,12 @@ public class RendererPirate extends RenderMinecoloniesMonster<AbstractEntityMine
      */
     public RendererPirate(final EntityRendererProvider.Context context)
     {
-        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), 0.5F);
+        super(context, AbstractRaiderRenderer.outerArmorBodyModel(), 0.5F);
     }
 
     @NotNull
     @Override
-    public ResourceLocation getTextureLocation(final AbstractEntityMinecoloniesMonster entity)
+    public Identifier getTextureLocation(final AbstractEntityMinecoloniesMonster entity)
     {
         switch (entity.getTextureId())
         {

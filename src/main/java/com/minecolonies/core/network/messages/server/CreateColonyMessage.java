@@ -1,29 +1,27 @@
 package com.minecolonies.core.network.messages.server;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.eventbus.events.colony.ColonyCreatedModEvent;
-import com.minecolonies.api.network.IMessage;
-import com.minecolonies.api.util.BlockPosUtil;
-import com.minecolonies.api.util.MessageUtils;
-import com.minecolonies.api.util.MessageUtils.MessagePriority;
-import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.IRangeRestrictedPacket;
 import com.minecolonies.core.network.messages.client.colony.OpenBuildingUIMessage;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
+import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.MessageUtils.MessagePriority;
+import com.minecolonies.api.util.constant.Constants;
+import com.minecolonies.core.MineColonies;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
-import org.jetbrains.annotations.Nullable;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 
@@ -33,40 +31,38 @@ import static com.minecolonies.api.util.constant.TranslationConstants.*;
 /**
  * Message for trying to create a new colony.
  */
-public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
+public class CreateColonyMessage extends AbstractServerPlayMessage implements IRangeRestrictedPacket
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "create_colony", CreateColonyMessage::new);
+
     /**
      * Town hall position to create building on.
      */
-    BlockPos townHall;
+    private final BlockPos townHall;
 
     /**
      * If claim action.
      */
-    boolean claim;
+    private final boolean claim;
 
     /**
      * The colony name.
      */
-    String colonyName;
+    private final String colonyName;
 
     /**
      * The structure pack name.
      */
-    String packName;
+    private final String packName;
 
     /**
      * The structure path name.
      */
-    String pathName;
+    private final String pathName;
 
-    public CreateColonyMessage()
+    public CreateColonyMessage(final BlockPos townHall, final boolean claim, final String colonyName, final String packName, final String pathName)
     {
-        super();
-    }
-
-    public CreateColonyMessage(final BlockPos townHall, boolean claim, final String colonyName, final String packName, final String pathName)
-    {
+        super(TYPE);
         this.townHall = townHall;
         this.claim = claim;
         this.colonyName = colonyName;
@@ -75,7 +71,7 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
     }
 
     @Override
-    public void toBytes(final FriendlyByteBuf buf)
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
     {
         buf.writeBlockPos(townHall);
         buf.writeBoolean(claim);
@@ -84,9 +80,9 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
         buf.writeUtf(pathName);
     }
 
-    @Override
-    public void fromBytes(final FriendlyByteBuf buf)
+    protected CreateColonyMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         townHall = buf.readBlockPos();
         claim = buf.readBoolean();
         colonyName = buf.readUtf(32767);
@@ -94,20 +90,11 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
         pathName = buf.readUtf(32767);
     }
 
-    @Nullable
     @Override
-    public LogicalSide getExecutionSide()
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer sender)
     {
-        return LogicalSide.SERVER;
-    }
-
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final ServerPlayer sender = ctxIn.getSender();
-        final Level world = ctxIn.getSender().level;
-
-        if (sender == null || !isInRange(sender.blockPosition(), townHall))
+        final ServerLevel world = sender.level();
+        if (!isInRange(sender.blockPosition(), townHall))
         {
             return;
         }
@@ -117,7 +104,7 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
         String pack = packName;
         final BlockEntity tileEntity = world.getBlockEntity(townHall);
 
-        if (!(tileEntity instanceof TileEntityColonyBuilding))
+        if (!(tileEntity instanceof final TileEntityColonyBuilding hut))
         {
             MessageUtils.format(WARNING_TOWN_HALL_NO_TILE_ENTITY)
               .withPriority(MessagePriority.DANGER)
@@ -125,7 +112,6 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
             return;
         }
 
-        final TileEntityColonyBuilding hut = (TileEntityColonyBuilding) tileEntity;
         if (hut.getStructurePack() != null && claim)
         {
             pack = hut.getStructurePack().getName();
@@ -144,10 +130,10 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
         hut.setStructurePack(StructurePacks.getStructurePack(pack));
         hut.setBlueprintPath(pathName);
 
-        final double spawnDistance = Math.sqrt(BlockPosUtil.getDistanceSquared2D(townHall, ((ServerLevel) world).getSharedSpawnPos()));
+        final double spawnDistance = Math.sqrt(BlockPosUtil.getDistanceSquared2D(townHall, world.getRespawnData().pos()));
         if (spawnDistance < MineColonies.getConfig().getServer().minDistanceFromWorldSpawn.get())
         {
-            if (!world.isClientSide)
+            if (!world.isClientSide())
             {
                 MessageUtils.format(CANT_PLACE_COLONY_TOO_CLOSE_TO_SPAWN, MineColonies.getConfig().getServer().minDistanceFromWorldSpawn.get() - spawnDistance).sendTo(sender);
             }
@@ -155,7 +141,7 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
         }
         else if (spawnDistance > MineColonies.getConfig().getServer().maxDistanceFromWorldSpawn.get())
         {
-            if (!world.isClientSide)
+            if (!world.isClientSide())
             {
                 MessageUtils.format(CANT_PLACE_COLONY_TOO_FAR_FROM_SPAWN, spawnDistance - MineColonies.getConfig().getServer().maxDistanceFromWorldSpawn.get()).sendTo(sender);
             }
@@ -189,7 +175,8 @@ public class CreateColonyMessage implements IMessage, IRangeRestrictedPacket
             }
 
             IMinecoloniesAPI.getInstance().getEventBus().post(new ColonyCreatedModEvent(createdColony));
-            Network.getNetwork().sendToPlayer(new OpenBuildingUIMessage(building), sender);
+            new OpenBuildingUIMessage(building).sendToPlayer(sender);;
+
             return;
         }
 

@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -53,7 +54,8 @@ public class BlockHutGateHouse extends AbstractBlockHut<BlockHutGateHouse>
 
     @NotNull
     @Override
-    public InteractionResult use(
+    public InteractionResult useItemOn(
+        final ItemStack stack,
         final BlockState state,
         final Level worldIn,
         final BlockPos pos,
@@ -64,7 +66,7 @@ public class BlockHutGateHouse extends AbstractBlockHut<BlockHutGateHouse>
        /*
         If the world is client, open the gui of the building
          */
-        if (worldIn.isClientSide)
+        if (worldIn.isClientSide())
         {
             if (hand == InteractionHand.OFF_HAND)
             {
@@ -78,7 +80,7 @@ public class BlockHutGateHouse extends AbstractBlockHut<BlockHutGateHouse>
                 return InteractionResult.FAIL;
             }
 
-            return super.use(state, worldIn, pos, player, hand, ray);
+            return super.useItemOn(stack, state, worldIn, pos, player, hand, ray);
         }
         else
         {
@@ -91,7 +93,7 @@ public class BlockHutGateHouse extends AbstractBlockHut<BlockHutGateHouse>
                 }
             }
         }
-        return InteractionResult.SUCCESS;
+        return InteractionResult.FAIL;
     }
 
 }

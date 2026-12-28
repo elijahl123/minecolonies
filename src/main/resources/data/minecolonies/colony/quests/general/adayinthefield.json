@@ -53,8 +53,10 @@
       "type": "minecolonies:delivery",
       "details": {
         "target": 0,
-        "item": "minecolonies:scroll_tp",
-        "qty": 3,
+        "item": {
+          "id": "minecolonies:scroll_tp",
+          "count": 3
+        },
         "next-objective": 2
       }
     },
@@ -108,22 +110,28 @@
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecolonies:scroll_area_tp",
-        "qty": 1
+        "item": {
+          "id": "minecolonies:scroll_area_tp",
+          "count": 1
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecolonies:scroll_tp",
-        "qty": 3
+        "item": {
+          "id": "minecolonies:scroll_tp",
+          "count": 3
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:blue_orchid",
-        "qty": 3
+        "item": {
+          "id": "minecraft:blue_orchid",
+          "count": 3
+        }
       }
     },
     {

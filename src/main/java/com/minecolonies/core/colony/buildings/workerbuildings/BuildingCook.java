@@ -15,11 +15,13 @@ import com.minecolonies.core.entity.other.SittingEntity;
 import it.unimi.dsi.fastutil.ints.IntArraySet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
@@ -166,7 +168,7 @@ public class BuildingCook extends AbstractBuilding
     }
 
     @Override
-    public void serializeToView(final @NotNull FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(final @NotNull RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         super.serializeToView(buf, fullSync);
         buf.writeInt(customers.size());
@@ -177,9 +179,9 @@ public class BuildingCook extends AbstractBuilding
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compoundTag = super.serializeNBT();
+        final CompoundTag compoundTag = super.serializeNBT(provider);
         @NotNull final ListTag customerListTag = new ListTag();
         for (int value : customers)
         {
@@ -190,14 +192,14 @@ public class BuildingCook extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
         customers.clear();
-        ListTag listTag = compound.getList(TAG_CUSTOMER, Tag.TAG_INT);
+        ListTag listTag = compound.getListOrEmpty(TAG_CUSTOMER);
         for (int i = 0; i < listTag.size(); i++)
         {
-            customers.add(listTag.getInt(i));
+            customers.add(listTag.getIntOr(i, 0));
         }
     }
 
@@ -275,7 +277,7 @@ public class BuildingCook extends AbstractBuilding
         }
 
         @Override
-        public void deserialize(final @NotNull FriendlyByteBuf buf)
+        public void deserialize(final @NotNull RegistryFriendlyByteBuf buf)
         {
             super.deserialize(buf);
             final int size = buf.readInt();

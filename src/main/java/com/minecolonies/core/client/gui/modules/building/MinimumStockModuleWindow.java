@@ -12,12 +12,11 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.network.messages.server.colony.building.AddMinimumStockToBuildingModuleMessage;
 import com.minecolonies.core.network.messages.server.colony.building.RemoveMinimumStockFromBuildingModuleMessage;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
@@ -45,7 +44,7 @@ public class MinimumStockModuleWindow extends AbstractModuleWindow<IMinimumStock
      */
     public MinimumStockModuleWindow(final IMinimumStockModuleView moduleView)
     {
-        this(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutminimumstock.xml"));
+        this(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutminimumstock.xml"));
     }
 
     /**
@@ -54,7 +53,7 @@ public class MinimumStockModuleWindow extends AbstractModuleWindow<IMinimumStock
      * @param moduleView the module view.
      * @param layoutId   the layout to use for rendering this window.
      */
-    public MinimumStockModuleWindow(final IMinimumStockModuleView moduleView, final ResourceLocation layoutId)
+    public MinimumStockModuleWindow(final IMinimumStockModuleView moduleView, final Identifier layoutId)
     {
         super(moduleView, layoutId);
 
@@ -64,8 +63,8 @@ public class MinimumStockModuleWindow extends AbstractModuleWindow<IMinimumStock
         if (moduleView.hasReachedLimit())
         {
             final ButtonImage button = findPaneOfTypeByID(STOCK_ADD, ButtonImage.class);
-            button.setText(Component.translatable(LABEL_LIMIT_REACHED));
-            button.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/builderhut/builder_button_medium_disabled.png"), false);
+            button.setText(Component.translatableEscape(LABEL_LIMIT_REACHED));
+            button.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/builderhut/builder_button_medium_disabled.png"));
         }
 
         registerButton(STOCK_REMOVE, this::removeStock);
@@ -81,7 +80,7 @@ public class MinimumStockModuleWindow extends AbstractModuleWindow<IMinimumStock
         final int row = resourceList.getListElementIndexByPane(button);
         final Tuple<ItemStorage, Integer> tuple = moduleView.getStock().get(row);
         moduleView.getStock().remove(row);
-        Network.getNetwork().sendToServer(new RemoveMinimumStockFromBuildingModuleMessage(buildingView, tuple.getA().getItemStack(), moduleView.getProducer().getRuntimeID()));
+        new RemoveMinimumStockFromBuildingModuleMessage(buildingView, tuple.getA().getItemStack(), moduleView.getProducer().getRuntimeID()).sendToServer();
         updateStockList();
     }
 
@@ -96,7 +95,7 @@ public class MinimumStockModuleWindow extends AbstractModuleWindow<IMinimumStock
                 Component.empty(),
                 null,
                 ItemStackUtils.allItemsPlusInventory(mc.player),
-                (stack, qty) -> Network.getNetwork().sendToServer(new AddMinimumStockToBuildingModuleMessage(buildingView, stack, qty)),
+                (stack, qty) -> new AddMinimumStockToBuildingModuleMessage(buildingView, stack, qty).sendToServer(),
                 true,
                 Component.translatable("com.minecolonies.coremod.gui.scan.select.stack")).open();
         }

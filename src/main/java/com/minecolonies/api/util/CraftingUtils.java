@@ -10,10 +10,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.*;
-import net.minecraftforge.client.ForgeHooksClient;
-import net.minecraftforge.common.util.MutableHashedLinkedMap;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.fml.ModLoader;
+import com.ldtteam.shim.neoforge.event.EventHooks;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -25,6 +22,30 @@ import java.util.stream.Collectors;
  */
 public final class CraftingUtils
 {
+    /**
+     * FABRIC-PORT: replacement for the removed 1.21.1 {@code RecipeManager#getAllRecipesFor(RecipeType)}.
+     *
+     * @param recipeManager the (server) recipe manager.
+     * @param type          the recipe type.
+     * @param <T>           the recipe class.
+     * @return all recipes of that type.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends net.minecraft.world.item.crafting.Recipe<?>> List<net.minecraft.world.item.crafting.RecipeHolder<T>> getAllRecipesFor(
+      final net.minecraft.world.item.crafting.RecipeManager recipeManager,
+      final net.minecraft.world.item.crafting.RecipeType<T> type)
+    {
+        final List<net.minecraft.world.item.crafting.RecipeHolder<T>> result = new ArrayList<>();
+        for (final net.minecraft.world.item.crafting.RecipeHolder<?> holder : recipeManager.getRecipes())
+        {
+            if (holder.value().getType() == type)
+            {
+                result.add((net.minecraft.world.item.crafting.RecipeHolder<T>) holder);
+            }
+        }
+        return result;
+    }
+
 
     private CraftingUtils()
     {
@@ -183,7 +204,7 @@ public final class CraftingUtils
         final HolderLookup.RegistryLookup<CreativeModeTab> registry = displayParams.holders().lookup(Registries.CREATIVE_MODE_TAB).get();
         final Map<CreativeModeTab, ResourceKey<CreativeModeTab>> tabKeys = registry.listElements()
                 .distinct()     // some mods are dumb
-                .collect(Collectors.toMap(Holder::get, Holder.Reference::key));
+                .collect(Collectors.toMap(Holder::value, Holder.Reference::key));
 
         for (final CreativeModeTab tab : CreativeModeTabs.allTabs())
         {
@@ -195,8 +216,7 @@ public final class CraftingUtils
                     stacks = new HashSet<>();
                     try
                     {
-                        onCreativeModeTabBuildContents(tab, Objects.requireNonNull(tabKeys.get(tab), "unregistered tab"),
-                                tab.displayItemsGenerator, displayParams, (stack, vis) -> stacks.add(stack));
+                        EventHooks.onCreativeModeTabBuildContents(tab, tabKeys.get(tab), ((com.minecolonies.fabric.mixin.api.CreativeModeTabAccessor) tab).minecolonies$getDisplayItemsGenerator(), displayParams, (stack, vis) -> stacks.add(stack));
                     }
                     catch (final Throwable ex)
                     {
@@ -211,31 +231,5 @@ public final class CraftingUtils
                 consumer.accept(tab, stacks);
             }
         }
-    }
-
-    /**
-     * Extracted from Forge {@link ForgeHooksClient} to avoid classloading problems (since we call on server).
-     */
-    private static void onCreativeModeTabBuildContents(CreativeModeTab tab, ResourceKey<CreativeModeTab> tabKey, CreativeModeTab.DisplayItemsGenerator originalGenerator, CreativeModeTab.ItemDisplayParameters params, CreativeModeTab.Output output)
-    {
-        final var entries = new MutableHashedLinkedMap<ItemStack, CreativeModeTab.TabVisibility>(ItemStackLinkedSet.TYPE_AND_TAG,
-                (key, left, right) -> {
-                    //throw new IllegalStateException("Accidentally adding the same item stack twice " + key.getDisplayName().getString() + " to a Creative Mode Tab: " + tab.getDisplayName().getString());
-                    // Vanilla adds enchanting books twice in both visibilities.
-                    // This is just code cleanliness for them. For us lets just increase the visibility and merge the entries.
-                    return CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS;
-                }
-        );
-
-        originalGenerator.accept(params, (stack, vis) -> {
-            if (stack.getCount() != 1)
-                throw new IllegalArgumentException("The stack count must be 1");
-            entries.put(stack, vis);
-        });
-
-        ModLoader.get().postEvent(new BuildCreativeModeTabContentsEvent(tab, tabKey, params, entries));
-
-        for (var entry : entries)
-            output.accept(entry.getKey(), entry.getValue());
     }
 }

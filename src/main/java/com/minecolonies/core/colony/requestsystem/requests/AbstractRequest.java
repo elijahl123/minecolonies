@@ -13,10 +13,11 @@ import com.minecolonies.api.colony.requestsystem.requestable.IDeliverable;
 import com.minecolonies.api.colony.requestsystem.requestable.IRequestable;
 import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
-import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
@@ -35,7 +36,7 @@ public abstract class AbstractRequest<R extends IRequestable> implements IReques
     /**
      * Default display icon (none).
      */
-    public static final ResourceLocation MISSING = new ResourceLocation("missingno");
+    public static final Identifier MISSING = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "missingno");
 
     @NotNull
     private final IToken<?>       token;
@@ -403,14 +404,14 @@ public abstract class AbstractRequest<R extends IRequestable> implements IReques
     public void addDelivery(@NotNull final ItemStack stack)
     {
         this.deliveries.add(stack);
-        this.deliveries = ItemStackUtils.processItemStackListAndMerge(this.deliveries);
+        this.deliveries = InventoryUtils.processItemStackListAndMerge(this.deliveries);
     }
 
     @Override
     public void addDelivery(@NotNull final List<ItemStack> list)
     {
         this.deliveries.addAll(list);
-        this.deliveries = ItemStackUtils.processItemStackListAndMerge(this.deliveries);
+        this.deliveries = InventoryUtils.processItemStackListAndMerge(this.deliveries);
     }
 
     @Override
@@ -428,7 +429,7 @@ public abstract class AbstractRequest<R extends IRequestable> implements IReques
 
     @NotNull
     @Override
-    public ResourceLocation getDisplayIcon()
+    public Identifier getDisplayIcon()
     {
         return MISSING;
     }

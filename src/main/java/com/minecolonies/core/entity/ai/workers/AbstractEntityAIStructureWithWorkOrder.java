@@ -1,11 +1,11 @@
 package com.minecolonies.core.entity.ai.workers;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.placement.BlockPlacementResult;
 import com.ldtteam.structurize.placement.StructurePhasePlacementResult;
 import com.ldtteam.structurize.placement.StructurePlacer;
 import com.ldtteam.structurize.util.BlockUtils;
-import com.ldtteam.structurize.util.PlacementSettings;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -236,7 +236,7 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
         final WorkerLoadOnlyStructureHandler<J, B> structure = new WorkerLoadOnlyStructureHandler<>(world,
           structurePlacer.getB().getCenterPos(),
           structurePlacer.getB().getBluePrint(),
-          structurePlacer.getB().getSettings(),
+          RotationMirror.NONE,
           this);
 
         if (building.getWorkOrder().getIteratorType().isEmpty())
@@ -345,8 +345,8 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
     @Override
     public void registerBlockAsNeeded(final ItemStack stack)
     {
-        final int hashCode = stack.hasTag() ? stack.getTag().hashCode() : 0;
-        if (building.getNeededResources().get(stack.getDescriptionId() + "-" + hashCode) == null)
+        final int hashCode = stack.getComponentsPatch().hashCode();
+        if (building.getNeededResources().get(stack.getItem().getDescriptionId() + "-" + hashCode) == null)
         {
             building.addNeededResource(stack, 1);
         }
@@ -359,8 +359,8 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
         {
             return 0;
         }
-        final int hashCode = deliveredItemStack.hasTag() ? deliveredItemStack.getTag().hashCode() : 0;
-        final BuildingBuilderResource resource = building.getNeededResources().get(deliveredItemStack.getDescriptionId() + "-" + hashCode);
+        final int hashCode = deliveredItemStack.getComponentsPatch().hashCode();
+        final BuildingBuilderResource resource = building.getNeededResources().get(deliveredItemStack.getItem().getDescriptionId() + "-" + hashCode);
         if (resource != null)
         {
             return resource.getAmount();
@@ -428,11 +428,10 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
                 final IBuilding building = colony.getServerBuildingManager().getBuilding(wo.getLocation());
                 if (building == null)
                 {
-                    Log.getLogger()
-                      .error("Builder ({}:{}) ERROR - Finished, but missing building({})",
-                        worker.getCitizenColonyHandler().getColonyOrRegister().getID(),
-                        worker.getCitizenData().getId(),
-                        wo.getLocation());
+                    Log.getLogger().error(String.format("Builder (%d:%d) ERROR - Finished, but missing building(%s)",
+                      worker.getCitizenColonyHandler().getColonyOrRegister().getID(),
+                      worker.getCitizenData().getId(),
+                      wo.getLocation()));
                 }
                 else
                 {
@@ -442,7 +441,7 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
                         case UPGRADE:
                         case REPAIR:
                             // Normally levels are done through the schematic data, but in case it is missing we do it manually here.
-                            final BlockEntity te = worker.level.getBlockEntity(building.getID());
+                            final BlockEntity te = worker.level().getBlockEntity(building.getID());
                             if (te instanceof AbstractTileEntityColonyBuilding && ((IBlueprintDataProviderBE) te).getSchematicName().isEmpty())
                             {
                                 building.onUpgradeComplete(wo.getBlueprint(), wo.getTargetLevel());
@@ -516,14 +515,14 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
         {
             return null;
         }
-        final int hashCode = stack.hasTag() ? stack.getTag().hashCode() : 0;
+        final int hashCode = stack.getComponentsPatch().hashCode();
         final AbstractBuildingStructureBuilder buildingWorker = building;
-        BuildingBuilderResource resource = buildingWorker.getNeededResources().get(stack.getDescriptionId() + "-" + hashCode);
+        BuildingBuilderResource resource = buildingWorker.getNeededResources().get(stack.getItem().getDescriptionId() + "-" + hashCode);
 
         if (resource == null)
         {
             requestMaterials();
-            resource = buildingWorker.getNeededResources().get(stack.getDescriptionId() + "-" + hashCode);
+            resource = buildingWorker.getNeededResources().get(stack.getItem().getDescriptionId() + "-" + hashCode);
         }
 
         if (resource == null)
@@ -531,8 +530,9 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
             return stack;
         }
 
-        final ItemStack resStack = new ItemStack(resource.getItem(), Math.min(STACKSIZE, resource.getAmount()));
-        resStack.setTag(resource.getItemStack().getTag());
+
+        final ItemStack resStack = resource.getItemStack().copy();
+        resStack.setCount(Math.min(STACKSIZE, resource.getAmount()));
         return resStack;
     }
 

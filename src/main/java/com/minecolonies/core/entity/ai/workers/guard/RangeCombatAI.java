@@ -30,12 +30,13 @@ import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveToLocation;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -49,6 +50,7 @@ import static com.minecolonies.core.colony.buildings.modules.BuildingModules.STA
 import static com.minecolonies.core.entity.ai.BehaviourStateGroup.GUARD_ABORT_AND_FIGHT;
 import static com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIFight.SPEED_LEVEL_BONUS;
 import static com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIGuard.PATROL_DEVIATION_RAID_POINT;
+import static net.minecraft.SharedConstants.TICKS_PER_SECOND;
 
 /**
  * Knight combat AI
@@ -59,7 +61,7 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
      * Visible combat icon
      */
     private final static VisibleCitizenStatus ARCHER_COMBAT =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/archer_combat.png"), "com.minecolonies.gui.visiblestatus.archer_combat");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/archer_combat.png"), "com.minecolonies.gui.visiblestatus.archer_combat");
 
     private final AbstractEntityAIGuard parentAI;
 
@@ -114,11 +116,13 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
     @Override
     public boolean canAttack()
     {
-        final int weaponSlot = InventoryUtils.getMatchingSlot(user.getInventoryCitizen(), stack -> ItemStackUtils.hasEquipmentLevel(stack, getWeaponType(), 0, user.getCitizenData().getWorkBuilding().getMaxEquipmentLevel()));
+        final int weaponSlot =
+          InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(user.getInventoryCitizen(), getWeaponType(), 0, user.getCitizenData().getWorkBuilding().getMaxEquipmentLevel());
+
         if (weaponSlot != -1)
         {
             CitizenItemUtils.setHeldItem(user, InteractionHand.MAIN_HAND, weaponSlot);
-            if (nextAttackTime - BOW_HOLDING_DELAY >= user.level.getGameTime() && !user.isUsingItem())
+            if (nextAttackTime - BOW_HOLDING_DELAY >= user.level().getGameTime() && !user.isUsingItem())
             {
                 user.startUsingItem(InteractionHand.MAIN_HAND);
             }
@@ -174,7 +178,7 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
         }
 
         user.getCitizenData().setVisibleStatus(ARCHER_COMBAT);
-        user.swing(InteractionHand.MAIN_HAND);
+        user.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         user.stopUsingItem();
 
         int amountOfArrows = 1;
@@ -192,26 +196,21 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
 
             if (user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(ARROW_PIERCE) > 0)
             {
-                arrow.setPierceLevel((byte) 2);
+                ((com.minecolonies.fabric.mixin.entity.AbstractArrowInvoker) arrow).minecolonies$setPierceLevel((byte) 2);
             }
 
             // Add bow enchant effects: Knocback and fire
             final ItemStack bow = user.getItemInHand(InteractionHand.MAIN_HAND);
 
-            if (EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FLAMING_ARROWS, bow) > 0)
+            if (net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(Utils.getRegistryValue(Enchantments.FLAME, user.level()), bow) > 0)
             {
-                arrow.setSecondsOnFire(5);
-            }
-            final int k = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.PUNCH_ARROWS, bow);
-            if (k > 0)
-            {
-                arrow.setKnockback(k);
+                arrow.setRemainingFireTicks(5 * 20);
             }
 
             double damage = calculateDamage(arrow);
             if (isMarksman())
             {
-                arrow.setShotFromCrossbow(true);
+                // (was a no-op arrow.shotFromCrossbow() call)
             }
             arrow.setBaseDamage(damage);
 
@@ -272,13 +271,13 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
         double damage = user.getCitizenData().getCitizenSkillHandler().getLevel(Skill.Agility) / 5d;
 
         final ItemStack heldItem = user.getItemInHand(InteractionHand.MAIN_HAND);
-        damage += EnchantmentHelper.getDamageBonus(heldItem, target.getMobType()) / 2.5;
-        damage += EnchantmentHelper.getItemEnchantmentLevel(Enchantments.POWER_ARROWS, heldItem);
-        damage += user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(ARCHER_DAMAGE);
+        damage += EnchantmentHelper.modifyDamage((ServerLevel) user.level(), heldItem, target, user.level().damageSources().mobAttack(user), 1) / 2.5;
+        damage += net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(Utils.getRegistryValue(Enchantments.POWER, user.level()), heldItem);
+        damage += user.getCitizenColonyHandler().getColony().getResearchManager().getResearchEffects().getEffectStrength(ARCHER_DAMAGE);
 
         if (user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(ARCHER_USE_ARROWS) > 0)
         {
-            int slot = InventoryUtils.getMatchingSlot(user.getInventoryCitizen(), item -> item.getItem() instanceof ArrowItem);
+            int slot = InventoryUtils.findFirstSlotInItemHandlerWith(user.getInventoryCitizen(), item -> item.getItem() instanceof ArrowItem);
             if (slot != -1)
             {
                 if (!ItemStackUtils.isEmpty(user.getInventoryCitizen().extractItem(slot, 1, true)))
@@ -288,7 +287,7 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
                     {
                         customArrowEntity.setOnHitCallback(entityRayTraceResult ->
                         {
-                            final int arrowSlot = InventoryUtils.getMatchingSlot(user.getInventoryCitizen(), item -> item.getItem() instanceof ArrowItem);
+                            final int arrowSlot = InventoryUtils.findFirstSlotInItemHandlerWith(user.getInventoryCitizen(), item -> item.getItem() instanceof ArrowItem);
                             if (arrowSlot != -1)
                             {
                                 user.getInventoryCitizen().extractItem(arrowSlot, 1, false);
@@ -297,8 +296,7 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
                             if (isMarksman())
                             {
                                 // Calculate true damage from reduced arrow damage.
-                                entityRayTraceResult.getEntity()
-                                    .hurt(user.level.damageSources().source(DamageSourceKeys.PIERCE, user), (float) arrow.getBaseDamage() * (float) marksManTrueDamageShare() * 10);
+                                entityRayTraceResult.getEntity().hurtOrSimulate(user.level().damageSources().source(DamageSourceKeys.PIERCE, user), (float) ((com.minecolonies.fabric.mixin.entity.AbstractArrowInvoker) arrow).minecolonies$getBaseDamage() * (float) marksManTrueDamageShare() * 10);
                             }
 
                             return true;
@@ -340,7 +338,7 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
     {
         if (BlockPosUtil.getDistanceSquared(target.blockPosition(), user.blockPosition()) <= 4.0)
         {
-            final PathJobMoveAwayFromLocation job = new PathJobMoveAwayFromLocation(user.level,
+            final PathJobMoveAwayFromLocation job = new PathJobMoveAwayFromLocation(user.level(),
               PathfindingUtils.prepareStart(target),
               target.blockPosition(),
               (int) 7.0,
@@ -352,12 +350,12 @@ public class RangeCombatAI extends AttackMoveAI<EntityCitizen>
         }
         else if (BlockPosUtil.getDistance2D(target.blockPosition(), user.blockPosition()) >= 20)
         {
-            final PathJobMoveToLocation job = new PathJobMoveToLocation(user.level, PathfindingUtils.prepareStart(user), target.blockPosition(), 200, user);
+            final PathJobMoveToLocation job = new PathJobMoveToLocation(user.level(), PathfindingUtils.prepareStart(user), target.blockPosition(), 200, user);
             final PathResult pathResult = ((MinecoloniesAdvancedPathNavigate) user.getNavigation()).setPathJob(job, null, getCombatMovementSpeed(), true);
             job.setPathingOptions(combatPathingOptions);
             return pathResult;
         }
-        final PathJobCanSee job = new PathJobCanSee(user, target, user.level, ((AbstractBuildingGuards) user.getCitizenData().getWorkBuilding()).getGuardPos(user), 40);
+        final PathJobCanSee job = new PathJobCanSee(user, target, user.level(), ((AbstractBuildingGuards) user.getCitizenData().getWorkBuilding()).getGuardPos(user), 40);
         final PathResult pathResult = ((MinecoloniesAdvancedPathNavigate) user.getNavigation()).setPathJob(job, null, getCombatMovementSpeed(), true);
         job.setPathingOptions(combatPathingOptions);
         return pathResult;

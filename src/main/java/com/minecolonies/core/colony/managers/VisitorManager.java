@@ -12,12 +12,12 @@ import com.minecolonies.api.util.EntityUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.WorldUtil;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.VisitorData;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.entity.visitor.VisitorCitizen;
 import com.minecolonies.core.network.messages.client.colony.ColonyVisitorViewDataMessage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -74,7 +74,7 @@ public class VisitorManager implements IVisitorManager
     {
         if (visitor.getCivilianID() == 0 || visitorMap.get(visitor.getCivilianID()) == null)
         {
-            if (!visitor.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(visitor))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -86,7 +86,7 @@ public class VisitorManager implements IVisitorManager
 
         if (data == null || !visitor.getUUID().equals(data.getUUID()))
         {
-            if (!visitor.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(visitor))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -116,7 +116,7 @@ public class VisitorManager implements IVisitorManager
             return;
         }
 
-        if (!visitor.isAddedToWorld())
+        if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(visitor))
         {
             Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
         }
@@ -134,32 +134,32 @@ public class VisitorManager implements IVisitorManager
     }
 
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         if (compound.contains(TAG_VISIT_MANAGER))
         {
-            final CompoundTag visitorManagerNBT = compound.getCompound(TAG_VISIT_MANAGER);
-            final ListTag citizenList = visitorManagerNBT.getList(TAG_VISITORS, Tag.TAG_COMPOUND);
+            final CompoundTag visitorManagerNBT = compound.getCompoundOrEmpty(TAG_VISIT_MANAGER);
+            final ListTag citizenList = visitorManagerNBT.getListOrEmpty(TAG_VISITORS);
             for (final Tag citizen : citizenList)
             {
-                final IVisitorData data = VisitorData.loadVisitorFromNBT(colony, (CompoundTag) citizen);
+                final IVisitorData data = VisitorData.loadVisitorFromNBT(colony, (CompoundTag) citizen, provider);
                 visitorMap.put(data.getId(), data);
             }
 
-            nextVisitorID = visitorManagerNBT.getInt(TAG_NEXTID);
+            nextVisitorID = visitorManagerNBT.getIntOr(TAG_NEXTID, 0);
         }
         markDirty();
     }
 
     @Override
-    public void write(@NotNull final CompoundTag compoundNBT)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compoundNBT)
     {
         final CompoundTag visitorManagerNBT = new CompoundTag();
 
         final ListTag citizenList = new ListTag();
         for (Map.Entry<Integer, IVisitorData> entry : visitorMap.entrySet())
         {
-            citizenList.add(entry.getValue().serializeNBT());
+            citizenList.add(entry.getValue().serializeNBT(provider));
         }
 
         visitorManagerNBT.put(TAG_VISITORS, citizenList);
@@ -206,13 +206,7 @@ public class VisitorManager implements IVisitorManager
 
         Set<ServerPlayer> players = new HashSet<>(newSubscribers);
         players.addAll(closeSubscribers);
-
-        final ColonyVisitorViewDataMessage message = new ColonyVisitorViewDataMessage(colony, toSend, refresh);
-
-        for (final ServerPlayer player : players)
-        {
-            Network.getNetwork().sendToPlayer(message, player);
-        }
+        new ColonyVisitorViewDataMessage(colony, toSend, refresh).sendToPlayer(players);
     }
 
     @NotNull
@@ -260,7 +254,7 @@ public class VisitorManager implements IVisitorManager
                 BlockPos calculatedSpawn = EntityUtils.getSpawnPoint(world, spawnLocation);
                 if (calculatedSpawn != null)
                 {
-                    VisitorCitizen citizenEntity = (VisitorCitizen) ModEntities.VISITOR.create(colony.getWorld());
+                    VisitorCitizen citizenEntity = (VisitorCitizen) ModEntities.VISITOR.create(colony.getWorld(), net.minecraft.world.entity.EntitySpawnReason.EVENT);
 
                     if (citizenEntity == null)
                     {
@@ -273,7 +267,7 @@ public class VisitorManager implements IVisitorManager
 
                     citizenEntity.setCitizenId(data.getId());
                     citizenEntity.getCitizenColonyHandler().setColonyId(colony.getID());
-                    if (citizenEntity.isAddedToWorld())
+                    if (com.minecolonies.core.colony.EntityCompat.isAddedToLevel(citizenEntity))
                     {
                         citizenEntity.getCitizenColonyHandler().registerWithColony(data.getColony().getID(), data.getId());
                     }

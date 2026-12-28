@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:diamond",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:diamond"
     }
   ],
   "effects": [

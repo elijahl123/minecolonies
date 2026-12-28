@@ -6,13 +6,12 @@ import com.minecolonies.api.colony.buildings.registry.IBuildingDataManager;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView;
 import com.minecolonies.api.colony.managers.interfaces.views.IRegisteredStructureManagerView;
-import com.minecolonies.api.network.IMessage;
 import com.minecolonies.core.colony.ColonyView;
-import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingWareHouse;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -70,19 +69,18 @@ public class RegisteredStructureManagerView implements IRegisteredStructureManag
 
     @Nullable
     @Override
-    public  IMessage handleColonyViewRemoveBuildingMessage(final BlockPos buildingId)
+    public  void handleColonyViewRemoveBuildingMessage(final BlockPos buildingId)
     {
         final IBuildingView building = buildings.remove(buildingId);
         if (townHall == building)
         {
             townHall = null;
         }
-        return null;
     }
 
     @Nullable
     @Override
-    public IMessage handleColonyBuildingViewMessage(final BlockPos buildingId, @NotNull final FriendlyByteBuf buf)
+    public void handleColonyBuildingViewMessage(final BlockPos buildingId, @NotNull final RegistryFriendlyByteBuf buf)
     {
         if (buildings.containsKey(buildingId))
         {
@@ -107,8 +105,6 @@ public class RegisteredStructureManagerView implements IRegisteredStructureManag
                 }
             }
         }
-
-        return null;
     }
 
     @Override

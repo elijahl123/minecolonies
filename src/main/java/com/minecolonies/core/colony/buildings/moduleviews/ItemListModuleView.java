@@ -5,16 +5,16 @@ import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModuleView;
 import com.minecolonies.api.colony.buildings.modules.IItemListModuleView;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.crafting.ItemStorage;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.building.ItemListModuleWindow;
 import com.minecolonies.core.network.messages.server.colony.building.AssignFilterableItemMessage;
 import com.minecolonies.core.network.messages.server.colony.building.ResetFilterableItemMessage;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -71,7 +71,7 @@ public class ItemListModuleView extends AbstractBuildingModuleView implements II
     @Override
     public void addItem(final ItemStorage item)
     {
-        Network.getNetwork().sendToServer(new AssignFilterableItemMessage(this.buildingView, getProducer().getRuntimeID(), item, true));
+        new AssignFilterableItemMessage(this.buildingView, getProducer().getRuntimeID(), item, true).sendToServer();
         listsOfItems.add(item);
     }
 
@@ -90,7 +90,7 @@ public class ItemListModuleView extends AbstractBuildingModuleView implements II
     @Override
     public void removeItem(final ItemStorage item)
     {
-        Network.getNetwork().sendToServer(new AssignFilterableItemMessage(this.buildingView, getProducer().getRuntimeID(), item, false));
+        new AssignFilterableItemMessage(this.buildingView, getProducer().getRuntimeID(), item, false).sendToServer();
         listsOfItems.remove(item);
     }
 
@@ -115,7 +115,7 @@ public class ItemListModuleView extends AbstractBuildingModuleView implements II
     @Override
     public void clearItems()
     {
-        Network.getNetwork().sendToServer(new ResetFilterableItemMessage(this.buildingView, getProducer().getRuntimeID()));
+        new ResetFilterableItemMessage(this.buildingView, getProducer().getRuntimeID()).sendToServer();
         listsOfItems.clear();
     }
 
@@ -126,27 +126,27 @@ public class ItemListModuleView extends AbstractBuildingModuleView implements II
     }
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         listsOfItems.clear();
         final int size = buf.readInt();
 
         for (int j = 0; j < size; j++)
         {
-            listsOfItems.add(new ItemStorage(buf.readItem()));
+            listsOfItems.add(new ItemStorage(Utils.deserializeCodecMess(buf)));
         }
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public BOWindow getWindow()
     {
-        return new ItemListModuleWindow(this, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutfilterablelist.xml"));
+        return new ItemListModuleWindow(this, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutfilterablelist.xml"));
     }
 
     @Override
-    public ResourceLocation getIconResourceLocation()
+    public Identifier getIconResourceLocation()
     {
-        return new ResourceLocation(Constants.MOD_ID, "textures/gui/modules/" + this.getId() + ".png");
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/modules/" + this.getId() + ".png");
     }
 }

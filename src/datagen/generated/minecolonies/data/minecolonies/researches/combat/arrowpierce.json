@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:arrow",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:arrow"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:redstone",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:redstone"
     }
   ],
   "effects": [

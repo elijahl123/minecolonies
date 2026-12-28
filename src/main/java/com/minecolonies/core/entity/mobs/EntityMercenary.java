@@ -3,7 +3,6 @@ package com.minecolonies.core.entity.mobs;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyRelated;
-import com.minecolonies.api.entity.CustomGoalSelector;
 import com.minecolonies.api.entity.ModEntities;
 import com.minecolonies.api.entity.ai.statemachine.states.IState;
 import com.minecolonies.api.entity.ai.statemachine.tickratestatemachine.ITickRateStateMachine;
@@ -11,10 +10,7 @@ import com.minecolonies.api.entity.ai.statemachine.tickratestatemachine.TickRate
 import com.minecolonies.api.entity.ai.statemachine.tickratestatemachine.TickingTransition;
 import com.minecolonies.api.entity.other.AbstractFastMinecoloniesEntity;
 import com.minecolonies.api.sounds.MercenarySounds;
-import com.minecolonies.api.util.DamageSourceKeys;
-import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.*;
 import com.minecolonies.core.entity.ai.minimal.EntityAIInteractToggleAble;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.pathfinding.navigation.AbstractAdvancedPathNavigate;
@@ -25,7 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -36,7 +32,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.animal.horse.Llama;
+import net.minecraft.world.entity.animal.equine.Llama;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.Npc;
@@ -48,7 +44,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -147,26 +143,24 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     {
         super(type, world);
 
-        this.goalSelector = new CustomGoalSelector(this.goalSelector);
-        this.targetSelector = new CustomGoalSelector(this.targetSelector);
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new EntityMercenaryAI(this));
         this.goalSelector.addGoal(4, new EntityAIInteractToggleAble(this, FENCE_TOGGLE, TRAP_TOGGLE, DOOR_TOGGLE));
-        this.targetSelector.addGoal(5, new NearestAttackableTargetGoal<>(this, Monster.class, 10, true, false, e -> e instanceof Enemy && !(e instanceof Llama)));
+        this.targetSelector.addGoal(5, new NearestAttackableTargetGoal<>(this, Monster.class, 10, true, false, (e, l) -> e instanceof Enemy && !(e instanceof Llama)));
 
         setCustomNameVisible(true);
         this.setPersistenceRequired();
 
         final ItemStack mainhand = new ItemStack(Items.GOLDEN_SWORD, 1);
-        mainhand.enchant(Enchantments.FIRE_ASPECT, 1);
+        mainhand.enchant(Utils.getRegistryValue(Enchantments.FIRE_ASPECT, world), 1);
         this.setItemSlot(EquipmentSlot.MAINHAND, mainhand);
 
         final ItemStack helmet = new ItemStack(Items.DIAMOND_HELMET, 1);
-        helmet.enchant(Enchantments.ALL_DAMAGE_PROTECTION, 4);
+        helmet.enchant(Utils.getRegistryValue(Enchantments.PROTECTION, world), 4);
         this.setItemSlot(EquipmentSlot.HEAD, helmet);
 
         final ItemStack chest = new ItemStack(Items.GOLDEN_CHESTPLATE, 1);
-        chest.enchant(Enchantments.ALL_DAMAGE_PROTECTION, 4);
+        chest.enchant(Utils.getRegistryValue(Enchantments.PROTECTION, world), 4);
         this.setItemSlot(EquipmentSlot.CHEST, chest);
 
         final ItemStack legs = new ItemStack(Items.CHAINMAIL_LEGGINGS, 1);
@@ -205,7 +199,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
      */
     private boolean shouldDespawn()
     {
-        if (level == null || level.getGameTime() - worldTimeAtSpawn > TICKS_FOURTY_MIN || colony == null || this.isInvisible())
+        if (level() == null || level().getGameTime() - worldTimeAtSpawn > TICKS_FOURTY_MIN || colony == null || this.isInvisible())
         {
             this.remove(RemovalReason.DISCARDED);
             return true;
@@ -222,10 +216,10 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     {
         if (worldTimeAtSpawn == 0)
         {
-            worldTimeAtSpawn = level.getGameTime();
+            worldTimeAtSpawn = level().getGameTime();
         }
 
-        return level != null && colony != null && isAlive() && !isInvisible();
+        return level() != null && colony != null && isAlive() && !isInvisible();
     }
 
     /**
@@ -330,27 +324,37 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     }
 
     @Override
-    public void addAdditionalSaveData(final CompoundTag compound)
+    public void addAdditionalSaveData(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        compound.putLong(TAG_TIME, worldTimeAtSpawn);
-        compound.putInt(TAG_COLONY_ID, this.colony == null ? 0 : colony.getID());
-        super.addAdditionalSaveData(compound);
+        super.addAdditionalSaveData(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        addAdditionalSaveDataTag(compound);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
     }
 
-    @Override
-    public void readAdditionalSaveData(final CompoundTag compound)
+    private void addAdditionalSaveDataTag(final CompoundTag compound)
     {
-        worldTimeAtSpawn = compound.getLong(TAG_TIME);
+
+        compound.putLong(TAG_TIME, worldTimeAtSpawn);
+        compound.putInt(TAG_COLONY_ID, this.colony == null ? 0 : colony.getID());
+        }
+
+    @Override
+    public void readAdditionalSaveData(final net.minecraft.world.level.storage.ValueInput valueInput)
+    {
+        super.readAdditionalSaveData(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+
+        worldTimeAtSpawn = compound.getLongOr(TAG_TIME, 0L);
         if (compound.contains(TAG_COLONY_ID))
         {
-            colonyId = compound.getInt(TAG_COLONY_ID);
+            colonyId = compound.getIntOr(TAG_COLONY_ID, 0);
             if (colonyId != 0)
             {
-                setColony(IColonyManager.getInstance().getColonyByWorld(colonyId, level));
+                setColony(IColonyManager.getInstance().getColonyByWorld(colonyId, level()));
             }
         }
-        super.readAdditionalSaveData(compound);
-    }
+        }
 
     @Override
     public Component getName()
@@ -371,7 +375,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     public static AttributeSupplier.Builder getDefaultAttributes()
     {
         return LivingEntity.createLivingAttributes()
-                 .add(Attributes.ATTACK_DAMAGE, Attributes.ATTACK_DAMAGE.getDefaultValue())
+                 .add(Attributes.ATTACK_DAMAGE, Attributes.ATTACK_DAMAGE.value().getDefaultValue())
                  .add(Attributes.FOLLOW_RANGE, BASE_PATHFINDING_RANGE);
     }
 
@@ -396,13 +400,13 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     }
 
     @Override
-    public boolean hurt(final DamageSource source, final float damage)
+    public boolean hurtServer(final net.minecraft.server.level.ServerLevel level, final DamageSource source, final float damage)
     {
         if (source.getEntity() instanceof LivingEntity)
         {
             this.setTarget((LivingEntity) source.getEntity());
         }
-        return super.hurt(source, damage);
+        return super.hurtServer(level, source, damage);
     }
 
     @Override
@@ -411,8 +415,8 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
         if (slapTimer == 0 && entityIn instanceof Player)
         {
             slapTimer = SLAP_INTERVAL;
-            entityIn.hurt(entityIn.level.damageSources().source(DamageSourceKeys.SLAP, this), 1.0f);
-            this.swing(InteractionHand.OFF_HAND);
+            entityIn.hurtOrSimulate(entityIn.level().damageSources().source(DamageSourceKeys.SLAP, this), 1.0f);
+            this.swing(InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         }
 
         if (slapTimer == 0 && entityIn instanceof EntityCitizen && colony != null && ((EntityCitizen) entityIn).isActive())
@@ -422,7 +426,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
             final ItemStack stack = handler.extractItem(rand.nextInt(handler.getSlots()), 5, false);
             if (!ItemStackUtils.isEmpty(stack))
             {
-                this.swing(InteractionHand.OFF_HAND);
+                this.swing(InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
                 MessageUtils.format(MESSAGE_INFO_COLONY_MERCENARY_STEAL_CITIZEN, entityIn.getName().getString(), stack.getHoverName().getString()).sendTo(colony).forAllPlayers();
             }
         }
@@ -448,7 +452,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     {
         if (this.newNavigator == null)
         {
-            this.newNavigator = new MinecoloniesAdvancedPathNavigate(this, level);
+            this.newNavigator = new MinecoloniesAdvancedPathNavigate(this, level());
             this.navigation = newNavigator;
             this.newNavigator.setCanFloat(true);
             this.newNavigator.getNodeEvaluator().setCanOpenDoors(true);
@@ -459,7 +463,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
     @Override
     public void aiStep()
     {
-        if (level != null && !level.isClientSide)
+        if (level() != null && !level().isClientSide())
         {
             stateMachine.tick();
         }
@@ -467,7 +471,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
         {
             slapTimer--;
         }
-        updateSwingTime();
+        // updateSwingTime(): swing animation ticking is handled by LivingEntity in 26.x.
         super.aiStep();
     }
 
@@ -502,7 +506,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
         final List<EntityMercenary> soldiers = new ArrayList<>();
         for (int i = 0; i < amountOfMercenaries; i++)
         {
-            final EntityMercenary merc = (EntityMercenary) ModEntities.MERCENARY.create(world);
+            final EntityMercenary merc = (EntityMercenary) ModEntities.MERCENARY.create(world, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
             merc.setColony(colony);
             merc.setPos(spawn.getX() + i, spawn.getY(), spawn.getZ());
             merc.setDoSpawnEvent();
@@ -511,7 +515,7 @@ public class EntityMercenary extends AbstractFastMinecoloniesEntity implements N
         }
 
         // spawn leader for the event.
-        final EntityMercenary merc = (EntityMercenary) ModEntities.MERCENARY.create(world);
+        final EntityMercenary merc = (EntityMercenary) ModEntities.MERCENARY.create(world, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         merc.setColony(colony);
         merc.setPos(spawn.getX(), spawn.getY(), spawn.getZ() + 1);
         merc.setLeader(soldiers);

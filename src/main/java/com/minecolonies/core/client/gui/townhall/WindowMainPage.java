@@ -9,8 +9,6 @@ import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.blockui.views.DropDownList;
 import com.ldtteam.structurize.client.gui.WindowSwitchPack;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.minecolonies.api.util.Log;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.WindowBannerPicker;
 import com.minecolonies.core.client.gui.map.WindowColonyMap;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
@@ -19,11 +17,13 @@ import com.minecolonies.core.network.messages.server.colony.ColonyStructureStyle
 import com.minecolonies.core.network.messages.server.colony.ColonyTextureStyleMessage;
 import com.minecolonies.core.network.messages.server.colony.TeamColonyColorChangeMessage;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.NotNull;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -122,7 +122,7 @@ public class WindowMainPage extends AbstractWindowTownHall
     {
         new WindowSwitchPack(() -> {
             buildingView.getColony().setStructurePack(StructurePacks.selectedPack.getName());
-            Network.getNetwork().sendToServer(new ColonyStructureStyleMessage(buildingView.getColony(), StructurePacks.selectedPack.getName()));
+            new ColonyStructureStyleMessage(buildingView.getColony(), StructurePacks.selectedPack.getName()).sendToServer();
             return new WindowMainPage((BuildingTownHall.View) this.buildingView);
         }).open();
     }
@@ -137,7 +137,7 @@ public class WindowMainPage extends AbstractWindowTownHall
         colorDropDownList = findPaneOfTypeByID(DROPDOWN_COLOR_ID, DropDownList.class);
         colorDropDownList.setHandler(this::onDropDownListChanged);
 
-        final List<ChatFormatting> textColors = Arrays.stream(ChatFormatting.values()).filter(ChatFormatting::isColor).toList();
+        final List<ChatFormatting> textColors = Arrays.stream(ChatFormatting.values()).filter(format -> TextColor.fromLegacyFormat(format) != null).toList();
 
         colorDropDownList.setDataProvider(new DropDownList.DataProvider()
         {
@@ -148,14 +148,14 @@ public class WindowMainPage extends AbstractWindowTownHall
             }
 
             @Override
-            public String getLabel(final int index)
+            public MutableComponent getLabel(final int index)
             {
                 if (index >= 0 && index < textColors.size())
                 {
-                    final String colorName = textColors.get(index).getName().replace("_", " ");
-                    return colorName.substring(0, 1).toUpperCase(Locale.US) + colorName.substring(1);
+                    final String colorName = textColors.get(index).name().toLowerCase(Locale.ROOT).replace("_", " ");
+                    return Component.literal(colorName.substring(0, 1).toUpperCase(Locale.US) + colorName.substring(1));
                 }
-                return "";
+                return Component.empty();
             }
         });
 
@@ -170,9 +170,9 @@ public class WindowMainPage extends AbstractWindowTownHall
             }
 
             @Override
-            public String getLabel(final int index)
+            public MutableComponent getLabel(final int index)
             {
-                return TEXTURE_PACKS.get(index);
+                return Component.literal(TEXTURE_PACKS.get(index));
             }
         });
 
@@ -187,9 +187,9 @@ public class WindowMainPage extends AbstractWindowTownHall
             }
 
             @Override
-            public String getLabel(final int index)
+            public MutableComponent getLabel(final int index)
             {
-                return buildingView.getColony().getNameFileIds().get(index);
+                return Component.literal(buildingView.getColony().getNameFileIds().get(index));
             }
         });
     }
@@ -203,7 +203,7 @@ public class WindowMainPage extends AbstractWindowTownHall
     {
         if (dropDownList.getSelectedIndex() != initialTextureIndex)
         {
-            Network.getNetwork().sendToServer(new ColonyTextureStyleMessage(buildingView.getColony(), TEXTURE_PACKS.get(dropDownList.getSelectedIndex())));
+            new ColonyTextureStyleMessage(buildingView.getColony(), TEXTURE_PACKS.get(dropDownList.getSelectedIndex())).sendToServer();
         }
     }
 
@@ -216,7 +216,7 @@ public class WindowMainPage extends AbstractWindowTownHall
     {
         if (dropDownList.getSelectedIndex() != initialNamePackIndex)
         {
-            Network.getNetwork().sendToServer(new ColonyNameStyleMessage(buildingView.getColony(), buildingView.getColony().getNameFileIds().get(dropDownList.getSelectedIndex())));
+            new ColonyNameStyleMessage(buildingView.getColony(), buildingView.getColony().getNameFileIds().get(dropDownList.getSelectedIndex())).sendToServer();
         }
     }
 
@@ -227,7 +227,7 @@ public class WindowMainPage extends AbstractWindowTownHall
      */
     private void onDropDownListChanged(final DropDownList dropDownList)
     {
-        Network.getNetwork().sendToServer(new TeamColonyColorChangeMessage(dropDownList.getSelectedIndex(), buildingView));
+        new TeamColonyColorChangeMessage(dropDownList.getSelectedIndex(), buildingView).sendToServer();
     }
 
     /**
@@ -238,7 +238,7 @@ public class WindowMainPage extends AbstractWindowTownHall
     private void openBannerPicker(@NotNull final Button button)
     {
         Screen window = new WindowBannerPicker(buildingView.getColony(), this, isFeatureUnlocked);
-        Minecraft.getInstance().setScreen(window);
+        Minecraft.getInstance().gui.setScreen(window);
     }
 
     /**
@@ -246,7 +246,7 @@ public class WindowMainPage extends AbstractWindowTownHall
      */
     private void resetTextureStyle()
     {
-        Network.getNetwork().sendToServer(new ColonyTextureStyleMessage(buildingView.getColony(), TEXTURE_PACKS.get(0)));
+        new ColonyTextureStyleMessage(buildingView.getColony(), TEXTURE_PACKS.get(0)).sendToServer();
     }
 
     @Override
@@ -281,8 +281,7 @@ public class WindowMainPage extends AbstractWindowTownHall
                 textPane.show();
             }
 
-            final AbstractTextBuilder.TooltipBuilder textPaneToolTipBuilder =
-                PaneBuilders.tooltipBuilder().hoverPane(textPane).append(Component.translatable("com.minecolonies.core.townhall.patreon.textures"))
+            final AbstractTextBuilder.TooltipBuilder textPaneToolTipBuilder = PaneBuilders.tooltipBuilder().hoverPane(textPane).append(Component.translatable("com.minecolonies.core.townhall.patreon.textures"))
                     .paragraphBreak()
                     .appendNL(Component.empty())
                     .appendNL(Component.translatable("com.minecolonies.core.townhall.patreon"))
@@ -290,9 +289,9 @@ public class WindowMainPage extends AbstractWindowTownHall
 
 
             final AbstractTextBuilder.TooltipBuilder namePaneToolTipBuilder = PaneBuilders.tooltipBuilder().hoverPane(namePane)
-                .append(Component.translatable("com.minecolonies.core.townhall.patreon.names")).paragraphBreak()
-                .appendNL(Component.empty())
-                .appendNL(Component.translatable("com.minecolonies.core.townhall.patreon")).paragraphBreak();
+                    .append(Component.translatable("com.minecolonies.core.townhall.patreon.names")).paragraphBreak()
+                    .appendNL(Component.empty())
+                    .appendNL(Component.translatable("com.minecolonies.core.townhall.patreon")).paragraphBreak();
 
             if (isFeatureUnlocked.get() && !isOwner)
             {
@@ -353,14 +352,7 @@ public class WindowMainPage extends AbstractWindowTownHall
      */
     private void patreonClicked()
     {
-        Minecraft.getInstance().setScreen(new ConfirmLinkScreen((check) -> {
-            if (check)
-            {
-                Util.getPlatform().openUri("https://www.patreon.com/Minecolonies");
-            }
-
-            Minecraft.getInstance().setScreen(this.screen);
-        }, "https://www.patreon.com/Minecolonies", true));
+        ConfirmLinkScreen.confirmLinkNow(this.screen, java.net.URI.create("https://www.patreon.com/Minecolonies"), true);
     }
 
     @Override

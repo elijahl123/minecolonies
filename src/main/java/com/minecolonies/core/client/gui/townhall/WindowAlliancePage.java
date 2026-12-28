@@ -6,7 +6,6 @@ import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.api.colony.connections.*;
 import com.minecolonies.api.util.BlockPosUtil;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.network.messages.server.colony.TriggerConnectionEventMessage;
 import net.minecraft.network.chat.Component;
@@ -93,22 +92,22 @@ public class WindowAlliancePage extends AbstractWindowTownHall
     private void setNeutral(@NotNull final Button button)
     {
         final ColonyConnection connectedColonyData = getColonyDataFromPane(button);
-        Network.getNetwork().sendToServer(new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
-            ConnectionEventType.NEUTRAL_SET), connectedColonyData.id));
+        new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
+            ConnectionEventType.NEUTRAL_SET), connectedColonyData.id).sendToServer();
     }
 
     private void startFeud(@NotNull final Button button)
     {
         final ColonyConnection connectedColonyData = getColonyDataFromPane(button);
-        Network.getNetwork().sendToServer(new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
-            ConnectionEventType.FEUD_STARTED), connectedColonyData.id));
+        new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
+            ConnectionEventType.FEUD_STARTED), connectedColonyData.id).sendToServer();
     }
 
     private void requestAlly(@NotNull final Button button)
     {
         final ColonyConnection connectedColonyData = getColonyDataFromPane(button);
-        Network.getNetwork().sendToServer(new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
-            ConnectionEventType.ALLY_REQUEST), connectedColonyData.id));
+        new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
+            ConnectionEventType.ALLY_REQUEST), connectedColonyData.id).sendToServer();
     }
 
     private void acceptAlly(@NotNull final Button button)
@@ -116,9 +115,8 @@ public class WindowAlliancePage extends AbstractWindowTownHall
         final List<ConnectionEvent> list = buildingView.getColony().getConnectionManager().getConnectionEvents();
         final int revIndex = list.size() - 1 - connectionEvents.getListElementIndexByPane(button);
 
-        final ConnectionEvent connectedColonyData = buildingView.getColony().getConnectionManager().getConnectionEvents().get(revIndex);
-        Network.getNetwork().sendToServer(new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
-            ConnectionEventType.ALLY_CONFIRMED), connectedColonyData.id()));
+        new TriggerConnectionEventMessage(buildingView.getColony(), new ConnectionEvent(buildingView.getColony().getID(), buildingView.getColony().getName(),
+            ConnectionEventType.ALLY_CONFIRMED), list.get(revIndex).id()).sendToServer();
     }
 
     private ColonyConnection getColonyDataFromPane(final @NotNull Button button)

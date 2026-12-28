@@ -5,20 +5,25 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.crafting.ModCraftingTypes;
 import com.minecolonies.api.inventory.container.ContainerCraftingBrewingstand;
 import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.moduleviews.CraftingModuleView;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.BrewingInput;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +36,7 @@ import static com.minecolonies.api.util.constant.translation.BaseGameTranslation
  */
 public class WindowBrewingstandCrafting extends AbstractContainerScreen<ContainerCraftingBrewingstand>
 {
-    private static final ResourceLocation BREWING_STAND_LOCATION = new ResourceLocation("textures/gui/container/brewing_stand.png");
+    private static final Identifier BREWING_STAND_LOCATION = Identifier.withDefaultNamespace("textures/gui/container/brewing_stand.png");
 
     /**
      * X offset of the button.
@@ -79,7 +84,7 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
     {
         super(container, playerInventory, iTextComponent);
         this.container = container;
-        this.building = (AbstractBuildingView) IColonyManager.getInstance().getBuildingView(playerInventory.player.level.dimension(), container.getPos());
+        this.building = (AbstractBuildingView) IColonyManager.getInstance().getBuildingView(playerInventory.player.level().dimension(), container.getPos());
         this.module = (CraftingModuleView) building.getModuleView(container.getModuleId());
     }
 
@@ -93,7 +98,7 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
     protected void init()
     {
         super.init();
-        final Component buttonDisplay = Component.translatable(module.canLearn(ModCraftingTypes.BREWING.get()) ? BASE_GUI_DONE : WARNING_MAXIMUM_NUMBER_RECIPES);
+        final Component buttonDisplay = Component.translatableEscape(module.canLearn(ModCraftingTypes.BREWING.get()) ? BASE_GUI_DONE : WARNING_MAXIMUM_NUMBER_RECIPES);
         /*
          * The button to click done after finishing the recipe.
          */
@@ -105,6 +110,29 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
         }
     }
 
+    /**
+     * Computes the result of brewing the given ingredient into the given potion (was {@code level.potionBrewing().mix(ingredient, potion)}).
+     * FABRIC-PORT: 26.3 brewing is data driven ({@link RecipeType#BREWING}); MineColonies syncs the brewing recipe serializer to the client
+     * (Fabric {@code RecipeSynchronization}, see MineColonies#onCommonSetup), so the recipes are looked up in the synchronized recipes.
+     *
+     * @param level      the client level.
+     * @param potion     the potion/bottle.
+     * @param ingredient the reagent.
+     * @return the brewed potion, or an empty stack if no recipe matches.
+     */
+    public static ItemStack getBrewingOutput(@Nullable final Level level, final ItemStack potion, final ItemStack ingredient)
+    {
+        if (level == null || ItemStackUtils.isEmpty(potion) || ItemStackUtils.isEmpty(ingredient))
+        {
+            return ItemStack.EMPTY;
+        }
+        final BrewingInput brewingInput = new BrewingInput(potion, ingredient);
+        return level.recipeAccess().getSynchronizedRecipes().getAllMatches(RecipeType.BREWING, brewingInput, level)
+                 .findFirst()
+                 .map(holder -> holder.value().assemble(brewingInput))
+                 .orElse(ItemStack.EMPTY);
+    }
+
     public class OnButtonPress implements Button.OnPress
     {
         @Override
@@ -112,38 +140,31 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
         {
             if (module.canLearn(ModCraftingTypes.BREWING.get()))
             {
+                final ItemStack potion = container.getSlot(0).getItem();
+                final ItemStack ingredient = container.getSlot(3).getItem();
+
                 final List<ItemStorage> input = new ArrayList<>();
-                input.add(new ItemStorage(container.slots.get(0).getItem()));
-                input.add(new ItemStorage(container.slots.get(1).getItem()));
-                input.add(new ItemStorage(container.slots.get(2).getItem()));
-                input.add(new ItemStorage(container.slots.get(3).getItem()));
+                input.add(new ItemStorage(potion, 3, false));
+                input.add(new ItemStorage(ingredient));
 
-                final ItemStack
-                  primaryOutput = net.minecraftforge.common.brewing.BrewingRecipeRegistry.getOutput(container.slots.get(3).getItem(), container.slots.get(0).getItem()).copy();
-                primaryOutput.setCount(3);
+                final ItemStack primaryOutput = getBrewingOutput(Minecraft.getInstance().level, potion, ingredient);
 
-                if (!ItemStackUtils.isEmpty(primaryOutput))
+                if (!ItemStackUtils.isEmpty(primaryOutput) && primaryOutput != potion)
                 {
-                    Network.getNetwork().sendToServer(new AddRemoveRecipeMessage(building, input, 1, primaryOutput, false, Blocks.BREWING_STAND, module.getProducer().getRuntimeID()));
+                    new AddRemoveRecipeMessage(building, input, 1, primaryOutput.copyWithCount(3), false, Blocks.BREWING_STAND, module.getProducer().getRuntimeID()).sendToServer();
                 }
             }
         }
     }
 
     @Override
-    public void render(@NotNull final GuiGraphics stack, int x, int y, float z)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack, final int mouseX, final int mouseY, final float partialTicks)
     {
-        this.renderBackground(stack);
-        super.render(stack, x, y, z);
-        this.renderTooltip(stack, x, y);
-    }
-
-    protected void renderBg(@NotNull final GuiGraphics stack, final float partialTicks, final int mouseX, final int mouseY)
-    {
-        stack.blit(BREWING_STAND_LOCATION, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight);
+        super.extractBackground(stack, mouseX, mouseY, partialTicks);
+        stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
         int l = Mth.clamp((20 - 1) / 20, 0, 18);
         if (l > 0) {
-            stack.blit(BREWING_STAND_LOCATION, mouseX + 60, mouseY + 44, 176, 29, l, 4);
+            stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, mouseX + 60, mouseY + 44, 176, 29, l, 4, 256, 256);
         }
     }
 }

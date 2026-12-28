@@ -2,14 +2,12 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:white_wool",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:white_wool"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:feather",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:feather"
     }
   ],
   "effects": [

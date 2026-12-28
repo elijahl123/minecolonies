@@ -4,21 +4,21 @@ import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
+import com.minecolonies.api.colony.requestsystem.request.RequestState;
 import com.minecolonies.api.colony.requestsystem.requestable.IDeliverable;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractWindowSkeleton;
 import com.minecolonies.core.client.gui.modules.RequestTreeWindowModule;
+import com.minecolonies.core.network.messages.server.colony.UpdateRequestStateMessage;
 import com.minecolonies.core.network.messages.server.colony.citizen.TransferItemsToCitizenRequestMessage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,7 +35,7 @@ import static com.minecolonies.api.util.constant.TranslationConstants.COM_MINECO
  */
 public class RequestWindowCitizen extends AbstractWindowCitizen
 {
-    public static final ResourceLocation WINDOW_ID = new ResourceLocation(Constants.MOD_ID, "gui/citizen/requests.xml");
+    public static final Identifier WINDOW_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/citizen/requests.xml");
 
     /**
      * The request that should be opened.
@@ -172,7 +172,7 @@ public class RequestWindowCitizen extends AbstractWindowCitizen
                 return false;
             }
 
-            return isCreative || InventoryUtils.hasItem(new PlayerMainInvWrapper(inventory), deliverable::matches);
+            return isCreative || InventoryUtils.hasItemInItemHandler(new InvWrapper(inventory), deliverable::matches);
         }
 
         @Override
@@ -186,7 +186,7 @@ public class RequestWindowCitizen extends AbstractWindowCitizen
             final Predicate<ItemStack> requestPredicate = deliverable::matches;
             final int amount = deliverable.getCount();
 
-            final int count = InventoryUtils.getItemCount(new PlayerMainInvWrapper(inventory), deliverable::matches);
+            final int count = InventoryUtils.getItemCountInItemHandler(new InvWrapper(inventory), deliverable::matches);
 
             if (!isCreative && count <= 0)
             {
@@ -202,7 +202,18 @@ public class RequestWindowCitizen extends AbstractWindowCitizen
             }
             else
             {
-                final int slot = InventoryUtils.getMatchingSlot(new PlayerMainInvWrapper(inventory), requestPredicate);
+                final List<Integer> slots = InventoryUtils.findAllSlotsInItemHandlerWith(new InvWrapper(inventory), requestPredicate);
+                final int invSize = inventory.getContainerSize() - 5; // 4 armour slots + 1 shield slot
+                int slot = -1;
+                for (final Integer possibleSlot : slots)
+                {
+                    if (possibleSlot < invSize)
+                    {
+                        slot = possibleSlot;
+                        break;
+                    }
+                }
+
                 if (slot == -1)
                 {
                     MessageUtils.format("<%s> ")
@@ -219,9 +230,11 @@ public class RequestWindowCitizen extends AbstractWindowCitizen
             {
                 colony.getClientBuildingManager().getBuilding(citizenDataView.getWorkBuilding()).onRequestedRequestComplete(colony.getRequestManager(), request);
             }
+            new TransferItemsToCitizenRequestMessage(colony, citizenDataView, itemStack, isCreative ? amount : Math.min(amount, count)).sendToServer();
 
-            final int quantity = isCreative ? amount : Math.min(amount, count);
-            Network.getNetwork().sendToServer(new TransferItemsToCitizenRequestMessage(colony, citizenDataView, itemStack, quantity, request.getId()));
+            final ItemStack copy = itemStack.copy();
+            copy.setCount(isCreative ? amount : Math.min(amount, count));
+            new UpdateRequestStateMessage(colony, request.getId(), RequestState.OVERRULED, copy).sendToServer();
         }
     }
 }

@@ -1,20 +1,22 @@
 {
   "type": "recipe",
-  "count": 2,
   "crafter": "baker_crafting",
   "inputs": [
     {
-      "item": "minecolonies:durum"
+      "id": "minecolonies:durum"
     },
     {
-      "item": "minecolonies:durum"
+      "id": "minecolonies:durum"
     },
     {
-      "item": "minecolonies:large_water_bottle"
+      "id": "minecolonies:large_water_bottle"
     }
   ],
   "intermediate": "minecraft:air",
   "loot-table": "minecolonies:recipes/large_bottle",
-  "result": "minecolonies:flatbread",
+  "result": {
+    "count": 2,
+    "id": "minecolonies:flatbread"
+  },
   "show-tooltip": true
 }

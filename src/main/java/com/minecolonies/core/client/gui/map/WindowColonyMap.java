@@ -2,13 +2,13 @@ package com.minecolonies.core.client.gui.map;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
+import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.PaneBuilders;
 import com.ldtteam.blockui.controls.*;
 import com.ldtteam.blockui.util.resloc.OutOfJarResourceLocation;
 import com.ldtteam.blockui.views.Box;
 import com.ldtteam.blockui.views.View;
 import com.ldtteam.blockui.views.ZoomDragView;
-import com.ldtteam.structurize.util.LanguageHandler;
 import com.minecolonies.api.client.render.modeltype.ISimpleModelType;
 import com.minecolonies.api.client.render.modeltype.registry.IModelTypeRegistry;
 import com.minecolonies.api.colony.ICitizenDataView;
@@ -21,27 +21,29 @@ import com.minecolonies.api.colony.requestsystem.requestable.IStackBasedTask;
 import com.minecolonies.api.colony.requestsystem.resolver.player.IPlayerRequestResolver;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView;
+import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView.MapEntry;
 import com.minecolonies.api.util.SoundUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractWindowSkeleton;
 import com.minecolonies.core.client.render.worldevent.HighlightManager;
 import com.minecolonies.core.client.render.worldevent.highlightmanager.CitizenRenderData;
 import com.minecolonies.core.colony.buildings.views.LivingBuildingView;
-import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.colony.requestsystem.locations.StaticLocation;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.network.messages.client.colony.ColonyListMessage;
 import com.minecolonies.core.network.messages.server.colony.OpenInventoryMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
+import org.jetbrains.annotations.NotNull;
 
 import java.text.DecimalFormat;
 import java.util.ArrayList;
@@ -50,19 +52,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
-
 import static com.minecolonies.api.research.util.ResearchConstants.COLOR_TEXT_FULFILLED;
 import static com.minecolonies.api.util.constant.CitizenConstants.LOW_SATURATION;
 import static com.minecolonies.api.util.constant.TranslationConstants.COLONYMAP_PLAYER_RESOLVED_REQUESTS;
 import static com.minecolonies.api.util.constant.TranslationConstants.COLONYMAP_PLAYER_RESOLVED_REQUESTS_COUNT;
 import static com.minecolonies.api.util.constant.WindowConstants.*;
+import static com.minecolonies.core.client.gui.map.MinecraftMap.MAP_CENTER;
 import static com.minecolonies.core.client.gui.questlog.Constants.HIGHLIGHT_QUEST_LOG_TRACKER_DURATION;
-import static net.minecraft.client.gui.Gui.GUI_ICONS_LOCATION;
 
 public class WindowColonyMap extends AbstractWindowSkeleton
 {
     public static final int HIGHLIGHT_RANGE = 2;
+    public static final int STATUS_ICON_SIZE = 6;
 
     /**
      * Holds information about the map decorations that may be associated with each building.
@@ -130,6 +131,12 @@ public class WindowColonyMap extends AbstractWindowSkeleton
     }
 
     /**
+     * Static multiplier to make background map larger -> icons smaller
+     */
+    private static final int MAP_ZOOM = 2;
+    private static final int MAP_SIZE = MinecraftMap.MAP_SIZE * MAP_ZOOM;
+
+    /**
      * Scale at which colonies stop showing details
      */
     private static final double COLONY_DETAIL_SCALE = 0.3;
@@ -147,7 +154,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
     /**
      * The zoomable view
      */
-    private final ZoomDragMap dragView;
+    private final ZoomDragView dragView;
 
     /**
      * If map is being accessed directly from town hall.
@@ -165,7 +172,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
     /**
      * building reference of the view
      */
-    private IBuildingView building;
+    private ITownHallView building;
 
     /**
      * Scale formatting
@@ -180,32 +187,59 @@ public class WindowColonyMap extends AbstractWindowSkeleton
     /**
      * Check if it has maps.
      */
-    private boolean hasMaps = false;
+    private final boolean hasMaps;
+
+    /**
+     * Top left corner for map positioning
+     */
+    private final BlockPos worldPosRoot;
 
     /**
      * Constructor for the skeleton class of the windows.
      *
      * @param building The building the info window is for.
      */
-    public WindowColonyMap(final boolean atTownHall, final IBuildingView building)
+    public WindowColonyMap(final boolean atTownHall, final ITownHallView building)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/map/windowcolonymap.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/map/windowcolonymap.xml"));
         this.atTownHall = atTownHall;
         this.building = building;
-        playerPos = new BlockPos(Minecraft.getInstance().player.blockPosition().getX(), 0, Minecraft.getInstance().player.blockPosition().getZ());
-        final ZoomDragView parent = findPaneOfTypeByID("dragView", ZoomDragView.class);
-        dragView = new ZoomDragMap();
-        dragView.setSize(parent.getWidth(), parent.getHeight());
-        dragView.setPosition(parent.getX(), parent.getY());
-        dragView.enable();
-        dragView.setVisible(true);
-        dragView.setFocus();
-        dragView.setWindow(this);
-        parent.addChild(dragView);
-        if (addMaps())
+        playerPos = Minecraft.getInstance().player.blockPosition();
+        dragView = findPaneOfTypeByID("dragView", ZoomDragView.class);
+
+        hasMaps = !building.getMapDataList().isEmpty();
+        findPaneByID("warning").setVisible(!hasMaps);
+
+        if (hasMaps)
         {
+            // compute top left corner using all provided maps
+            // then shift even more to top left to provide spacing for one more "fake" map
+            // another fake map is added to bottom right for same reason
+            int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE, maxScale = 0;
+            for (final MapEntry entry : building.getMapDataList())
+            {
+                final int scale = 1 << entry.mapData().scale;
+                maxScale = Math.max(maxScale, scale);
+                minX = Math.min(minX, entry.mapData().centerX - MAP_CENTER * scale);
+                maxX = Math.max(maxX, entry.mapData().centerX + MAP_CENTER * scale);
+                minZ = Math.min(minZ, entry.mapData().centerZ - MAP_CENTER * scale);
+                maxZ = Math.max(maxZ, entry.mapData().centerZ + MAP_CENTER * scale);
+            }
+            worldPosRoot = new BlockPos(minX - MAP_SIZE * maxScale, 0, minZ - MAP_SIZE * maxScale);
+
+            addMaps();
+            final MinecraftMap bottomRightFake = new MinecraftMap();
+            bottomRightFake.setSize(MAP_SIZE * maxScale, MAP_SIZE * maxScale);
+            bottomRightFake.setID("mapBottomRight" + maxX + "-" + maxZ);
+            putPaneTopLeftCornerAtWorldPos(bottomRightFake, new BlockPos(maxX, 0, maxZ));
+            dragView.addChild(bottomRightFake);
+
             addCitizens(building.getColony());
             addCenterPos();
+        }
+        else
+        {
+            worldPosRoot = null;
         }
 
         if (atTownHall)
@@ -221,7 +255,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
         registerButton(BUTTON_PRESTIGE, () ->  new WindowColonyPrestigeRanking(atTownHall, building).open());
         registerButton(BUTTON_PRESTIGE_ICON, () ->  new WindowColonyPrestigeRanking(atTownHall, building).open());
 
-        Network.getNetwork().sendToServer(new ColonyListMessage());
+        new ColonyListMessage().sendToServer();
     }
 
     /**
@@ -229,43 +263,26 @@ public class WindowColonyMap extends AbstractWindowSkeleton
      */
     private void inventoryClicked()
     {
-        Network.getNetwork().sendToServer(new OpenInventoryMessage(building));
+        new OpenInventoryMessage(building).sendToServer();
     }
 
     /**
-     * Add the map. Return false if has no maps.
-     * @return true if so.
+     * Add the map.
      */
-    private boolean addMaps()
+    private void addMaps()
     {
-        for (final MinecraftMap map : maps)
+        for (final MapEntry mapEntry : building.getMapDataList())
         {
-            dragView.removeChild(map);
-            map.close();
-        }
-
-        maps.clear();
-
-        for (final MapItemSavedData mapData : ((BuildingTownHall.View) building).getMapDataList())
-        {
-            if (mapData.scale != 0)
-            {
-                continue;
-            }
-
-            hasMaps = true;
+            final MapItemSavedData mapData = mapEntry.mapData();
+            final int scale = 1 << mapData.scale;
 
             final MinecraftMap mapImage = new MinecraftMap();
-            mapImage.setPosition(worldPosToUIPos(new BlockPos(mapData.centerX - 64, 0, 0)).getX(), worldPosToUIPos(new BlockPos(0, 0, mapData.centerZ - 64)).getZ());
+            putPaneTopLeftCornerAtWorldPos(mapImage, new BlockPos(mapData.centerX - MAP_CENTER * scale, 0, mapData.centerZ - MAP_CENTER * scale));
             mapImage.setID("map" + mapData.centerX + "-" + mapData.centerZ);
-            mapImage.setMapData(mapData);
-            mapImage.setSize((int) (512*currentScale), (int) (512*currentScale));
-            dragView.addChildFirst(mapImage);
-            maps.add(mapImage);
+            mapImage.setMapData(mapEntry.mapId(), mapData);
+            mapImage.setSize(MAP_SIZE * scale, MAP_SIZE * scale);
+            dragView.addChild(mapImage);
         }
-
-        findPaneByID("warning").setVisible(!hasMaps);
-        return hasMaps;
     }
 
     /**
@@ -290,7 +307,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
                 final EntityCitizen citizen = (EntityCitizen) building.getColony().getWorld().getEntity(entry.getKey().getEntityId());
                 if (citizen != null)
                 {
-                    entry.getValue().setPosition(worldPosToUIPos(citizen.blockPosition()).getX(), worldPosToUIPos(citizen.blockPosition()).getZ());
+                    putPaneCenterAtWorldPos(entry.getValue(), citizen.blockPosition());
                 }
             }
 
@@ -316,21 +333,26 @@ public class WindowColonyMap extends AbstractWindowSkeleton
                     Image playerImage = findPaneOfTypeByID(player.getStringUUID(), Image.class);
                     if (playerImage == null)
                     {
-                        final ResourceLocation resourceLocation = OutOfJarResourceLocation.ofMinecraftSkin(Minecraft.getInstance(), Minecraft.getInstance().getUser().getGameProfile(), null);
-                        if (resourceLocation == null)
-                        {
-                            continue;
-                        }
-                        playerImage = new Image();
-                        playerImage.setID(player.getStringUUID());
-                        playerImage.setImage(resourceLocation, 8,8,8,8);
-                        playerImage.setSize(16,16);
-                        dragView.addChild(playerImage);
-                        PaneBuilders.tooltipBuilder().hoverPane(playerImage)
-                            .append(Component.literal(player.getDisplayName().getString()))
-                            .build();
+                        OutOfJarResourceLocation.ofMinecraftSkin(Minecraft.getInstance(), player.getGameProfile(), PlayerSkin::body)
+                            .thenAccept(resLoc ->
+                            {
+                                if (resLoc != null)
+                                {
+                                    Image localPlayerImage = new Image();
+                                    localPlayerImage.setID(player.getStringUUID());
+                                    localPlayerImage.setSize(16,16);
+                                    localPlayerImage.setImage(resLoc, 8,8,8,8);
+                                    dragView.addChild(localPlayerImage);
+                                    PaneBuilders.tooltipBuilder().hoverPane(localPlayerImage)
+                                        .append(Component.literal(player.getDisplayName().getString()))
+                                        .build();
+                                }
+                            });
                     }
-                    playerImage.setPosition(worldPosToUIPos(player.blockPosition()).getX(), worldPosToUIPos(player.blockPosition()).getZ());
+                    else
+                    {
+                        putPaneCenterAtWorldPos(playerImage, player.blockPosition());
+                    }
                 }
             }
 
@@ -347,11 +369,6 @@ public class WindowColonyMap extends AbstractWindowSkeleton
      */
     private void updateScale()
     {
-        for (final ColonyListMessage.ColonyInfo info : colonies)
-        {
-            updateColonyInfoImage(info);
-        }
-
         for (final ColonyListMessage.ColonyInfo info : colonies)
         {
             updateColonyInfoImage(info);
@@ -396,7 +413,6 @@ public class WindowColonyMap extends AbstractWindowSkeleton
             }
         }
 
-        addMaps();
         findPaneOfTypeByID("scale", Text.class).setText(Component.literal(scaleformet.format(1 / currentScale) + "x"));
     }
 
@@ -423,8 +439,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
 
         if (currentScale < COLONY_DETAIL_SCALE)
         {
-            colonyPane.setPosition(worldPosToUIPos(colonyInfo.getCenter()).getX() - colonyPane.getWidth() / 2,
-              worldPosToUIPos(colonyInfo.getCenter()).getZ() - colonyPane.getHeight() / 2);
+            putPaneCenterAtWorldPos(colonyPane, colonyInfo.getCenter());
             colonyPane.on();
         }
         else
@@ -439,12 +454,19 @@ public class WindowColonyMap extends AbstractWindowSkeleton
     private void addCenterPos()
     {
         final Image citizenImage = new Image();
-        if (this.atTownHall)
+        citizenImage.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/red_wax_home.png"), false);
+        citizenImage.setSize(16, 16);
+        putPaneTopLeftCornerAtWorldPos(citizenImage, playerPos);
+
+        dragView.setScaleRaw(4.0 / 5);
+        dragView.setScrollX(dragView.calcInverseAbsoluteX(citizenImage.getX()) - dragView.getWidth() / 2);
+        dragView.setScrollY(dragView.calcInverseAbsoluteY(citizenImage.getY()) - dragView.getHeight() / 2);
+
+        putPaneCenterAtWorldPos(citizenImage, playerPos);
+        dragView.addChild(citizenImage);
+        if (!atTownHall)
         {
-            citizenImage.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/red_wax_home.png"), false);
-            citizenImage.setSize(16, 16);
-            citizenImage.setPosition(worldPosToUIPos(playerPos).getX(), worldPosToUIPos(playerPos).getZ());
-            dragView.addChild(citizenImage);
+            citizenImage.hide();
         }
     }
 
@@ -491,10 +513,10 @@ public class WindowColonyMap extends AbstractWindowSkeleton
             if (playerResolvedRequests.size() > 0)
             {
                 statusImage = new Image();
-                statusImage.setImage(new ResourceLocation("minecolonies:textures/icons/information.png"), false);
-                statusImage.setSize(6, 6);
+                statusImage.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/information.png"), false);
+                statusImage.setSize(STATUS_ICON_SIZE, STATUS_ICON_SIZE);
                 final BlockPos uiPos = worldPosToUIPos(buildingView.getPosition());
-                statusImage.setPosition(uiPos.getX() - 4, uiPos.getY() - 4);
+                statusImage.setPosition(uiPos.getX() - uiBuilding.getWidth() / 2, uiPos.getY() - uiBuilding.getHeight() / 2);
                 statusImage.setVisible(true);
 
                 AbstractTextBuilder.TooltipBuilder statustip = PaneBuilders.tooltipBuilder();
@@ -549,15 +571,9 @@ public class WindowColonyMap extends AbstractWindowSkeleton
 
             if (buildingView.getRange() != 0)
             {
-                final int range = buildingView.getRange();
-                final BlockPos UIPos1 = worldPosToUIPos(buildingView.getPosition().offset(-range, 0, -range));
-                final BlockPos UIPos2 = worldPosToUIPos(buildingView.getPosition().offset(range, 0, range));
-
                 box = new Box();
                 box.setLineWidth(2);
                 box.setColor(255, 0, 0);
-                box.setPosition(UIPos1.getX(), UIPos1.getZ());
-                box.setSize(UIPos2.getX() - UIPos1.getX(), UIPos2.getZ() - UIPos1.getZ());
                 box.hide();
                 dragView.addChild(box);
             }
@@ -569,6 +585,9 @@ public class WindowColonyMap extends AbstractWindowSkeleton
 
         final BlockPos newPos = worldPosToUIPos(buildingView.getID());
         buildingDecorations.icon.setPosition(newPos.getX(), newPos.getZ());
+
+        putPaneCenterAtWorldPos(buildingDecorations.icon, buildingView.getID());
+
         if (buildingDecorations.rangeBox != null)
         {
             final int range = buildingView.getRange();
@@ -580,16 +599,18 @@ public class WindowColonyMap extends AbstractWindowSkeleton
 
         if (buildingDecorations.highlightBox != null)
         {
-            final BlockPos UIPos1 = worldPosToUIPos(buildingView.getPosition());
-            buildingDecorations.highlightBox.setPosition(UIPos1.getX(), UIPos1.getZ());
             buildingDecorations.highlightBox.setSize(buildingDecorations.icon.getWidth(), buildingDecorations.icon.getHeight());
+            putPaneCenterAtWorldPos(buildingDecorations.highlightBox, buildingView.getPosition());
         }
 
         if (buildingDecorations.statusImage != null)
         {
-            final BlockPos UIPos1 = worldPosToUIPos(buildingView.getPosition());
-            buildingDecorations.statusImage.setPosition(UIPos1.getX() - 4, UIPos1.getZ() - 4);
+            // The status icon needs to be just outside the top left corner of the building icon, to minimize tooltip overlap while retaining visual proximity.
+            applyWorldPosToPane(buildingDecorations.statusImage, buildingView.getPosition(), 
+                - ((buildingDecorations.icon.getWidth() + buildingDecorations.statusImage.getWidth()) / 2), 
+                - ((buildingDecorations.icon.getHeight() + buildingDecorations.statusImage.getHeight()) / 2));
         }
+
     }
 
     /**
@@ -605,10 +626,10 @@ public class WindowColonyMap extends AbstractWindowSkeleton
             if (citizen != null)
             {
                 final View citizenView = new View();
-                citizenView.setPosition(worldPosToUIPos(citizen.blockPosition()).getX(), worldPosToUIPos(citizen.blockPosition()).getZ());
+                putPaneCenterAtWorldPos(citizenView, citizen.blockPosition());
 
                 final ButtonImage citizenImage = new ButtonImage();
-                citizenImage.setImage(((ISimpleModelType) IModelTypeRegistry.getInstance().getModelType(citizen.getModelType())).getTextureIcon(citizen), false);
+                citizenImage.setImage(((ISimpleModelType) IModelTypeRegistry.getInstance().getModelType(citizen.getModelType())).getTextureIcon(citizen));
                 citizenImage.setSize(4, 4);
                 citizenImage.setID("citizen: " + data.getId());
                 registerButton(citizenImage.getID(), button -> {
@@ -620,7 +641,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
                 if (!data.getJob().isEmpty())
                 {
                     citizenImage.setSize(8, 8);
-                    builder.newLine().append(Component.translatable("com.minecolonies.coremod.gui.citizen.job.label", LanguageHandler.format(data.getJob())));
+                    builder.newLine().append(Component.translatableEscape("com.minecolonies.coremod.gui.citizen.job.label", Component.translatable(data.getJob())));
                 }
                 citizenView.setSize(citizenImage.getWidth(), citizenImage.getHeight());
                 citizenView.addChild(citizenImage);
@@ -644,7 +665,7 @@ public class WindowColonyMap extends AbstractWindowSkeleton
                 if (data.isSick())
                 {
                     final Image sickIcon = new Image();
-                    sickIcon.setImage(new ResourceLocation("minecolonies:textures/icons/small_sick_icon.png"), false);
+                    sickIcon.setImage(Identifier.fromNamespaceAndPath("minecolonies", "textures/icons/small_sick_icon.png"), false);
                     sickIcon.setSize(4, 8);
                     sickIcon.setPosition(3,-3);
                     citizenView.addChild(sickIcon);
@@ -652,11 +673,9 @@ public class WindowColonyMap extends AbstractWindowSkeleton
                 }
                 else if (data.getSaturation() < LOW_SATURATION)
                 {
-                    final Image saturationIcon = new Image();
-                    saturationIcon.setImage(GUI_ICONS_LOCATION,
-                            EMPTY_SATURATION_ITEM_ROW_POS,
-                            SATURATION_ICON_COLUMN, HEART_ICON_HEIGHT_WIDTH, HEART_ICON_HEIGHT_WIDTH);
-                    saturationIcon.setMapDimensions(256, 256);
+                    @NotNull final Image saturationIcon = new Image();
+                    saturationIcon.setImage(Identifier.withDefaultNamespace("hud/food_empty"), false);
+                    saturationIcon.setSize(SATURATION_ICON_HEIGHT_WIDTH, SATURATION_ICON_HEIGHT_WIDTH);
                     saturationIcon.setSize(SATURATION_ICON_HEIGHT_WIDTH, SATURATION_ICON_HEIGHT_WIDTH);
                     saturationIcon.setPosition(3, -3);
                     citizenView.addChild(saturationIcon);
@@ -673,25 +692,40 @@ public class WindowColonyMap extends AbstractWindowSkeleton
         }
     }
 
-    /**
-     * Scales the world pos to the UI pos, current scales positions which are farther out to display closer so you get a decent overview of nearby colonies which can be quite far away
-     *
-     * @param worldPos
-     * @return
-     */
-    private BlockPos worldPosToUIPos(final BlockPos worldPos)
+    private void putPaneTopLeftCornerAtWorldPos(final Pane pane, final BlockPos worldPos)
     {
-        return BlockPos.containing(
-          dragView.getWidth() / 2.0 - ((playerPos.getX() - worldPos.getX()) * 4 / Math.max(1, Math.log(Math.abs(playerPos.getX() - worldPos.getX()) / 1000f))) * currentScale,
-          0,
-          dragView.getHeight() / 2.0 - ((playerPos.getZ() - worldPos.getZ()) * 4 / Math.max(1, Math.log(Math.abs(playerPos.getZ() - worldPos.getZ()) / 1000f))) * currentScale);
+        applyWorldPosToPane(pane, worldPos, 0, 0);
     }
 
-    @Override
-    public void onClosed()
+    private void putPaneCenterAtWorldPos(final Pane pane, final BlockPos worldPos)
     {
-        super.onClosed();
-        maps.forEach(MinecraftMap::close);
+        applyWorldPosToPane(pane, worldPos, -pane.getWidth() / 2, -pane.getHeight() / 2);
+    }
+
+    private void applyWorldPosToPane(final Pane pane, final BlockPos worldPos, final int offsetUiX, final int offsetUiZ)
+    {
+        // vector from player pos
+        int x = worldPos.getX() - worldPosRoot.getX();
+        int z = worldPos.getZ() - worldPosRoot.getZ();
+
+        x *= MAP_ZOOM;
+        z *= MAP_ZOOM;
+
+        x += offsetUiX;
+        z += offsetUiZ;
+
+        pane.setPosition(x, z);
+    }
+
+    private BlockPos worldPosToUIPos(final BlockPos worldPos)
+    {
+        int x = worldPos.getX() - worldPosRoot.getX();
+        int z = worldPos.getZ() - worldPosRoot.getZ();
+
+        x *= MAP_ZOOM;
+        z *= MAP_ZOOM;
+
+        return new BlockPos(x, worldPos.getY(), z);
     }
 
     /**

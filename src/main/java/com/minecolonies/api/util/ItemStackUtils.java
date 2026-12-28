@@ -1,7 +1,6 @@
 package com.minecolonies.api.util;
 
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
+import com.google.gson.JsonParser;
 import com.minecolonies.api.advancements.AdvancementTriggers;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
@@ -13,41 +12,46 @@ import com.minecolonies.api.entity.citizen.happiness.ExpirationBasedHappinessMod
 import com.minecolonies.api.entity.citizen.happiness.StaticHappinessSupplier;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
-import com.minecolonies.api.items.CheckedNbtKey;
 import com.minecolonies.api.items.IMinecoloniesFoodItem;
 import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.items.ModTags;
-import com.minecolonies.core.items.ItemBowlFood;
 import com.minecolonies.core.items.ItemSpear;
 import com.minecolonies.core.util.AdvancementUtils;
-import com.minecolonies.core.util.FurnaceRecipes;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.datafixers.util.Pair;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraftforge.common.Tags;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.common.Tags;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -66,16 +70,6 @@ import static java.util.Map.entry;
  */
 public final class ItemStackUtils
 {
-    /**
-     * Several values to spawn items in the world.
-     */
-    private static final double SPAWN_MODIFIER    = 0.8D;
-    private static final double SPAWN_ADDITION    = 0.1D;
-    private static final int    MAX_RANDOM_SPAWN  = 21;
-    private static final int    MIN_RANDOM_SPAWN  = 10;
-    private static final double MOTION_MULTIPLIER = 0.05000000074505806D;
-    private static final double MOTION_Y_MIN      = 0.20000000298023224D;
-
     /**
      * Pattern for {@link #parseIdTemplate}.
      */
@@ -130,50 +124,38 @@ public final class ItemStackUtils
     public static final Predicate<ItemStack> NOT_EMPTY_PREDICATE = EMPTY_PREDICATE.negate();
 
     /**
-     * The compound tag for fortune enchantment id.
-     */
-    private static final String NBT_TAG_ENCHANT_ID = "id";
-
-    /**
-     * The compound tag for fortune enchantment level.
-     */
-    private static final String NBT_TAG_ENCHANT_LEVEL = "lvl";
-
-    /**
-     * The compound id for fortune enchantment.
-     */
-    private static final int FORTUNE_ENCHANT_ID = 35;
-
-    /**
-     * The compound id for Silk Touch enchantment.
-     */
-    private static final int SILK_TOUCH_ENCHANT_ID = 33;
-
-    /**
      * List of the checked nbt sets for itemstack comparisons.
      */
-    public static HashMap<Item, Set<CheckedNbtKey>> CHECKED_NBT_KEYS = new HashMap<>();
+    public static HashMap<Item, Set<DataComponentType<?>>> CHECKED_NBT_KEYS = new HashMap<>();
 
     /**
      * True if this stack is a standard food item (has at least some healing and some saturation, not purely for effects).
      */
+    public static final Predicate<ItemStack> IS_ANY_FOOD =
+            stack ->
+            {
+                final FoodProperties foodProperties = stack.get(net.minecraft.core.component.DataComponents.FOOD);
+                return ItemStackUtils.isNotEmpty(stack) && foodProperties != null && foodProperties.nutrition() > 0
+                        && foodProperties.saturation() > 0;
+            };
+
+    /**
+     * True if this stack is a standard food item that isn't excluded for colonists.
+     */
     public static final Predicate<ItemStack> ISFOOD =
-      stack ->
-      {
-          final FoodProperties foodProperties = stack.isEdible() ? stack.getFoodProperties(null) : null;
-          return ItemStackUtils.isNotEmpty(stack) && foodProperties != null && foodProperties.getNutrition() > 0
-                     && foodProperties.getSaturationModifier() > 0 && !stack.is(ModTags.excludedFood);
-      };
+      stack -> IS_ANY_FOOD.test(stack) && !stack.is(ModTags.excludedFood);
 
     /**
      * Predicate describing things which work in the furnace.
      */
-    public static Predicate<ItemStack> IS_SMELTABLE = itemStack -> !ItemStackUtils.isEmpty(FurnaceRecipes.getInstance().getSmeltingResult(itemStack));
+    public static Predicate<ItemStack> IS_SMELTABLE =
+        itemStack -> !ItemStackUtils.isEmpty(IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes().getSmeltingResult(itemStack));
 
     /**
      * Predicate describing cookables.
      */
-    public static Predicate<ItemStack> ISCOOKABLE = itemStack -> ItemStackUtils.ISFOOD.test(FurnaceRecipes.getInstance().getSmeltingResult(itemStack));
+    public static Predicate<ItemStack> ISCOOKABLE =
+        itemStack -> ItemStackUtils.ISFOOD.test(IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes().getSmeltingResult(itemStack));
 
     /**
      * Predicate to check for compost items.
@@ -214,9 +196,18 @@ public final class ItemStackUtils
             }
             else if (entity instanceof ArmorStand)
             {
-                request.add(new ItemStorage(entity.getPickedResult(new EntityHitResult(placer))));
-                entity.getArmorSlots().forEach(item -> request.add(new ItemStorage(item)));
-                entity.getHandSlots().forEach(item -> request.add(new ItemStorage(item)));
+                final ItemStack picked = entity.getPickResult();
+                if (picked != null)
+                {
+                    request.add(new ItemStorage(picked));
+                }
+                for (final EquipmentSlot slot : EquipmentSlot.values())
+                {
+                    if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR || slot.getType() == EquipmentSlot.Type.HAND)
+                    {
+                        request.add(new ItemStorage(((ArmorStand) entity).getItemBySlot(slot)));
+                    }
+                }
             }
 
             /*
@@ -297,24 +288,18 @@ public final class ItemStackUtils
             return 0;
         }
         int maxLevel = 0;
-        if (itemStack != null)
-        {
-            final ListTag ListNBT = itemStack.getEnchantmentTags();
 
-            if (ListNBT != null)
-            {
-                for (int j = 0; j < ListNBT.size(); ++j)
-                {
-                    final int level = ListNBT.getCompound(j).getShort("lvl");
-                    maxLevel = level > maxLevel ? level : maxLevel;
-                }
-            }
+        for (Object2IntMap.Entry<Holder<Enchantment>> entry : itemStack.getEnchantments().entrySet())
+        {
+            final int level = entry.getIntValue();
+            maxLevel = Math.max(level, maxLevel);
         }
+
         return Math.max(maxLevel - 1, 0);
     }
 
     /**
-     * This routine converts the {@link ItemStackUtils#getArmorValue(ItemStack)} of an item stack into a given
+     * This routine converts the {@link ItemStackUtils#getArmorValue(ItemStack, EquipmentSlot)}} of an item stack into a given
      * request system level, based on the standard leather - netherite armor levels.
      *
      * @param itemStack the input item stack.
@@ -328,21 +313,22 @@ public final class ItemStackUtils
             return value;
         }
 
-        final EquipmentSlot targetEquipmentSlot = LivingEntity.getEquipmentSlotForItem(itemStack);
+        final EquipmentSlot targetEquipmentSlot = Optional.ofNullable(itemStack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE))
+                                                    .map(net.minecraft.world.item.equipment.Equippable::slot).orElse(EquipmentSlot.MAINHAND);
         final List<Item> armorItems = VANILLA_ARMOR_MAPPING.get(targetEquipmentSlot);
         if (armorItems == null)
         {
             return 5;
         }
 
-        final double targetArmorLevel = getArmorValue(itemStack);
+        final double targetArmorLevel = getArmorValue(itemStack, targetEquipmentSlot);
 
-        for (final Item armorItem : armorItems)
+        for (final Item item : armorItems)
         {
-            final double armorValue = getArmorValue(armorItem.getDefaultInstance());
+            final double armorValue = getArmorValue(item.getDefaultInstance(), targetEquipmentSlot);
             if (targetArmorLevel <= armorValue)
             {
-                return VANILLA_ARMOR_DISTRIBUTION.get(armorItem);
+                return VANILLA_ARMOR_DISTRIBUTION.get(item);
             }
         }
 
@@ -353,13 +339,14 @@ public final class ItemStackUtils
      * Calculate the armor level for an item stack.
      * (Level is determined by taking the base armor rating, and 4 points for each toughness level.)
      *
-     * @param itemStack the input item stack.
+     * @param itemStack     the input item stack.
+     * @param equipmentSlot the equipment slot the item goes in.
      * @return the armor value.
      */
-    private static double getArmorValue(final ItemStack itemStack)
+    private static double getArmorValue(final ItemStack itemStack, final EquipmentSlot equipmentSlot)
     {
-        final double armor = getItemStackAttributeValue(itemStack, Attributes.ARMOR);
-        final double toughness = getItemStackAttributeValue(itemStack, Attributes.ARMOR_TOUGHNESS);
+        final double armor = getItemStackAttributeValue(itemStack, equipmentSlot, Attributes.ARMOR);
+        final double toughness = getItemStackAttributeValue(itemStack, equipmentSlot, Attributes.ARMOR_TOUGHNESS);
 
         return armor + (toughness * 4);
     }
@@ -389,7 +376,7 @@ public final class ItemStackUtils
      * @param tool the tool to check.
      * @return fortune level.
      */
-    public static int getFortuneOf(@Nullable final ItemStack tool)
+    public static int getFortuneOf(@Nullable final ItemStack tool, final Level level)
     {
         if (tool == null)
         {
@@ -399,18 +386,93 @@ public final class ItemStackUtils
         int fortune = 0;
         if (tool.isEnchanted())
         {
-            final ListTag t = tool.getEnchantmentTags();
-
-            for (int i = 0; i < t.size(); i++)
-            {
-                final int id = t.getCompound(i).getShort(NBT_TAG_ENCHANT_ID);
-                if (id == FORTUNE_ENCHANT_ID)
-                {
-                    fortune = t.getCompound(i).getShort(NBT_TAG_ENCHANT_LEVEL);
-                }
-            }
+            return tool.getEnchantments().getLevel(Utils.getRegistryValue(Enchantments.FORTUNE, level));
         }
         return fortune;
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the removed 1.21.1 {@code Ingredient#getItems()}.
+     *
+     * @param ingredient the ingredient.
+     * @return one stack per matching item.
+     */
+    @NotNull
+    public static ItemStack[] getIngredientItems(@NotNull final net.minecraft.world.item.crafting.Ingredient ingredient)
+    {
+        return ingredient.items().map(ItemStack::new).toArray(ItemStack[]::new);
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the NeoForge {@code ItemStack#getCraftingRemainingItem()} extension.
+     *
+     * @param stack the stack.
+     * @return a new remainder stack (EMPTY if none).
+     */
+    @NotNull
+    public static ItemStack getCraftingRemainingItem(@NotNull final ItemStack stack)
+    {
+        if (stack.isEmpty())
+        {
+            return ItemStack.EMPTY;
+        }
+        final ItemStackTemplate remainder = stack.getItem().getCraftingRemainder();
+        return remainder == null ? ItemStack.EMPTY : remainder.create();
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the 1.21.1 {@code instanceof ArmorItem} checks (ArmorItem was removed in 26.x).
+     * An item counts as armor if it is equippable into an armor slot and either provides armor or is tagged as armor.
+     *
+     * @param stack the stack to check.
+     * @return the armor slot, or null if the stack is not armor.
+     */
+    @Nullable
+    public static EquipmentSlot getArmorSlot(@Nullable final ItemStack stack)
+    {
+        if (stack == null || stack.isEmpty())
+        {
+            return null;
+        }
+        final net.minecraft.world.item.equipment.Equippable equippable = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (equippable == null || !equippable.slot().isArmor())
+        {
+            return null;
+        }
+        if (stack.is(ItemTags.HEAD_ARMOR) || stack.is(ItemTags.CHEST_ARMOR) || stack.is(ItemTags.LEG_ARMOR) || stack.is(ItemTags.FOOT_ARMOR))
+        {
+            return equippable.slot();
+        }
+        final boolean[] hasArmor = {false};
+        stack.forEachModifier(equippable.slot(), (attr, modifier) -> {
+            if (attr.is(Attributes.ARMOR) || attr.is(Attributes.ARMOR_TOUGHNESS))
+            {
+                hasArmor[0] = true;
+            }
+        });
+        return hasArmor[0] ? equippable.slot() : null;
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the 1.21.1 {@code instanceof ArmorItem} checks.
+     *
+     * @param stack the stack to check.
+     * @return true if the stack is armor.
+     */
+    public static boolean isArmor(@Nullable final ItemStack stack)
+    {
+        return getArmorSlot(stack) != null;
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the 1.21.1 {@code instanceof SwordItem} checks (SwordItem was removed in 26.x).
+     *
+     * @param stack the stack to check.
+     * @return true if the stack is a sword.
+     */
+    public static boolean isSword(@Nullable final ItemStack stack)
+    {
+        return stack != null && stack.is(ItemTags.SWORDS);
     }
 
     /**
@@ -421,7 +483,8 @@ public final class ItemStackUtils
      */
     public static boolean doesItemServeAsWeapon(@NotNull final ItemStack stack)
     {
-        return stack.getItem() instanceof SwordItem || stack.getItem() instanceof DiggerItem || Compatibility.isTinkersWeapon(stack) || stack.getItem() instanceof ItemSpear;
+        return stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES) || stack.is(ItemTags.PICKAXES) || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.HOES)
+                 || Compatibility.isTinkersWeapon(stack) || stack.getItem() instanceof ItemSpear;
     }
 
     /**
@@ -434,11 +497,11 @@ public final class ItemStackUtils
     {
         if (toolGrade >= 0 && toolGrade <= 4)
         {
-            return Component.translatable("com.minecolonies.coremod.armorlevel." + toolGrade);
+            return Component.translatableEscape("com.minecolonies.coremod.armorlevel." + toolGrade);
         }
 
         // this shouldn't really ever happen, but just in case...
-        return Component.translatable("com.minecolonies.coremod.armorlevel.etc");
+        return Component.translatableEscape("com.minecolonies.coremod.armorlevel.etc");
     }
 
     /**
@@ -451,10 +514,10 @@ public final class ItemStackUtils
     {
         if (toolGrade >= 0 && toolGrade <= 4)
         {
-            return Component.translatable("com.minecolonies.coremod.toollevel." + toolGrade);
+            return Component.translatableEscape("com.minecolonies.coremod.toollevel." + toolGrade);
         }
 
-        return Component.translatable("com.minecolonies.coremod.toollevel.etc");
+        return Component.translatableEscape("com.minecolonies.coremod.toollevel.etc");
     }
 
     /**
@@ -585,38 +648,26 @@ public final class ItemStackUtils
                 return false;
             }
 
-            if (itemStack1.hasTag() || itemStack2.hasTag())
+            if (matchNBTExactly)
             {
-                if (matchNBTExactly)
-                {
-                    return Objects.equals(itemStack1.getTag(), itemStack2.getTag());
-                }
-                final Set<CheckedNbtKey> checkedKeys = CHECKED_NBT_KEYS.getOrDefault(itemStack1.getItem(), null);
-                if (checkedKeys == null)
-                {
-                    return itemStack1.hasTag() && itemStack2.hasTag() && itemStack1.getTag().equals(itemStack2.getTag());
-                }
-                if (itemStack1.hasTag() != itemStack2.hasTag() && !checkedKeys.isEmpty())
+                return ItemStack.isSameItemSameComponents(itemStack1, itemStack2);
+            }
+
+            final Set<DataComponentType<?>> checkedKeys = CHECKED_NBT_KEYS.get(itemStack1.getItem());
+            if (checkedKeys == null || checkedKeys.isEmpty())
+            {
+                return true;
+            }
+
+            for (final DataComponentType<?> key : checkedKeys)
+            {
+                //todo double check this works, otherwise we might have to serialize it before comparison.
+                if (!Objects.equals(itemStack1.getComponents().get(key), itemStack2.getComponents().get(key)))
                 {
                     return false;
                 }
-
-                if (checkedKeys.isEmpty())
-                {
-                    return true;
-                }
-
-                CompoundTag nbt1 = itemStack1.getTag();
-                CompoundTag nbt2 = itemStack2.getTag();
-
-                for (final CheckedNbtKey key : checkedKeys)
-                {
-                    if (!key.matches(nbt1, nbt2))
-                    {
-                        return false;
-                    }
-                }
             }
+
             return true;
         }
         return false;
@@ -703,9 +754,88 @@ public final class ItemStackUtils
      * @return The ItemStack stored in the NBT Data.
      */
     @NotNull
-    public static ItemStack deserializeFromNBT(@NotNull final CompoundTag compound)
+    public static ItemStack deserializeFromNBT(@NotNull final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
-        return ItemStack.of(compound);
+        return parseOptional(provider, compound);
+    }
+
+    /**
+     * Replacement for the removed 1.21.1 {@code ItemStack#parseOptional}: reads an item stack from NBT, returning EMPTY on failure.
+     *
+     * @param provider the registry provider.
+     * @param tag      the tag to read from.
+     * @return the stack or EMPTY.
+     */
+    @NotNull
+    public static ItemStack parseOptional(@NotNull final HolderLookup.Provider provider, @Nullable final net.minecraft.nbt.Tag tag)
+    {
+        if (tag == null || (tag instanceof CompoundTag compoundTag && compoundTag.isEmpty()))
+        {
+            return ItemStack.EMPTY;
+        }
+        final var ops = provider.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE);
+        final var result = ItemStack.OPTIONAL_CODEC.parse(ops, tag);
+        if (result.result().isPresent())
+        {
+            return result.result().get();
+        }
+
+        // FABRIC-PORT: MineColonies data (colonies, citizens, racks, requests, recipes) is not run through vanilla's data fixer.
+        // Stacks saved by 1.21.1 whose component formats changed since then fail to parse; upgrade them and try again.
+        if (tag instanceof CompoundTag compound)
+        {
+            try
+            {
+                final CompoundTag fixed = com.ldtteam.structurize.blueprints.v1.DataFixerUtils.runDataFixer(compound.copy(),
+                    net.minecraft.util.datafix.fixes.References.ITEM_STACK, LEGACY_1_21_1_DATA_VERSION);
+                final var fixedResult = ItemStack.OPTIONAL_CODEC.parse(ops, fixed).result();
+                if (fixedResult.isPresent())
+                {
+                    return fixedResult.get();
+                }
+            }
+            catch (final RuntimeException e)
+            {
+                Log.getLogger().debug("Data fixing item {} failed", tag, e);
+            }
+        }
+        Log.getLogger().error("Tried to load invalid item: '{}'", result.error().map(Object::toString).orElse(String.valueOf(tag)));
+        return ItemStack.EMPTY;
+    }
+
+    /**
+     * Data version of Minecraft 1.21.1, the version MineColonies data is migrated from.
+     */
+    private static final int LEGACY_1_21_1_DATA_VERSION = 3955;
+
+    /**
+     * Replacement for the removed 1.21.1 {@code ItemStack#saveOptional}: writes an item stack to NBT (empty compound for EMPTY).
+     *
+     * @param stack    the stack to save.
+     * @param provider the registry provider.
+     * @return the tag.
+     */
+    @NotNull
+    public static net.minecraft.nbt.Tag saveOptional(@NotNull final ItemStack stack, @NotNull final HolderLookup.Provider provider)
+    {
+        if (stack.isEmpty())
+        {
+            return new CompoundTag();
+        }
+        return ItemStack.CODEC.encodeStart(provider.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), stack).getOrThrow();
+    }
+
+    /**
+     * Replacement for the removed 1.21.1 {@code ItemStack#save(Provider)}.
+     *
+     * @param stack    the non-empty stack to save.
+     * @param provider the registry provider.
+     * @return the tag.
+     */
+    @NotNull
+    public static net.minecraft.nbt.Tag save(@NotNull final ItemStack stack, @NotNull final HolderLookup.Provider provider)
+    {
+        return saveOptional(stack, provider);
     }
 
     /**
@@ -799,73 +929,65 @@ public final class ItemStackUtils
     /**
      * Convert an Item string with NBT to an ItemStack
      *
-     * @param itemData ie: minecraft:potion{Potion=minecraft:water}
+     * @param itemData ie: minecraft:potion{"minecraft:potion_contents":{"potion":"minecraft:water"}}
      * @return stack with any defined NBT
      */
-    public static ItemStack idToItemStack(final String itemData)
+    public static ItemStack idToItemStack(final String itemData, final HolderLookup.Provider provider)
     {
         String itemId = itemData;
         final int tagIndex = itemId.indexOf("{");
         final String tag = tagIndex > 0 ? itemId.substring(tagIndex) : null;
         itemId = tagIndex > 0 ? itemId.substring(0, tagIndex) : itemId;
-        String[] split = itemId.split(":");
-        if (split.length != 2)
+        final Item item;
+        try
         {
-            if (split.length == 1)
-            {
-                final String[] tempArray = {"minecraft", split[0]};
-                split = tempArray;
-            }
-            else
-            {
-                Log.getLogger().error("Unable to parse item definition: " + itemData);
-            }
+            item = BuiltInRegistries.ITEM.getValue(Identifier.parse(itemId));
         }
-        final Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(split[0], split[1]));
+        catch (Throwable t)
+        {
+            Log.getLogger().error("Unable to parse item definition: {}", itemData, t);
+            return ItemStack.EMPTY;
+        }
         final ItemStack stack = new ItemStack(item);
         if (tag != null)
         {
             try
             {
-                stack.setTag(TagParser.parseTag(tag));
+                stack.applyComponents(Utils.deserializeCodecMessFromJson(DataComponentPatch.CODEC, provider, JsonParser.parseString(tag)));
             }
-            catch (CommandSyntaxException e1)
+            catch (Throwable t)
             {
                 //Unable to parse tags, drop them.
-                Log.getLogger().error("Unable to parse item definition: " + itemData);
+                Log.getLogger().error("Unable to parse item definition: {}", itemData, t);
             }
         }
         if (stack.isEmpty())
         {
-            Log.getLogger().warn("Parsed item definition returned empty: " + itemData);
+            Log.getLogger().warn("Parsed item definition returned empty: {}", itemData);
         }
         return stack;
     }
 
     /**
-     * Parses an item string (formatted for {@link #idToItemStack}) that may
-     * contain replaceable template components:
+     * Parses an item id that may contain replaceable template components:
      *
      * <pre>
      *     [NS]           => {@code baseItemId.getNamespace()}
      *     [PATH]         => {@code baseItemId.getPath()}
      *     [PATH:foo=bar] => {@code baseItemId.getPath()} but with "foo" replaced with "bar"</pre>
      *
-     * @param value      the value to parse
+     * @param itemId     the id to parse
      * @param baseItemId the base item id to use to fill in the components
      * @return a tuple of (boolean, result), where the boolean is false if result didn't resolve to a valid item
      */
     @NotNull
-    public static Tuple<Boolean, String> parseIdTemplate(@Nullable final String value,
-                                                         @NotNull final ResourceLocation baseItemId)
+    public static Tuple<Boolean, String> parseIdTemplate(@Nullable String itemId,
+                                                         @NotNull final Identifier baseItemId)
     {
-        if (value == null)
+        if (itemId == null)
         {
             return new Tuple<>(false, null);
         }
-
-        final int nbtIndex = value.indexOf('{');
-        String itemId = nbtIndex < 0 ? value : value.substring(0, nbtIndex);
 
         itemId = itemId.replace("[NS]", baseItemId.getNamespace());
         itemId = TEMPLATE_PATH_PATTERN.matcher(itemId).replaceAll(m ->
@@ -877,8 +999,7 @@ public final class ItemStackUtils
             return baseItemId.getPath();
         });
 
-        return new Tuple<>(ForgeRegistries.ITEMS.containsKey(new ResourceLocation(itemId)),
-                itemId + (nbtIndex >= 0 ? value.substring(nbtIndex) : ""));
+        return new Tuple<>(BuiltInRegistries.ITEM.containsKey(Identifier.parse(itemId)), itemId);
     }
 
     /**
@@ -888,7 +1009,7 @@ public final class ItemStackUtils
      */
     public static boolean hasTag(@NotNull final ItemStack stack)
     {
-        return stack.getTag() != null && stack.getTag().size() > (stack.isDamageableItem() ? 1 : 0);
+        return stack.getComponents() != null && stack.getComponents().size() > (stack.isDamageableItem() ? 1 : 0);
     }
 
     /**
@@ -904,7 +1025,7 @@ public final class ItemStackUtils
         final Set<ItemStorage> allItems = new HashSet<>(IColonyManager.getInstance().getCompatibilityManager().getSetOfAllItems());
 
         // plus all items from the player's inventory not already listed (adds items with extra NBT)
-        for (final ItemStack stack : player.getInventory().items)
+        for (final ItemStack stack : player.getInventory().getNonEquipmentItems())
         {
             if (stack.isEmpty())
             {
@@ -940,31 +1061,27 @@ public final class ItemStackUtils
      *
      * @param foodStack   the itemstack of food.
      * @param citizen     the citizen entity.
-     * @param inventory optional inventory to insert stack into if not citizen.
+     * @param player      optional player providing the food.
      */
-    public static void consumeFood(final ItemStack foodStack, final AbstractEntityCitizen citizen, final Inventory inventory)
+    public static void consumeFood(final ItemStack foodStack, final AbstractEntityCitizen citizen, @Nullable final Player player)
     {
         final ICitizenData citizenData = citizen.getCitizenData();
         final double satIncrease = FoodUtils.getFoodValue(foodStack, citizen);
         citizenData.increaseSaturation(satIncrease);
 
-        ItemStack itemUseReturn = foodStack.finishUsingItem(citizen.level(), citizen);
+        ItemStack itemUseReturn = FoodUtils.consumeFoodStack(foodStack, citizen);
         // Special handling for these as those are stackable + have a return per item.
-        if (foodStack.getItem() instanceof HoneyBottleItem)
+        if (player != null && player.hasInfiniteMaterials())
         {
-            itemUseReturn = new ItemStack(Items.GLASS_BOTTLE);
-        }
-        else if (foodStack.getItem() instanceof ItemBowlFood)
-        {
-            itemUseReturn = new ItemStack(Items.BOWL);
+            itemUseReturn = ItemStack.EMPTY;
         }
 
-        if (!itemUseReturn.isEmpty() && itemUseReturn.getItem() != foodStack.getItem())
+        if (!itemUseReturn.isEmpty())
         {
-            if (citizenData.getInventory().isFull() || (inventory != null && !inventory.add(itemUseReturn)))
+            if (citizenData.getInventory().isFull() || (player != null && !player.getInventory().add(itemUseReturn)))
             {
-                spawnItemStack(
-                  citizen.level,
+                InventoryUtils.spawnItemStack(
+                  citizen.level(),
                   citizen.getX(),
                   citizen.getY(),
                   citizen.getZ(),
@@ -973,7 +1090,7 @@ public final class ItemStackUtils
             }
             else
             {
-                InventoryUtils.insert(citizenData.getInventory(), itemUseReturn);
+                InventoryUtils.addItemStackToItemHandler(citizenData.getInventory(), itemUseReturn);
             }
         }
 
@@ -985,149 +1102,113 @@ public final class ItemStackUtils
         IColony citizenColony = citizen.getCitizenColonyHandler().getColonyOrRegister();
         if (citizenColony != null)
         {
-            AdvancementUtils.TriggerAdvancementPlayersForColony(citizenColony, playerMP -> AdvancementTriggers.CITIZEN_EAT_FOOD.trigger(playerMP, foodStack));
+            AdvancementUtils.TriggerAdvancementPlayersForColony(citizenColony, playerMP -> AdvancementTriggers.CITIZEN_EAT_FOOD.get().trigger(playerMP, foodStack));
         }
         citizenData.markDirty(60);
+    }
+
+    /**
+     * Given an {@link net.minecraft.world.item.crafting.Ingredient}, tries to produce a reasonable friendly UI name for its contents.
+     * @param ingredient the ingredient to check.
+     * @return the friendly name.
+     */
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+    public static Component getTranslatedName(@NotNull final SizedIngredient ingredient)
+    {
+        if (ingredient.ingredient().isEmpty())
+        {
+            return Component.empty();
+        }
+
+        final ItemStack[] items = ingredient.getItems();
+        final Optional<TagKey<Item>> tag = getTagEquivalent(items);
+
+        return Component.translatable("%sx %s", ingredient.count(), tag.map(t ->
+        {
+            final String standardKey = Tags.getTagTranslationKey(t);
+            final String localKey = "com.minecolonies.coremod.research.tags." + t.location();
+            return net.minecraft.locale.Language.getInstance().has(localKey) && !net.minecraft.locale.Language.getInstance().has(standardKey)
+                    ? (Component) Component.translatable(localKey)
+                    : Component.translatable("com.minecolonies.coremod.research.tags.other",
+                            Component.translatableWithFallback(Tags.getTagTranslationKey(t), t.location().toString()));
+        }).orElseGet(() ->
+        {
+            if (items.length == 1)
+            {
+                return items[0].getItem().getName(items[0]);
+            }
+            return Component.translatable(String.join("/", Collections.nCopies(items.length, "%s")),
+                    Arrays.stream(items).map(ItemStack::getItemName).toArray());
+        }));
+    }
+
+    /**
+     * Attempts to find a tag that exactly matches the given list of item stacks.
+     * @param stacks a list of item stacks.
+     * @return a tag that seems to match it, if found.
+     */
+    public static Optional<TagKey<Item>> getTagEquivalent(@NotNull final ItemStack[] stacks)
+    {
+        final List<Item> values = Arrays.stream(stacks)
+                .map(ItemStack::getItem)
+                .toList();
+
+        if (values.size() <= 1)
+        {
+            return Optional.empty();
+        }
+
+        return BuiltInRegistries.ITEM.getTags()
+                .filter(tag -> areEquivalent(tag, values))
+                .map(HolderSet.Named::key)
+                .findFirst();
+    }
+
+    private static boolean areEquivalent(@NotNull final HolderSet.Named<Item> tag, @NotNull final List<Item> values)
+    {
+        final int count = tag.size();
+        if (count != values.size())
+        {
+            return false;
+        }
+        for (int i = 0; i < count; i++)
+        {
+            final Item tagValue = tag.get(i).value();
+            final Item value = values.get(i);
+            if (!value.equals(tagValue))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
      * Get an attribute value for a given item stack.
      *
      * @param itemStack the input item stack.
+     * @param equipmentSlot the equipment slot the item goes in.
      * @param attribute the attribute to get the value for.
      * @return the computed value of the attribute with all modifiers.
      */
-    public static double getItemStackAttributeValue(final ItemStack itemStack, final Attribute attribute)
+    public static double getItemStackAttributeValue(final ItemStack itemStack, final EquipmentSlot equipmentSlot, final Holder<Attribute> attribute)
     {
         try
         {
             final AttributeInstance instance = new AttributeInstance(attribute, (f) -> {});
-            itemStack.getAttributeModifiers(LivingEntity.getEquipmentSlotForItem(itemStack)).get(attribute).forEach(instance::addTransientModifier);
+            itemStack.forEachModifier(equipmentSlot, (attr, modifier) -> {
+                if (attr.equals(attribute))
+                {
+                    instance.addTransientModifier(modifier);
+                }
+            });
             return instance.getValue();
         }
         catch (final Exception e)
         {
-            Log.getLogger().warn("Could not get attribute value for '{}' on item '{}'", attribute.getDescriptionId(), itemStack.getDescriptionId(), e);
+            Log.getLogger().warn("Could not get attribute value for '{}' on item '{}'", attribute.value().getDescriptionId(), itemStack.getItem().getDescriptionId(), e);
             return 0;
         }
-    }
-
-    /**
-     * Spawn an itemStack in the world.
-     *
-     * @param worldIn the world.
-     * @param x       the x pos.
-     * @param y       the y pos.
-     * @param z       the z pos.
-     * @param stack   the stack to drop.
-     */
-    public static void spawnItemStack(final Level worldIn, final double x, final double y, final double z, final ItemStack stack)
-    {
-        final Random random = new Random();
-        final double spawnX = random.nextDouble() * SPAWN_MODIFIER + SPAWN_ADDITION;
-        final double spawnY = random.nextDouble() * SPAWN_MODIFIER + SPAWN_ADDITION;
-        final double spawnZ = random.nextDouble() * SPAWN_MODIFIER + SPAWN_ADDITION;
-
-        while (stack.getCount() > 0)
-        {
-            final int randomSplitStackSize = random.nextInt(MAX_RANDOM_SPAWN) + MIN_RANDOM_SPAWN;
-            final ItemEntity ItemEntity = new ItemEntity(worldIn, x + spawnX, y + spawnY, z + spawnZ, stack.split(randomSplitStackSize));
-
-            ItemEntity.setDeltaMovement(random.nextGaussian() * MOTION_MULTIPLIER, random.nextGaussian() * MOTION_MULTIPLIER + MOTION_Y_MIN, random.nextGaussian() * MOTION_MULTIPLIER);
-            worldIn.addFreshEntity(ItemEntity);
-        }
-    }
-
-    /**
-     * Gets the first matching itemstack from a list
-     *
-     * @param stacks
-     * @param stackPredicate
-     * @return
-     */
-    public static ItemStack getFirstMatch(final List<ItemStack> stacks, Predicate<ItemStack> stackPredicate)
-    {
-        for (final ItemStack stack : stacks)
-        {
-            if (stackPredicate.test(stack))
-            {
-                return stack;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Unifies a list of stacks so that they are all packed to together to the max stack size.
-     *
-     * @param stacks The stacks to pack.
-     * @return The packed stacks
-     */
-    public static List<ItemStack> processItemStackListAndMerge(@NotNull final List<ItemStack> stacks)
-    {
-        return splitMergedCountedStacksIntoMaxContentStacks(getMergedCountedStacksFromList(stacks));
-    }
-
-    /**
-     * This method splits a map with an entry for each unique unified itemstack and its count into a list of itemstacks that represent the maps, taken the max stack size into
-     * account.
-     *
-     * @param mergedCountedStacks the map with the unique unified itemstacks and their counts.
-     * @return The list of itemstacks that represent the map, taken the max stack size into account.
-     */
-    public static List<ItemStack> splitMergedCountedStacksIntoMaxContentStacks(@NotNull final Map<ItemStack, Integer> mergedCountedStacks)
-    {
-        final List<ItemStack> list = Lists.newArrayList();
-        for (final Map.Entry<ItemStack, Integer> itemStackIntegerEntry : mergedCountedStacks.entrySet())
-        {
-            final int minimalFullStacks = itemStackIntegerEntry.getValue() / itemStackIntegerEntry.getKey().getMaxStackSize();
-            final int residualStackSize = itemStackIntegerEntry.getValue() % itemStackIntegerEntry.getKey().getMaxStackSize();
-
-            for (int i = 0; i < minimalFullStacks; i++)
-            {
-                final ItemStack tobeAdded = itemStackIntegerEntry.getKey().copy();
-                tobeAdded.setCount(tobeAdded.getMaxStackSize());
-
-                list.add(tobeAdded);
-            }
-
-            if (residualStackSize > 0)
-            {
-                final ItemStack tobeAdded = itemStackIntegerEntry.getKey().copy();
-                tobeAdded.setCount(residualStackSize);
-
-                list.add(tobeAdded);
-            }
-        }
-
-        return list;
-    }
-
-    /**
-     * This method calculates the amount of items in itemstacks are contained within a list.
-     *
-     * @param stacks The stacks to count.
-     * @return A map with a entry for each unique unified itemstack and its count in the list.
-     */
-    public static Map<ItemStack, Integer> getMergedCountedStacksFromList(@NotNull final List<ItemStack> stacks)
-    {
-        final Map<ItemStack, Integer> requiredCountForStacks = Maps.newHashMap();
-        stacks.forEach(targetStack -> {
-            final Optional<ItemStack>
-                alreadyContained = requiredCountForStacks.keySet().stream().filter(itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, targetStack)).findFirst();
-
-            if (alreadyContained.isPresent())
-            {
-                requiredCountForStacks.put(alreadyContained.get(), requiredCountForStacks.get(alreadyContained.get()) + targetStack.getCount());
-            }
-            else
-            {
-                requiredCountForStacks.put(targetStack, targetStack.getCount());
-            }
-        });
-
-        return requiredCountForStacks;
     }
 }
 

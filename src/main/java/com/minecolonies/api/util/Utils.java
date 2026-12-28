@@ -1,6 +1,17 @@
 package com.minecolonies.api.util;
 
+import com.google.gson.JsonElement;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
@@ -19,6 +30,32 @@ import java.util.regex.Pattern;
  */
 public final class Utils
 {
+    /**
+     * FABRIC-PORT: replacement for the removed {@code FriendlyByteBuf#writeCollection}.
+     */
+    public static <B extends net.minecraft.network.FriendlyByteBuf, T> void writeCollection(final B buf, final java.util.Collection<T> collection, final java.util.function.BiConsumer<B, T> writer)
+    {
+        buf.writeVarInt(collection.size());
+        for (final T element : collection)
+        {
+            writer.accept(buf, element);
+        }
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the removed {@code FriendlyByteBuf#readList}.
+     */
+    public static <B extends net.minecraft.network.FriendlyByteBuf, T> java.util.List<T> readList(final B buf, final java.util.function.Function<B, T> reader)
+    {
+        final int size = buf.readVarInt();
+        final java.util.List<T> list = new java.util.ArrayList<>(size);
+        for (int i = 0; i < size; i++)
+        {
+            list.add(reader.apply(buf));
+        }
+        return list;
+    }
+
     private static final NavigableMap<Long, String> suffixes = new TreeMap<> ();
     
     static
@@ -216,5 +253,54 @@ public final class Utils
         }
 
         return -1;
+    }
+
+    public static <T extends Object> Holder<T> getRegistryValue(final ResourceKey<T> resourceKey, final Level level)
+    {
+        return level.registryAccess().getOrThrow(resourceKey);
+    }
+
+    public static <T extends Object> Tag serializeCodecMess(final Codec<T> codec, HolderLookup.Provider provider, final T obj)
+    {
+        return codec.encodeStart(provider.createSerializationContext(NbtOps.INSTANCE), obj).getOrThrow();
+    }
+
+    public static <T extends Object> T deserializeCodecMess(final Codec<T> codec, HolderLookup.Provider provider, final Tag tag)
+    {
+        return codec.parse(provider.createSerializationContext(NbtOps.INSTANCE), tag).resultOrPartial((res) -> {
+            Log.getLogger().error("Failed to parse thing: '{}'", res);
+        }).get();
+    }
+
+    public static <T extends Object> JsonElement serializeCodecMessToJson(final Codec<T> codec, HolderLookup.Provider provider, final T obj)
+    {
+        return codec.encodeStart(provider.createSerializationContext(JsonOps.INSTANCE), obj).getOrThrow();
+    }
+
+    public static <T extends Object> T deserializeCodecMessFromJson(final Codec<T> codec, HolderLookup.Provider provider, final JsonElement tag)
+    {
+        return codec.parse(provider.createSerializationContext(JsonOps.INSTANCE), tag).resultOrPartial((res) -> {
+            Log.getLogger().error("Failed to parse thing: '{}'", res);
+        }).get();
+    }
+
+    public static <T extends Object> void serializeCodecMess(final StreamCodec<RegistryFriendlyByteBuf, T> codec, RegistryFriendlyByteBuf buf, final T obj)
+    {
+        codec.encode(buf, obj);
+    }
+
+    public static <T extends Object> T deserializeCodecMess(final StreamCodec<RegistryFriendlyByteBuf, T> codec, final RegistryFriendlyByteBuf buf)
+    {
+        return codec.decode(buf);
+    }
+
+    public static void serializeCodecMess(RegistryFriendlyByteBuf buf, final ItemStack obj)
+    {
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, obj);
+    }
+
+    public static ItemStack deserializeCodecMess(final RegistryFriendlyByteBuf buf)
+    {
+        return ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
     }
 }

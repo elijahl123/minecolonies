@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony;
 
+import com.google.common.collect.Maps;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.ICitizenData;
@@ -8,7 +9,10 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
+import com.minecolonies.api.colony.claim.ChunkClaimData;
+import com.minecolonies.api.colony.claim.IChunkClaimData;
 import com.minecolonies.api.colony.permissions.ColonyPlayer;
+import com.minecolonies.api.colony.savedata.IServerColonySaveData;
 import com.minecolonies.api.compatibility.CompatibilityManager;
 import com.minecolonies.api.compatibility.ICompatibilityManager;
 import com.minecolonies.api.crafting.IRecipeManager;
@@ -22,33 +26,39 @@ import com.minecolonies.api.util.ColonyUtils;
 import com.minecolonies.api.util.DamageSourceKeys;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.WindowReactivateBuilding;
 import com.minecolonies.core.colony.requestsystem.management.manager.StandardRecipeManager;
 import com.minecolonies.core.network.messages.client.colony.ColonyViewRemoveMessage;
 import com.minecolonies.core.util.BackUpHelper;
 import com.minecolonies.core.util.ChunkDataHelper;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import com.ldtteam.shim.neoforge.client.event.ClientTickEvent;
+import com.ldtteam.shim.neoforge.common.NeoForge;
+import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
+import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
+import com.ldtteam.shim.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.ColonyManagerConstants.*;
 import static com.minecolonies.api.util.constant.Constants.BLOCKS_PER_CHUNK;
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_COMPATABILITY_MANAGER;
-import static com.minecolonies.core.MineColonies.COLONY_MANAGER_CAP;
 import static com.minecolonies.core.MineColonies.getConfig;
 
 /**
@@ -74,31 +84,42 @@ public final class ColonyManager implements IColonyManager
     private final ICompatibilityManager compatibilityManager = new CompatibilityManager();
 
     /**
+     * Creates a new compatibilityManager.
+     */
+    private final ICompatibilityManager compatibilityManagerClient = new CompatibilityManager();
+
+    /**
      * Indicate if a schematic have just been downloaded. Client only
      */
     private boolean schematicDownloaded = false;
 
     /**
-     * If the manager finished loading already.
+     * Global claim data from all colonies
      */
-    private boolean capLoaded = false;
+    private Map<ResourceKey<Level>, Long2ObjectMap<ChunkClaimData>> chunkClaimData = new HashMap<>();
 
     /**
      * Client side sound manager.
      */
     private SoundManager clientSoundManager;
 
-    @Override
-    public IColony createColony(@NotNull final Level w, final BlockPos pos, @NotNull final Player player, @NotNull final String colonyName, @NotNull final String pack)
+    @Nullable
+    private IServerColonySaveData getColonySaveData(final ServerLevel w)
     {
-        final IColonyManagerCapability cap = w.getCapability(COLONY_MANAGER_CAP, null).resolve().orElse(null);
+       return IServerColonySaveData.getOrComputeSaveData(w);
+    }
+
+    @Override
+    public IColony createColony(@NotNull final ServerLevel w, final BlockPos pos, @NotNull final Player player, @NotNull final String colonyName, @NotNull final String pack)
+    {
+        final IServerColonySaveData cap = IServerColonySaveData.getOrComputeSaveData(w);
         if (cap == null)
         {
             Log.getLogger().warn(MISSING_WORLD_CAP_MESSAGE);
             return null;
         }
 
-        final IColony colony = cap.createColony(w, pos);
+        final IColony colony = cap.createColony(w, colonyName, pos);
         colony.setStructurePack(pack);
 
         colony.setName(colonyName);
@@ -115,12 +136,12 @@ public final class ColonyManager implements IColonyManager
             return null;
         }
 
-        ChunkDataHelper.claimColonyChunks(colony.getWorld(), true, colony.getID(), colony.getCenter());
+        ChunkDataHelper.claimColonyChunks(w, true, (Colony) colony, colony.getCenter());
         return colony;
     }
 
     @Override
-    public void deleteColonyByWorld(final int id, final boolean canDestroy, final Level world)
+    public void deleteColonyByWorld(final int id, final boolean canDestroy, final ServerLevel world)
     {
         deleteColony(getColonyByWorld(id, world), canDestroy);
     }
@@ -139,14 +160,13 @@ public final class ColonyManager implements IColonyManager
      */
     private void deleteColony(@Nullable final IColony iColony, final boolean canDestroy)
     {
-        if (!(iColony instanceof Colony))
+        if (!(iColony instanceof final Colony colony))
         {
             return;
         }
 
-        final Colony colony = (Colony) iColony;
         final int id = colony.getID();
-        final Level world = colony.getWorld();
+        final ServerLevel world = colony.getWorld();
 
         if (world == null)
         {
@@ -156,7 +176,7 @@ public final class ColonyManager implements IColonyManager
 
         try
         {
-            ChunkDataHelper.claimColonyChunks(world, false, id, colony.getCenter());
+            ChunkDataHelper.claimColonyChunks(world, false, colony, colony.getCenter());
             Log.getLogger().info("Removing citizens for " + id);
             for (final ICitizenData citizenData : new ArrayList<>(colony.getCitizenManager().getCitizens()))
             {
@@ -190,7 +210,7 @@ public final class ColonyManager implements IColonyManager
 
             try
             {
-                MinecraftForge.EVENT_BUS.unregister(colony.getEventHandler());
+                NeoForge.EVENT_BUS.unregister(colony.getEventHandler());
             }
             catch (final NullPointerException e)
             {
@@ -199,7 +219,7 @@ public final class ColonyManager implements IColonyManager
 
             Log.getLogger().info("Deleting colony: " + colony.getID());
 
-            final IColonyManagerCapability cap = world.getCapability(COLONY_MANAGER_CAP, null).resolve().orElse(null);
+            final IServerColonySaveData cap = getColonySaveData(world);
             if (cap == null)
             {
                 Log.getLogger().warn(MISSING_WORLD_CAP_MESSAGE);
@@ -210,7 +230,7 @@ public final class ColonyManager implements IColonyManager
             cap.deleteColony(id);
             BackUpHelper.markColonyDeleted(colony.getID(), colony.getDimension());
             colony.getImportantMessageEntityPlayers()
-              .forEach(player -> Network.getNetwork().sendToPlayer(new ColonyViewRemoveMessage(colony.getID(), colony.getDimension()), (ServerPlayer) player));
+              .forEach(player -> new ColonyViewRemoveMessage(colony.getID(), colony.getDimension()).sendToPlayer((ServerPlayer) player));
             Log.getLogger().info("Successfully deleted colony: " + id);
         }
         catch (final RuntimeException e)
@@ -232,7 +252,11 @@ public final class ColonyManager implements IColonyManager
     @Nullable
     public IColony getColonyByWorld(final int id, final Level world)
     {
-        final IColonyManagerCapability cap = world.getCapability(COLONY_MANAGER_CAP, null).resolve().orElse(null);
+        if (!(world instanceof final ServerLevel serverLevel))
+        {
+            return null;
+        }
+        final IServerColonySaveData cap = getColonySaveData(serverLevel);
         if (cap == null)
         {
             Log.getLogger().warn(MISSING_WORLD_CAP_MESSAGE);
@@ -245,12 +269,12 @@ public final class ColonyManager implements IColonyManager
     @Nullable
     public IColony getColonyByDimension(final int id, final ResourceKey<Level> registryKey)
     {
-        final Level world = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().getLevel(registryKey);
+        final ServerLevel world = com.ldtteam.shim.neoforge.server.ServerLifecycleHooks.getCurrentServer().getLevel(registryKey);
         if (world == null)
         {
             return null;
         }
-        final IColonyManagerCapability cap = world.getCapability(COLONY_MANAGER_CAP, null).resolve().orElse(null);
+        final IServerColonySaveData cap = getColonySaveData(world);
         if (cap == null)
         {
             Log.getLogger().warn(MISSING_WORLD_CAP_MESSAGE);
@@ -271,6 +295,7 @@ public final class ColonyManager implements IColonyManager
                 return building;
             }
         }
+
 
         //  Fallback - there might be a AbstractBuilding for this block, but it's outside of it's owning colony's radius.
         for (@NotNull final IColony otherColony : getColonies(w))
@@ -318,16 +343,23 @@ public final class ColonyManager implements IColonyManager
             return false;
         }
 
-        return ChunkDataHelper.canClaimChunksInRange(w,
-          pos,
-          getConfig().getServer().initialColonySize.get());
+        if (w.isClientSide())
+        {
+            return true;
+        }
+
+        return ChunkDataHelper.canClaimChunksInRange((ServerLevel) w, pos, getConfig().getServer().initialColonySize.get());
     }
 
     @Override
     @NotNull
     public List<IColony> getColonies(@NotNull final Level w)
     {
-        final IColonyManagerCapability cap = w.getCapability(COLONY_MANAGER_CAP, null).resolve().orElse(null);
+        if (!(w instanceof final ServerLevel serverLevel))
+        {
+            return Collections.emptyList();
+        }
+        final IServerColonySaveData cap = getColonySaveData(serverLevel);
         if (cap == null)
         {
             Log.getLogger().warn(MISSING_WORLD_CAP_MESSAGE);
@@ -341,9 +373,13 @@ public final class ColonyManager implements IColonyManager
     public List<IColony> getAllColonies()
     {
         final List<IColony> allColonies = new ArrayList<>();
-        for (final Level world : net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().getAllLevels())
+        for (final ServerLevel world : com.ldtteam.shim.neoforge.server.ServerLifecycleHooks.getCurrentServer().getAllLevels())
         {
-            world.getCapability(COLONY_MANAGER_CAP, null).ifPresent(c -> allColonies.addAll(c.getColonies()));
+            final IServerColonySaveData cap = getColonySaveData(world);
+            if (cap != null)
+            {
+                allColonies.addAll(cap.getColonies());
+            }
         }
         return allColonies;
     }
@@ -394,7 +430,7 @@ public final class ColonyManager implements IColonyManager
     @Nullable
     public IColony getIColony(@NotNull final Level w, @NotNull final BlockPos pos)
     {
-        return w.isClientSide ? getColonyView(w, pos) : getColonyByPosFromWorld(w, pos);
+        return w.isClientSide() ? getColonyView(w, pos) : getColonyByPosFromWorld(w, pos);
     }
 
     @Override
@@ -409,7 +445,7 @@ public final class ColonyManager implements IColonyManager
     {
         // this might be a subset of colonies since it's only those known to the player right now
         final ColonyList<IColonyView> colonies = colonyViews.get(w.dimension());
-        return colonies == null ? List.of() : new ArrayList<>(colonies.getCopyAsList());
+        return colonies == null ? List.of() : colonies.getCopyAsList();
     }
 
     /**
@@ -436,7 +472,7 @@ public final class ColonyManager implements IColonyManager
     @Nullable
     public IColony getClosestIColony(@NotNull final Level w, @NotNull final BlockPos pos)
     {
-        return w.isClientSide ? getClosestColonyView(w, pos) : getClosestColony(w, pos);
+        return w.isClientSide() ? getClosestColonyView(w, pos) : getClosestColony(w, pos);
     }
 
     @Override
@@ -510,14 +546,14 @@ public final class ColonyManager implements IColonyManager
     @Nullable
     public IColony getIColonyByOwner(@NotNull final Level w, @NotNull final Player owner)
     {
-        return getIColonyByOwner(w, w.isClientSide ? owner.getUUID() : owner.getGameProfile().getId());
+        return getIColonyByOwner(w, w.isClientSide() ? owner.getUUID() : owner.getGameProfile().id());
     }
 
     @Override
     @Nullable
     public IColony getIColonyByOwner(@NotNull final Level w, final UUID owner)
     {
-        return w.isClientSide ? getColonyViewByOwner(owner, w.dimension()) : getColonyByOwner(owner);
+        return w.isClientSide() ? getColonyViewByOwner(owner, w.dimension()) : getColonyByOwner(owner);
     }
 
     /**
@@ -571,70 +607,64 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void onServerTick(@NotNull final TickEvent.ServerTickEvent event)
+    public void onServerTick(@NotNull final ServerTickEvent.Pre event)
     {
-        if (event.phase == TickEvent.Phase.END)
+        for (@NotNull final IColony c : getAllColonies())
         {
-            for (@NotNull final IColony c : getAllColonies())
-            {
-                c.onServerTick(event);
-            }
+            c.onServerTick(event);
         }
     }
 
     @Override
-    public void write(@NotNull final CompoundTag compound)
+    public void write(final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         //Get the colonies NBT tags and store them in a ListNBT.
         final CompoundTag compCompound = new CompoundTag();
-        compatibilityManager.write(compCompound);
+        compatibilityManager.write(provider, compCompound);
         compound.put(TAG_COMPATABILITY_MANAGER, compCompound);
 
         compound.putBoolean(TAG_DISTANCE, true);
         final CompoundTag recipeCompound = new CompoundTag();
-        recipeManager.write(recipeCompound);
+        recipeManager.write(provider, recipeCompound);
 
         compound.put(RECIPE_MANAGER_TAG, recipeCompound);
     }
 
     // File read for compat/recipe
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         if (compound.contains(TAG_COMPATABILITY_MANAGER))
         {
-            compatibilityManager.read(compound.getCompound(TAG_COMPATABILITY_MANAGER));
+            compatibilityManager.read(provider, compound.getCompoundOrEmpty(TAG_COMPATABILITY_MANAGER));
         }
 
-        recipeManager.read(compound.getCompound(RECIPE_MANAGER_TAG));
+        recipeManager.read(provider, compound.getCompoundOrEmpty(RECIPE_MANAGER_TAG));
     }
 
     @Override
-    public void onClientTick(@NotNull final TickEvent.ClientTickEvent event)
+    public void onClientTick(@NotNull final ClientTickEvent.Pre event)
     {
-        if (event.phase == TickEvent.Phase.END)
+        if (Minecraft.getInstance().level == null && !colonyViews.isEmpty())
         {
-            if (Minecraft.getInstance().level == null && !colonyViews.isEmpty())
-            {
-                //  Player has left the game, clear the Colony View cache
-                colonyViews.clear();
-            }
-
-
-            if (clientSoundManager == null)
-            {
-                clientSoundManager = new SoundManager();
-            }
-            clientSoundManager.tick();
+            //  Player has left the game, clear the Colony View cache
+            colonyViews.clear();
         }
+
+
+        if (clientSoundManager == null)
+        {
+            clientSoundManager = new SoundManager();
+        }
+        clientSoundManager.tick();
     }
 
     @Override
-    public void onWorldTick(final TickEvent.@NotNull LevelTickEvent event)
+    public void onWorldTick(final @NotNull LevelTickEvent.Pre event)
     {
-        if (event.phase == TickEvent.Phase.END)
+        if (!event.getLevel().isClientSide())
         {
-            for (final IColony colony : getColonies(event.level))
+            for (final IColony colony : getColonies(event.getLevel()))
             {
                 try
                 {
@@ -649,18 +679,10 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void onWorldLoad(@NotNull final Level world)
+    public void onWorldLoad(@NotNull final Level w)
     {
-        if (!world.isClientSide)
+        if (w instanceof final ServerLevel world)
         {
-            // Late-load restore if cap was not loaded
-            if (!capLoaded)
-            {
-                BackUpHelper.loadMissingColonies();
-                BackUpHelper.loadManagerBackup();
-            }
-            capLoaded = false;
-
             for (@NotNull final IColony c : getColonies(world))
             {
                 c.onWorldLoad(world);
@@ -671,15 +693,9 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void setCapLoaded()
-    {
-        this.capLoaded = true;
-    }
-
-    @Override
     public void onWorldUnload(@NotNull final Level world)
     {
-        if (!world.isClientSide)
+        if (!world.isClientSide())
         {
             boolean hasColonies = false;
             for (@NotNull final IColony c : getColonies(world))
@@ -690,7 +706,7 @@ public final class ColonyManager implements IColonyManager
 
             if (hasColonies)
             {
-                BackUpHelper.backupColonyData();
+                BackUpHelper.backupColonyData(world.registryAccess());
             }
 
             IMinecoloniesAPI.getInstance().getEventBus().post(new ColonyManagerUnloadedModEvent(this));
@@ -700,15 +716,14 @@ public final class ColonyManager implements IColonyManager
     @Override
     public void handleColonyViewMessage(
       final int colonyId,
-      @NotNull final FriendlyByteBuf colonyData,
-      @NotNull final Level world,
+      @NotNull final RegistryFriendlyByteBuf colonyData,
       final boolean isNewSubscription,
       final ResourceKey<Level> dim)
     {
         IColonyView view = getColonyView(colonyId, dim);
         if (view == null)
         {
-            view = ColonyView.createFromNetwork(colonyId);
+            view = ColonyView.createFromNetwork(colonyId, dim);
             if (colonyViews.containsKey(dim))
             {
                 colonyViews.get(dim).add(view);
@@ -720,7 +735,7 @@ public final class ColonyManager implements IColonyManager
                 colonyViews.put(dim, list);
             }
         }
-        view.handleColonyViewMessage(colonyData, world, isNewSubscription);
+        view.handleColonyViewMessage(colonyData, isNewSubscription);
 
         IMinecoloniesAPI.getInstance().getEventBus().post(new ColonyViewUpdatedModEvent(view));
     }
@@ -736,7 +751,7 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void handlePermissionsViewMessage(final int colonyID, @NotNull final FriendlyByteBuf data, final ResourceKey<Level> dim)
+    public void handlePermissionsViewMessage(final int colonyID, @NotNull final RegistryFriendlyByteBuf data, final ResourceKey<Level> dim)
     {
         final IColonyView view = getColonyView(colonyID, dim);
         if (view == null)
@@ -750,7 +765,7 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void handleColonyViewCitizensMessage(final int colonyId, final int citizenId, final FriendlyByteBuf buf, final ResourceKey<Level> dim)
+    public void handleColonyViewCitizensMessage(final int colonyId, final int citizenId, final RegistryFriendlyByteBuf buf, final ResourceKey<Level> dim)
     {
         final IColonyView view = getColonyView(colonyId, dim);
         if (view == null)
@@ -761,7 +776,7 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void handleColonyViewWorkOrderMessage(final int colonyId, final FriendlyByteBuf buf, final ResourceKey<Level> dim)
+    public void handleColonyViewWorkOrderMessage(final int colonyId, final RegistryFriendlyByteBuf buf, final ResourceKey<Level> dim)
     {
         final IColonyView view = getColonyView(colonyId, dim);
         if (view == null)
@@ -784,7 +799,7 @@ public final class ColonyManager implements IColonyManager
     }
 
     @Override
-    public void handleColonyBuildingViewMessage(final int colonyId, final BlockPos buildingId, @NotNull final FriendlyByteBuf buf, final ResourceKey<Level> dim)
+    public void handleColonyBuildingViewMessage(final int colonyId, final BlockPos buildingId, @NotNull final RegistryFriendlyByteBuf buf, final ResourceKey<Level> dim)
     {
         final IColonyView view = getColonyView(colonyId, dim);
         if (view != null)
@@ -843,7 +858,14 @@ public final class ColonyManager implements IColonyManager
     @Override
     public ICompatibilityManager getCompatibilityManager()
     {
-        return compatibilityManager;
+        if (Thread.currentThread().getName().toLowerCase().contains("server"))
+        {
+            return compatibilityManager;
+        }
+        else
+        {
+            return compatibilityManagerClient;
+        }
     }
 
     @Override
@@ -856,9 +878,10 @@ public final class ColonyManager implements IColonyManager
     public int getTopColonyId()
     {
         int top = 0;
-        for (final Level world : ServerLifecycleHooks.getCurrentServer().getAllLevels())
+        for (final ServerLevel world : ServerLifecycleHooks.getCurrentServer().getAllLevels())
         {
-            final int tempTop = world.getCapability(COLONY_MANAGER_CAP, null).map(IColonyManagerCapability::getTopID).orElse(0);
+            final IServerColonySaveData cap = getColonySaveData(world);
+            final int tempTop = cap == null ? 0 : cap.getTopID();
             if (tempTop > top)
             {
                 top = tempTop;
@@ -871,5 +894,43 @@ public final class ColonyManager implements IColonyManager
     public void resetColonyViews()
     {
         colonyViews.clear();
+        chunkClaimData.clear();
+    }
+
+    @Override
+    public void addColonyDirect(final IColony colony, final ServerLevel world)
+    {
+        final IServerColonySaveData cap = getColonySaveData(world);
+        if (cap != null)
+        {
+            cap.addColony(colony);
+        }
+    }
+
+    @Override
+    public void addClaimData(final IColony colony, final Long2ObjectMap<ChunkClaimData> claimData)
+    {
+        this.chunkClaimData.computeIfAbsent(colony.getDimension(), (k) -> new Long2ObjectOpenHashMap<>()).putAll(claimData);
+    }
+
+    @Override
+    public Map<ChunkPos, IChunkClaimData> getClaimData(final ResourceKey<Level> dimension)
+    {
+        final Map<Long, ChunkClaimData> map = this.chunkClaimData.computeIfAbsent(dimension, (k) -> new Long2ObjectOpenHashMap<>());
+        return Maps.asMap(map.keySet().stream().map(ChunkPos::unpack).collect(Collectors.toSet()),
+                p -> map.getOrDefault(p.pack(), null));
+    }
+
+    @Nullable
+    @Override
+    public IChunkClaimData getClaimData(final ResourceKey<Level> dimension, final ChunkPos pos)
+    {
+        return this.chunkClaimData.computeIfAbsent(dimension, (k) -> new Long2ObjectOpenHashMap<>()).getOrDefault(pos.pack(), null);
+    }
+
+    @Override
+    public void addNewChunk(final Colony colony, final ChunkPos pos, final ChunkClaimData chunkClaimData)
+    {
+        this.chunkClaimData.computeIfAbsent(colony.getDimension(), (k) -> new Long2ObjectOpenHashMap<>()).put(pos.pack(), chunkClaimData);
     }
 }

@@ -14,8 +14,9 @@ import com.minecolonies.core.colony.jobs.JobQuarrier;
 import com.minecolonies.core.colony.requestsystem.resolvers.StationRequestResolver;
 import com.minecolonies.core.util.BuildingUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,7 +28,7 @@ import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 /**
  * The main data module for the quarry.
  */
-public class QuarryModule extends AbstractAssignedCitizenModule implements IAssignsCitizen, IBuildingEventsModule, ITickingModule, IPersistentModule, ICreatesResolversModule, IAltersBuildingFootprint
+public class QuarryModule extends AbstractAssignedCitizenModule implements IAssignsJob, IBuildingEventsModule, ITickingModule, IPersistentModule, ICreatesResolversModule, IAltersBuildingFootprint
 {
     /**
      * If the quarry was finished.
@@ -51,18 +52,8 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
     @Override
     public void onColonyTick(@NotNull final IColony colony)
     {
-        if (isFinished)
-        {
-            for (final ICitizenData citizenData : getAssignedCitizen())
-            {
-                removeCitizen(citizenData);
-            }
-
-            return;
-        }
-
         // If we have no active worker, grab one from the Colony
-        if (!isFull() && BuildingUtils.canAutoHire(building, getHiringMode(), ModJobs.quarrier.get()))
+        if (!isFull() && BuildingUtils.canAutoHire(building, getHiringMode(), getJobEntry()))
         {
             for (final ICitizenData data : colony.getCitizenManager().getCitizens())
             {
@@ -73,9 +64,9 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
             }
         }
 
-        for (final ICitizenData citizenData : getAssignedCitizen())
+        for (final ICitizenData citizenData : new ArrayList<>(getAssignedCitizen()))
         {
-            if (citizenData.getJob().getJobRegistryEntry() != ModJobs.quarrier.get())
+            if (!(citizenData.getJob() instanceof JobQuarrier))
             {
                 removeCitizen(citizenData);
             }
@@ -83,16 +74,16 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
     }
 
     @Override
-    public void deserializeNBT(CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
         if (compound.contains(getModuleSerializationIdentifier()))
         {
-            compound = compound.getCompound(getModuleSerializationIdentifier());
+            compound = compound.getCompoundOrEmpty(getModuleSerializationIdentifier());
         }
 
-        final int[] residentIds = compound.getIntArray(TAG_MINERS);
+        final int[] residentIds = compound.getIntArray(TAG_MINERS).orElseGet(() -> new int[0]);
         for (final int citizenId : residentIds)
         {
             final ICitizenData citizen = building.getColony().getCitizenManager().getCivilian(citizenId);
@@ -101,13 +92,13 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
                 assignCitizen(citizen);
             }
         }
-        this.isFinished = compound.getBoolean(TAG_IS_FINISHED);
+        this.isFinished = compound.getBooleanOr(TAG_IS_FINISHED, false);
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
-        super.serializeNBT(compound);
+        super.serializeNBT(provider, compound);
 
         if (!assignedCitizen.isEmpty())
         {
@@ -148,6 +139,12 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
         return 1;
     }
 
+    @Override
+    public JobEntry getJobEntry()
+    {
+        return ModJobs.quarrier.get();
+    }
+
     /**
      * Check if the quarry was completed already.
      * @return true if so.
@@ -182,7 +179,7 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
     }
 
     @Override
-    public net.minecraft.util.Tuple<BlockPos, BlockPos> getAdditionalCorners()
+    public com.minecolonies.api.util.Tuple<BlockPos, BlockPos> getAdditionalCorners()
     {
         return new Tuple<>(new BlockPos(0, this.height, 0), new BlockPos(0, 0, 0));
     }

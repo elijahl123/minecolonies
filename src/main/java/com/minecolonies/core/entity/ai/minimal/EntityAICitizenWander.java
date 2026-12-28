@@ -107,7 +107,7 @@ public class EntityAICitizenWander implements IStateAI
                 leisureSite = null;
                 citizen.getCitizenData()
                   .getCitizenSkillHandler()
-                  .tryLevelUpIntelligence(citizen.getCitizenData().getRandom(), EntityAIStudy.BASE_SKILL_INCREASE_CHANCE, citizen.getCitizenData());
+                  .tryLevelUpIntelligence(citizen.getCitizenData().getRandom(), EntityAIStudy.ONE_IN_X_CHANCE, citizen.getCitizenData());
                 return CitizenAIState.IDLE;
             }
 
@@ -115,7 +115,7 @@ public class EntityAICitizenWander implements IStateAI
             return READ_A_BOOK;
         }
 
-        final BlockEntity blockEntity = citizen.level.getBlockEntity(leisureSite);
+        final BlockEntity blockEntity = citizen.level().getBlockEntity(leisureSite);
         if (blockEntity instanceof TileEntityColonyBuilding tileEntityColonyBuilding)
         {
             if (tileEntityColonyBuilding.getBuilding() instanceof BuildingLibrary buildingLibrary)
@@ -161,12 +161,12 @@ public class EntityAICitizenWander implements IStateAI
             return WANDER_AT_LEISURE_SITE;
         }
 
-        final BlockEntity blockEntity = citizen.level.getBlockEntity(leisureSite);
+        final BlockEntity blockEntity = citizen.level().getBlockEntity(leisureSite);
         if (blockEntity instanceof IBlueprintDataProviderBE)
         {
             if (walkTo == null && citizen.getRandom().nextInt(10) <= 0)
             {
-                EntityNavigationUtils.walkToRandomPosWithin(citizen, 10, DEFAULT_SPEED, ((IBlueprintDataProviderBE) blockEntity).getInWorldCorners(), citizen.level.isRaining());
+                EntityNavigationUtils.walkToRandomPosWithin(citizen, 10, DEFAULT_SPEED, EntityNavigationUtils.toApiTuple(((IBlueprintDataProviderBE) blockEntity).getInWorldCorners()), citizen.level().isRaining());
                 citizen.getCitizenAI().setCurrentDelay(30);
             }
             else if (walkTo == null && blockEntity instanceof TileEntityColonyBuilding
@@ -188,12 +188,12 @@ public class EntityAICitizenWander implements IStateAI
 
                 if (walkTo == null)
                 {
-                    if (citizen.level.isRaining() || MathUtils.RANDOM.nextBoolean())
+                    if (citizen.level().isRaining() || MathUtils.RANDOM.nextBoolean())
                     {
                         if (!insideSittingPos.isEmpty() && MathUtils.RANDOM.nextBoolean())
                         {
                             walkTo = insideSittingPos.get(citizen.getRandom().nextInt(insideSittingPos.size()));
-                            if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level))
+                            if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level()))
                             {
                                 walkTo = null;
                             }
@@ -212,7 +212,7 @@ public class EntityAICitizenWander implements IStateAI
                     if (!outsideSittingPos.isEmpty() && MathUtils.RANDOM.nextBoolean())
                     {
                         walkTo = outsideSittingPos.get(citizen.getRandom().nextInt(outsideSittingPos.size()));
-                        if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level))
+                        if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level()))
                         {
                             walkTo = null;
                         }
@@ -230,7 +230,7 @@ public class EntityAICitizenWander implements IStateAI
                     if (!sittingPos.isEmpty())
                     {
                         walkTo = sittingPos.get(citizen.getRandom().nextInt(sittingPos.size()));
-                        if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level))
+                        if (SittingEntity.isSittingPosOccupied(walkTo, citizen.level()))
                         {
                             walkTo = null;
                         }

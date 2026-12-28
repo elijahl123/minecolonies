@@ -1,12 +1,14 @@
 package com.minecolonies.core.util;
 
 import com.google.common.io.Files;
-import com.ldtteam.structurize.api.util.BlockPosUtil;
+import com.ldtteam.structurize.api.BlockPosUtil;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.blueprints.v1.BlueprintUtil;
 import com.minecolonies.api.util.Log;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 
 import java.io.ByteArrayInputStream;
@@ -15,6 +17,7 @@ import java.io.FileOutputStream;
 import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import static com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE.*;
 
@@ -23,7 +26,7 @@ import static com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataPro
  */
 public class SchemFixerUtil
 {
-    public static void fixSchematics()
+    public static void fixSchematics(final CompletableFuture<HolderLookup.Provider> provider)
     {
         String baseFolder = Paths.get("").toAbsolutePath().getParent().toString() + "/src/main/resources/assets/minecolonies/schematics";
         File baseFolderFile = new File(baseFolder);
@@ -78,8 +81,8 @@ public class SchemFixerUtil
                 }
                 try
                 {
-                    CompoundTag compoundNBT = NbtIo.readCompressed(new ByteArrayInputStream(java.nio.file.Files.readAllBytes(blueprintFile.toPath())));
-                    final Blueprint blueprint = BlueprintUtil.readBlueprintFromNBT(compoundNBT);
+                    CompoundTag compoundNBT = NbtIo.readCompressed(new ByteArrayInputStream(java.nio.file.Files.readAllBytes(blueprintFile.toPath())), NbtAccounter.unlimitedHeap());
+                    final Blueprint blueprint = BlueprintUtil.readBlueprintFromNBT(compoundNBT, provider.get());
                     if (fixSchematicNameAndCorners(blueprint))
                     {
                         BlueprintUtil.writeToStream(new FileOutputStream(blueprintFile), blueprint);
@@ -123,7 +126,7 @@ public class SchemFixerUtil
         if (compoundNBT != null && compoundNBT.contains(TAG_BLUEPRINTDATA))
         {
             final CompoundTag schemDataCompound = (CompoundTag) compoundNBT.get(TAG_BLUEPRINTDATA);
-            final String name = schemDataCompound.getString(TAG_SCHEMATIC_NAME);
+            final String name = schemDataCompound.getStringOr(TAG_SCHEMATIC_NAME, "");
             if (name.contains("citizen") || name.contains("home"))
             {
                 blueprint.setName(blueprint.getName().replace("home", "residence"));

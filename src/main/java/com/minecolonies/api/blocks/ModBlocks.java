@@ -49,10 +49,12 @@ public final class ModBlocks
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutStoneSmeltery;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutCrusher;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutSifter;
+    public static AbstractColonyBlock<? extends AbstractColonyBlock<?>> blockPostBox;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutFlorist;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutEnchanter;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutUniversity;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutHospital;
+    public static AbstractColonyBlock<? extends AbstractColonyBlock<?>> blockStash;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutSchool;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutGlassblower;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutDyer;
@@ -73,9 +75,6 @@ public final class ModBlocks
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutKitchen;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutGateHouse;
     public static AbstractBlockHut<? extends AbstractBlockHut<?>> blockHutStable;
-    
-    public static AbstractColonyBlock<? extends AbstractColonyBlock<?>> blockStash;
-    public static AbstractColonyBlock<? extends AbstractColonyBlock<?>> blockPostBox;
 
     /**
      * Utility blocks.

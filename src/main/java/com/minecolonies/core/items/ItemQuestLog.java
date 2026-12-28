@@ -2,15 +2,14 @@ package com.minecolonies.core.items;
 
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
+import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.TranslationConstants;
 import com.minecolonies.core.client.gui.questlog.WindowQuestLog;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -47,21 +46,19 @@ public class ItemQuestLog extends AbstractItemMinecolonies
     public InteractionResult useOn(final UseOnContext ctx)
     {
         final ItemStack questLog = ctx.getPlayer().getItemInHand(ctx.getHand());
-
-        final CompoundTag compound = checkForCompound(questLog);
         final BlockEntity entity = ctx.getLevel().getBlockEntity(ctx.getClickedPos());
 
         if (entity instanceof TileEntityColonyBuilding buildingEntity)
         {
-            compound.putInt(TAG_COLONY, buildingEntity.getColonyId());
-            if (!ctx.getLevel().isClientSide)
+            buildingEntity.writeColonyToItemStack(questLog);
+            if (!ctx.getLevel().isClientSide())
             {
                 MessageUtils.format(COM_MINECOLONIES_QUEST_LOG_COLONY_SET, buildingEntity.getColony().getName()).sendTo(ctx.getPlayer());
             }
         }
-        else if (ctx.getLevel().isClientSide)
+        else if (ctx.getLevel().isClientSide())
         {
-            openWindow(compound, ctx.getLevel(), ctx.getPlayer());
+            openWindow(questLog, ctx.getLevel(), ctx.getPlayer());
         }
 
         return InteractionResult.SUCCESS;
@@ -77,57 +74,39 @@ public class ItemQuestLog extends AbstractItemMinecolonies
      */
     @Override
     @NotNull
-    public InteractionResultHolder<ItemStack> use(
+    public InteractionResult use(
       final Level worldIn,
       final Player playerIn,
       final InteractionHand hand)
     {
         final ItemStack questLog = playerIn.getItemInHand(hand);
 
-        if (!worldIn.isClientSide)
+        if (!worldIn.isClientSide())
         {
-            return new InteractionResultHolder<>(InteractionResult.SUCCESS, questLog);
+            return InteractionResult.SUCCESS;
         }
 
-        openWindow(checkForCompound(questLog), worldIn, playerIn);
+        openWindow(questLog, worldIn, playerIn);
 
-        return new InteractionResultHolder<>(InteractionResult.SUCCESS, questLog);
-    }
-
-    /**
-     * Check for the compound and return it. If not available create and return it.
-     *
-     * @param questLog the quest log item to check for.
-     * @return the compound of the quest log.
-     */
-    private static CompoundTag checkForCompound(final ItemStack questLog)
-    {
-        if (!questLog.hasTag())
-        {
-            questLog.setTag(new CompoundTag());
-        }
-        return questLog.getTag();
+        return InteractionResult.SUCCESS;
     }
 
     /**
      * Opens the quest log window if there is a valid colony linked
      *
-     * @param compound the item compound
+     * @param stack the item
      * @param player   the player entity opening the window
      */
-    private static void openWindow(CompoundTag compound, Level world, Player player)
+    private static void openWindow(ItemStack stack, Level world, Player player)
     {
-        if (compound.contains(TAG_COLONY))
+        final IColonyView colonyView = ColonyId.readColonyViewFromItemStack(stack);
+        if (colonyView != null)
         {
-            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(compound.getInt(TAG_COLONY), world.dimension());
-            if (colonyView != null)
-            {
-                new WindowQuestLog(colonyView).open();
-            }
+            new WindowQuestLog(colonyView).open();
         }
         else
         {
-            player.displayClientMessage(Component.translatable(TranslationConstants.COM_MINECOLONIES_QUEST_LOG_NEED_COLONY), true);
+            player.sendOverlayMessage(Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_QUEST_LOG_NEED_COLONY));
         }
     }
 }

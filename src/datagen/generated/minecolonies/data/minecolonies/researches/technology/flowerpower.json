@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecolonies:compost",
-      "quantity": 64
+      "count": 64,
+      "item": "minecolonies:compost"
     }
   ],
   "effects": [

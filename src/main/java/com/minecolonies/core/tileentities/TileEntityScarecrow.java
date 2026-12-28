@@ -2,13 +2,11 @@ package com.minecolonies.core.tileentities;
 
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
-import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.tileentities.AbstractTileEntityScarecrow;
 import com.minecolonies.api.tileentities.ScareCrowType;
-import com.minecolonies.core.Network;
-import com.minecolonies.core.network.messages.server.colony.building.fields.FarmFieldRegistrationMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,31 +69,38 @@ public class TileEntityScarecrow extends AbstractTileEntityScarecrow
         if (currentColony == null && level != null)
         {
             this.currentColony = IColonyManager.getInstance().getIColony(level, worldPosition);
-            // TODO: Remove in 1.20.2
-            if (currentColony instanceof IColonyView)
-            {
-                Network.getNetwork().sendToServer(new FarmFieldRegistrationMessage(currentColony, worldPosition));
-            }
         }
         return currentColony;
     }
 
     @Override
-    public void saveAdditional(final CompoundTag compoundTag)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compoundTag);
-        compoundTag.putIntArray(TAG_RADIUS, fieldSize);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compoundTag = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compoundTag, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compoundTag);
     }
 
-    @Override
-    public void load(final CompoundTag compoundTag)
+    private void saveAdditionalTag(final CompoundTag compoundTag, final HolderLookup.Provider provider)
     {
-        super.load(compoundTag);
+
+        compoundTag.putIntArray(TAG_RADIUS, fieldSize);
+        }
+
+    @Override
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
+    {
+        super.loadAdditional(valueInput);
+        final CompoundTag compoundTag = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = valueInput.lookup();
+
         if (compoundTag.contains(TAG_RADIUS))
         {
-            fieldSize = compoundTag.getIntArray(TAG_RADIUS);
+            fieldSize = compoundTag.getIntArray(TAG_RADIUS).orElse(new int[0]);
         }
-    }
+        }
 
     /**
      * @param direction the direction for the radius
@@ -115,9 +120,9 @@ public class TileEntityScarecrow extends AbstractTileEntityScarecrow
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
     {
-        return saveWithId();
+        return saveWithoutMetadata(provider);
     }
 
     /**

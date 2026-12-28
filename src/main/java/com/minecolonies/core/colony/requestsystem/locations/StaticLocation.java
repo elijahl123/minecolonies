@@ -5,11 +5,12 @@ import com.minecolonies.api.colony.requestsystem.factory.IFactoryController;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
 import com.minecolonies.api.colony.requestsystem.location.ILocationFactory;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
@@ -94,14 +95,14 @@ public class StaticLocation implements ILocation
     public int hashCode()
     {
         int result = pos.hashCode();
-        result = 31 * result + getDimension().location().toString().hashCode();
+        result = 31 * result + getDimension().identifier().toString().hashCode();
         return result;
     }
 
     @Override
     public String toString()
     {
-        return "Dim: " + dimension.location() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " ";
+        return "Dim: " + dimension.identifier() + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " ";
     }
 
     /**
@@ -150,11 +151,11 @@ public class StaticLocation implements ILocation
          */
         @NotNull
         @Override
-        public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final StaticLocation request)
+        public CompoundTag serialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final StaticLocation request)
         {
             final CompoundTag compound = new CompoundTag();
             compound.putLong(NBT_POS, request.getInDimensionLocation().asLong());
-            compound.putString(NBT_DIM, request.getDimension().location().toString());
+            compound.putString(NBT_DIM, request.getDimension().identifier().toString());
             return compound;
         }
 
@@ -167,11 +168,11 @@ public class StaticLocation implements ILocation
          */
         @NotNull
         @Override
-        public StaticLocation deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
+        public StaticLocation deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
         {
-            final BlockPos pos = BlockPos.of(nbt.getLong(NBT_POS));
-            final String dim = nbt.getString(NBT_DIM);
-            return new StaticLocation(pos, ResourceKey.create(Registries.DIMENSION, new ResourceLocation(dim)));
+            final BlockPos pos = BlockPos.of(nbt.getLongOr(NBT_POS, 0L));
+            final String dim = nbt.getStringOr(NBT_DIM, "");
+            return new StaticLocation(pos, ResourceKey.create(Registries.DIMENSION, Identifier.parse(dim)));
         }
 
         @NotNull
@@ -185,7 +186,7 @@ public class StaticLocation implements ILocation
 
             if (!(context[0] instanceof ResourceKey))
             {
-                throw new IllegalArgumentException("Unsupported context - First context object is not a ResourceLocation. Provide an ResourceLocation as Dimension.");
+                throw new IllegalArgumentException("Unsupported context - First context object is not a Identifier. Provide an Identifier as Dimension.");
             }
 
             return new StaticLocation(blockPos, (ResourceKey<Level>) context[0]);
@@ -205,14 +206,14 @@ public class StaticLocation implements ILocation
         }
 
         @Override
-        public void serialize(@NotNull IFactoryController controller, @NotNull StaticLocation input, FriendlyByteBuf packetBuffer)
+        public void serialize(@NotNull IFactoryController controller, @NotNull StaticLocation input, RegistryFriendlyByteBuf packetBuffer)
         {
             StaticLocation.serialize(packetBuffer, input);
         }
 
         @NotNull
         @Override
-        public StaticLocation deserialize(@NotNull IFactoryController controller, @NotNull FriendlyByteBuf buffer) throws Throwable
+        public StaticLocation deserialize(@NotNull IFactoryController controller, @NotNull RegistryFriendlyByteBuf buffer) throws Throwable
         {
             return StaticLocation.deserialize(buffer);
         }
@@ -225,26 +226,26 @@ public class StaticLocation implements ILocation
     }
 
     /**
-     * Serialize this location to the given {@link FriendlyByteBuf}.
+     * Serialize this location to the given {@link RegistryFriendlyByteBuf}.
      *
      * @param buffer the buffer to serialize this location to.
      */
-    public static void serialize(FriendlyByteBuf buffer, StaticLocation location)
+    public static void serialize(RegistryFriendlyByteBuf buffer, StaticLocation location)
     {
         buffer.writeBlockPos(location.pos);
-        buffer.writeUtf(location.dimension.location().toString());
+        buffer.writeUtf(location.dimension.identifier().toString());
     }
 
     /**
-     * Deserialize the location from the given {@link FriendlyByteBuf}
+     * Deserialize the location from the given {@link RegistryFriendlyByteBuf}
      *
      * @param buffer the buffer to read.
      * @return the deserialized location.
      */
-    public static StaticLocation deserialize(FriendlyByteBuf buffer)
+    public static StaticLocation deserialize(RegistryFriendlyByteBuf buffer)
     {
         final BlockPos pos = buffer.readBlockPos();
-        final ResourceLocation dimension = new ResourceLocation(buffer.readUtf(32767));
+        final Identifier dimension = Identifier.parse(buffer.readUtf(32767));
 
         return new StaticLocation(pos, ResourceKey.create(Registries.DIMENSION, dimension));
     }

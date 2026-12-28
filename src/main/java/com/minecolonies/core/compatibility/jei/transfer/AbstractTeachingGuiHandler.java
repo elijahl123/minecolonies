@@ -1,5 +1,6 @@
 package com.minecolonies.core.compatibility.jei.transfer;
 
+import com.minecolonies.fabric.mixin.client.compat.AbstractContainerScreenAccessor;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.core.colony.buildings.moduleviews.CraftingModuleView;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
@@ -10,7 +11,7 @@ import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -28,7 +29,7 @@ import java.util.stream.Collectors;
 public abstract class AbstractTeachingGuiHandler<W extends AbstractContainerScreen<?>> implements IGuiContainerHandler<W>, IGhostIngredientHandler<W>
 {
     @NotNull
-    private final Map<ResourceLocation, JobBasedRecipeCategory<?>> categories;
+    private final Map<Identifier, JobBasedRecipeCategory<?>> categories;
 
     protected AbstractTeachingGuiHandler(@NotNull final List<JobBasedRecipeCategory<?>> categories)
     {
@@ -57,7 +58,7 @@ public abstract class AbstractTeachingGuiHandler<W extends AbstractContainerScre
             final JobEntry jobEntry = moduleView.getJobEntry();
             if (jobEntry != null)
             {
-                final ResourceLocation uid = jobEntry.getKey();
+                final Identifier uid = jobEntry.getKey();
                 final JobBasedRecipeCategory<?> category = this.categories.get(uid);
                 if (category != null)
                 {
@@ -81,7 +82,7 @@ public abstract class AbstractTeachingGuiHandler<W extends AbstractContainerScre
             {
                 if (!slot.isActive() || !isSupportedSlot(slot)) continue;
 
-                final Rect2i bounds = new Rect2i(gui.getGuiLeft() + slot.x, gui.getGuiTop() + slot.y, 17, 17);
+                final Rect2i bounds = new Rect2i(((AbstractContainerScreenAccessor) gui).minecolonies$getLeftPos() + slot.x, ((AbstractContainerScreenAccessor) gui).minecolonies$getTopPos() + slot.y, 17, 17);
 
                 targets.add(new Target<I>()
                 {

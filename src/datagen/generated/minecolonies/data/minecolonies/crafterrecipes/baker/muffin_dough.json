@@ -3,22 +3,24 @@
   "crafter": "baker_crafting",
   "inputs": [
     {
-      "item": "minecolonies:durum"
+      "id": "minecolonies:durum"
     },
     {
-      "item": "minecolonies:butter"
+      "id": "minecolonies:butter"
     },
     {
-      "item": "minecraft:sugar"
+      "id": "minecraft:sugar"
     },
     {
-      "item": "minecraft:egg"
+      "id": "minecraft:egg"
     },
     {
-      "item": "minecraft:sweet_berries"
+      "id": "minecraft:sweet_berries"
     }
   ],
   "intermediate": "minecraft:air",
-  "result": "minecolonies:muffin_dough",
+  "result": {
+    "id": "minecolonies:muffin_dough"
+  },
   "show-tooltip": true
 }

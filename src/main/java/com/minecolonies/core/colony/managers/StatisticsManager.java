@@ -6,7 +6,7 @@ import it.unimi.dsi.fastutil.ints.Int2IntMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
@@ -102,7 +102,7 @@ public class StatisticsManager implements IStatisticsManager
     }
 
     @Override
-    public void serialize(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serialize(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         buf.writeBoolean(fullSync);
         buf.writeVarInt(fullSync ? stats.size() : dirtyStats.size());
@@ -147,7 +147,7 @@ public class StatisticsManager implements IStatisticsManager
     }
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         final boolean fullSync = buf.readBoolean();
         if (fullSync)
@@ -187,12 +187,12 @@ public class StatisticsManager implements IStatisticsManager
             statCompound.putString(TAG_ID, stat.getKey());
 
             final ListTag statNBT = new ListTag();
-            for (final Map.Entry<Integer, Integer> dailyStats : stat.getValue().entrySet())
+            for (final Int2IntMap.Entry dailyStats : stat.getValue().int2IntEntrySet())
             {
                 final CompoundTag timeStampTag = new CompoundTag();
 
-                timeStampTag.putInt(TAG_TIME, dailyStats.getKey());
-                timeStampTag.putInt(TAG_QUANTITY, dailyStats.getValue());
+                timeStampTag.putInt(TAG_TIME, dailyStats.getIntKey());
+                timeStampTag.putInt(TAG_QUANTITY, dailyStats.getIntValue());
 
                 statNBT.add(timeStampTag);
             }
@@ -210,18 +210,18 @@ public class StatisticsManager implements IStatisticsManager
         stats.clear();
         if (compound.contains(TAG_STAT_MANAGER))
         {
-            final ListTag statsNbts = compound.getList(TAG_STAT_MANAGER, Tag.TAG_COMPOUND);
+            final ListTag statsNbts = compound.getListOrEmpty(TAG_STAT_MANAGER);
             for (int i = 0; i < statsNbts.size(); i++)
             {
-                final CompoundTag statCompound = statsNbts.getCompound(i);
-                final String id = statCompound.getString(TAG_ID);
-                final ListTag timeStampNbts = statCompound.getList(TAG_STAT, Tag.TAG_COMPOUND);
+                final CompoundTag statCompound = statsNbts.getCompoundOrEmpty(i);
+                final String id = statCompound.getStringOr(TAG_ID, "");
+                final ListTag timeStampNbts = statCompound.getListOrEmpty(TAG_STAT);
                 final Int2IntLinkedOpenHashMap timeStamps = new Int2IntLinkedOpenHashMap();
                 for (int j = 0; j < timeStampNbts.size(); j++)
                 {
-                    final CompoundTag compoundTag = timeStampNbts.getCompound(j);
-                    final int day = compoundTag.getInt(TAG_TIME);
-                    final int qty = compoundTag.getInt(TAG_QUANTITY);
+                    final CompoundTag compoundTag = timeStampNbts.getCompoundOrEmpty(j);
+                    final int day = compoundTag.getIntOr(TAG_TIME, 0);
+                    final int qty = compoundTag.getIntOr(TAG_QUANTITY, 0);
 
                     timeStamps.put(day, qty);
                 }

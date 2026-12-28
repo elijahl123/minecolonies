@@ -1,20 +1,20 @@
 package com.minecolonies.core.client.gui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.DyeColor;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A custom "widget" of sorts that lays out minecraft's DyeColors as buttons to choose from.
  */
-@OnlyIn(Dist.CLIENT)
+@net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class ColorPalette
 {
     public static final DyeColor[] DYES = DyeColor.values();
@@ -59,11 +59,11 @@ public class ColorPalette
     }
 
     /** Used as a function processor to add the widgets to the screen */
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public interface IWidgetAdder { void onBuild(Button toAdd); }
 
     /** A custom function to call when the color has been changed. Edit via the onchange field. */
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public interface ChangeEvent { void onChange(DyeColor now); }
 
     public DyeColor getSelected() { return selected; }
@@ -81,17 +81,11 @@ public class ColorPalette
         }
 
         @Override
-        public void render(final GuiGraphics stack, int mouseX, int mouseY, float partialTicks)
+        protected void extractContents(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
         {
             this.active = selected != this.color;
-
-            super.render(stack, mouseX, mouseY, partialTicks);
-        }
-
-        @Override
-        public void renderWidget(final GuiGraphics stack, int mouseX, int mouseY, float partialTicks)
-        {
-            int color = this.color.getTextColor();
+            // FABRIC-PORT: 26.x DyeColor#getTextColor is opaque ARGB; brighten()/fillButton() expect plain RGB.
+            int color = this.color.getTextColor() & 0xFFFFFF;
             boolean pressed = selected == this.color;
 
             this.fillButton(stack, 0, 0, 0, 0, isHovered ? 0xFFFFFF : pressed ? brighten(color, 0.5F) : 0x0);
@@ -112,7 +106,7 @@ public class ColorPalette
         }
 
         @Override
-        public void onPress ()
+        public void onPress(final InputWithModifiers input)
         {
             selected = this.color;
             onchange.onChange(selected);
@@ -126,7 +120,7 @@ public class ColorPalette
          * @param r the right offset
          * @param color the color to fill with, without alpha
          */
-        private void fillButton(final GuiGraphics stack, int t, int l, int b, int r, int color)
+        private void fillButton(final GuiGraphicsExtractor stack, int t, int l, int b, int r, int color)
         {
             color += 255 << 24;
             stack.fill(

@@ -6,7 +6,6 @@ import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
 import com.ldtteam.structurize.placement.handlers.placement.PlacementHandlers;
 import com.ldtteam.structurize.util.BlockInfo;
 import com.ldtteam.structurize.util.BlockUtils;
-import com.ldtteam.structurize.util.PlacementSettings;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
@@ -16,11 +15,9 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.colony.workorders.IWorkOrder;
-import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.constant.ColonyConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingMiner;
 import com.minecolonies.core.colony.interactionhandling.SimpleNotificationInteraction;
@@ -36,19 +33,18 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -58,17 +54,10 @@ import java.util.List;
 public class ItemAssistantHammer extends AbstractItemMinecolonies
 {
     /**
-     * The compound tag for the last pos the tool has been clicked.
+     * The distance at which blocks can get placed from the clicked position
      */
-    private static final String TAG_LAST_POS = "lastPos";
-
     private int reach = 1;
 
-    /**
-     * GuardScepter constructor. Sets max stack to 1, like other tools.
-     *
-     * @param properties the properties.
-     */
     public ItemAssistantHammer(final String id, final Properties properties, final int reach)
     {
         super(id, properties);
@@ -101,7 +90,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                 unclaimed = false;
                 if (workOrder.getBlueprint() == null)
                 {
-                    workOrder.loadBlueprint(player.level, b -> {});
+                    workOrder.loadBlueprint(player.level(), b -> {});
                     return;
                 }
 
@@ -125,7 +114,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                 final BuildAttemptResult buildAttemptResult = tryBuildingBlockNearby(player, view, workOrder, interactPos, handlers);
                 if (buildAttemptResult.areBlocksToBuildNearby() && !buildAttemptResult.didTryBuilding())
                 {
-                    player.displayClientMessage(Component.translatable("item.minecolonies.assistanthammer.noitems"), true);
+                    player.sendOverlayMessage(Component.translatable("item.minecolonies.assistanthammer.noitems"));
                 }
 
                 break;
@@ -134,7 +123,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
 
         if (unclaimed)
         {
-            player.displayClientMessage(Component.translatable("item.minecolonies.assistanthammer.onlyactive"), true);
+            player.sendOverlayMessage(Component.translatable("item.minecolonies.assistanthammer.onlyactive"));
         }
     }
 
@@ -153,7 +142,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
             final BuildingProgressStage stage = workOrder.getStage();
             if (stage == BuildingProgressStage.CLEAR || stage == BuildingProgressStage.CLEAR_NON_SOLIDS)
             {
-                player.displayClientMessage(Component.translatable("item.minecolonies.assistanthammer.notcleared"), true);
+                player.sendOverlayMessage(Component.translatable("item.minecolonies.assistanthammer.notcleared"));
                 player.inventoryMenu.broadcastFullState();
                 return;
             }
@@ -162,7 +151,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
             if (workOrder.getBlueprint() == null)
             {
                 workOrder.loadBlueprint(player.level(), b -> {});
-                player.displayClientMessage(Component.translatable("item.minecolonies.assistanthammer.notloaded"), true);
+                player.sendOverlayMessage(Component.translatable("item.minecolonies.assistanthammer.notloaded"));
                 player.inventoryMenu.broadcastFullState();
                 return;
             }
@@ -180,13 +169,13 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
             final BuildAttemptResult buildAttemptResult = tryBuildingBlockNearby(player, colony, workOrder, interactPos, handlers);
             if (buildAttemptResult.areBlocksToBuildNearby() && !buildAttemptResult.didTryBuilding())
             {
-                player.displayClientMessage(Component.translatable("item.minecolonies.assistanthammer.noitems"), true);
+                player.sendOverlayMessage(Component.translatable("item.minecolonies.assistanthammer.noitems"));
                 player.inventoryMenu.broadcastFullState();
             }
 
             if (buildAttemptResult.areBlocksToBuildNearby() && buildAttemptResult.didTryBuilding() && !player.isCreative())
             {
-                player.getMainHandItem().hurtAndBreak(player.getMainHandItem().getItem().damageItem(player.getMainHandItem(), 1, player, s -> {}), player, s -> {});
+                player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
             }
         }
     }
@@ -194,7 +183,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
     @Override
     public InteractionResult useOn(UseOnContext context)
     {
-        if (context.getLevel().isClientSide)
+        if (context.getLevel().isClientSide())
         {
             final BlockPos interactPos = context.getClickedPos().relative(context.getClickedFace());
             useOnBlock(context.getPlayer(), interactPos);
@@ -205,15 +194,15 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
 
     @NotNull
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand)
+    public InteractionResult use(Level level, Player player, InteractionHand hand)
     {
-        if (level.isClientSide)
+        if (level.isClientSide())
         {
             final BlockPos interactPos = BlockPos.containing(player.getEyePosition().add(player.getLookAngle().multiply(3, 3, 3)));
             useOnBlock(player, interactPos);
         }
 
-        return InteractionResultHolder.success(player.getMainHandItem());
+        return InteractionResult.SUCCESS;
     }
 
     /**
@@ -233,7 +222,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
     {
         final BlockPos.MutableBlockPos workPos = new BlockPos.MutableBlockPos();
         boolean areBlocksToBuildNearby = false;
-        player.getCooldowns().addCooldown(this, 5);
+        player.getCooldowns().addCooldown(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this), 5);
 
         for (int currentDistance = 0; currentDistance <= reach; currentDistance++)
         {
@@ -262,15 +251,15 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                             continue;
                         }
 
-                        List<ItemStack> requiredItems = new ArrayList<>();
+                        List<ItemStack> requiredItem = new ArrayList<>();
 
                         IPlacementHandler foundHandler = null;
                         for (final IPlacementHandler handler : handlers)
                         {
                             if (handler.canHandle(player.level(), BlockPos.ZERO, blockInfo.getState()))
                             {
-                                final List<ItemStack> itemList = handler.getRequiredItems(player.level(), workPos, blockInfo.getState(), blockInfo.getTileEntityData(), new SimplePlacementContext(true,              new PlacementSettings(workOrder.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE, BlockPosUtil.getRotationFromRotations(workOrder.getRotation()))));
-                                requiredItems.addAll(itemList);
+                                final List<ItemStack> itemList = handler.getRequiredItems(player.level(), workPos, blockInfo.getState(), blockInfo.getTileEntityData(), new SimplePlacementContext(true, workOrder.getRotationMirror()));
+                                requiredItem.addAll(itemList);
 
                                 foundHandler = handler;
                                 break;
@@ -279,11 +268,11 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
 
                         if (foundHandler == null)
                         {
-                            requiredItems.add(BlockUtils.getItemStackFromBlockState(blockInfo.getState()));
+                            requiredItem.add(BlockUtils.getItemStackFromBlockState(blockInfo.getState()));
                         }
 
                         // Only allow single block placement, no inventory, no free blocks
-                        if (requiredItems.size() != 1)
+                        if (requiredItem.size() != 1)
                         {
                             continue;
                         }
@@ -293,10 +282,10 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
 
                         if (!player.isCreative())
                         {
-                            for (final ItemStack required : requiredItems)
+                            for (final ItemStack required : requiredItem)
                             {
                                 boolean found = false;
-                                for (final ItemStack stack : player.getInventory().items)
+                                for (final ItemStack stack : player.getInventory().getNonEquipmentItems())
                                 {
                                     if (ItemStackUtils.compareItemStacksIgnoreStackSize(required, stack))
                                     {
@@ -321,7 +310,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                             workPos,
                             blockInfo.getState(),
                             blockInfo.getTileEntityData(),
-                            new SimplePlacementContext(true,new PlacementSettings(workOrder.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE, BlockPosUtil.getRotationFromRotations(workOrder.getRotation()))));
+                            new SimplePlacementContext(true, workOrder.getRotationMirror()));
 
                         if (result == IPlacementHandler.ActionProcessingResult.DENY)
                         {
@@ -339,22 +328,18 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
 
                         if (!player.isCreative())
                         {
-                            for (final ItemStack stack : requiredItems)
-                            {
-                                InventoryUtils.extract(new InvWrapper(player.getInventory()), stack, stack.getCount());
-                            }
+                            InventoryUtils.removeStacksFromItemHandler(new InvWrapper(player.getInventory()), requiredItem);
                         }
 
                         // Server message
-                        if (colony.getWorld().isClientSide)
+                        if (colony.getWorld().isClientSide())
                         {
-                            Network.getNetwork()
-                                .sendToServer(new PlayerAssistantBuildRequestMessage(colony, workOrder.getID(), interactPos));
+                            new PlayerAssistantBuildRequestMessage(colony, workOrder.getID(), interactPos).sendToServer();
                         }
                         else
                         {
                             final IBuilding building = colony.getServerBuildingManager().getBuilding(workOrder.getClaimedBy());
-                            for (final ItemStack stack : requiredItems)
+                            for (final ItemStack stack : requiredItem)
                             {
                                 building.getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(stack, 1);
                             }
@@ -424,9 +409,9 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
         boolean didTryBuilding) {}
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level world, List<Component> tooltipList, TooltipFlag flag)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltipList, @NotNull final TooltipFlag flagIn)
     {
-        tooltipList.add(Component.translatable("item.minecolonies.assistanthammer.reach", reach).withStyle(ChatFormatting.BLUE));
-        tooltipList.add(Component.translatable("item.minecolonies.assistanthammer.desc").withStyle(ChatFormatting.ITALIC).withStyle(ChatFormatting.GRAY));
+        tooltipList.accept(Component.translatable("item.minecolonies.assistanthammer.reach", reach).withStyle(ChatFormatting.BLUE));
+        tooltipList.accept(Component.translatable("item.minecolonies.assistanthammer.desc").withStyle(ChatFormatting.ITALIC).withStyle(ChatFormatting.GRAY));
     }
 }

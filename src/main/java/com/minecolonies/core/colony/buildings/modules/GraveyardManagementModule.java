@@ -7,7 +7,6 @@ import com.minecolonies.api.colony.GraveData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IBuildingEventsModule;
-import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.eventbus.events.colony.citizens.CitizenBuriedModEvent;
@@ -18,11 +17,12 @@ import com.minecolonies.core.tileentities.TileEntityGrave;
 import com.minecolonies.core.tileentities.TileEntityNamedGrave;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.apache.commons.lang3.StringUtils;
@@ -40,7 +40,7 @@ import static com.minecolonies.api.util.constant.Constants.TAG_STRING;
 /**
  * The graveyard list module.
  */
-public class GraveyardManagementModule extends AbstractBuildingModule implements IBuildingModule, IPersistentModule, IBuildingEventsModule
+public class GraveyardManagementModule extends AbstractBuildingModule implements IPersistentModule, IBuildingEventsModule
 {
     /**
      * The tag to store the list of resting citizen in this graveyard
@@ -84,15 +84,15 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
     private GraveData lastGraveData;
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         restingCitizen.clear();
         if (compound.contains(TAG_RIP_CITIZEN_LIST))
         {
-            final ListTag ripCitizen = compound.getList(TAG_RIP_CITIZEN_LIST, TAG_STRING);
+            final ListTag ripCitizen = compound.getListOrEmpty(TAG_RIP_CITIZEN_LIST);
             for (int i = 0; i < ripCitizen.size(); i++)
             {
-                final String citizenName = ripCitizen.getString(i);
+                final String citizenName = ripCitizen.getStringOr(i, "");
                 restingCitizen.add(citizenName);
             }
         }
@@ -100,19 +100,19 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
         if (compound.contains(TAG_GRAVE_DATA))
         {
             lastGraveData = new GraveData();
-            lastGraveData.read(compound.getCompound(TAG_GRAVE_DATA));
+            lastGraveData.read(compound.getCompoundOrEmpty(TAG_GRAVE_DATA));
         }
         else lastGraveData = null;
 
         gravePositions.clear();
-        if (compound.contains(TAG_VISUAL_GRAVES, Tag.TAG_LIST))
+        if (compound.contains(TAG_VISUAL_GRAVES))
         {
             readGravePositions(compound);
         }
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         @NotNull final ListTag ripCitizen = new ListTag();
         for (@NotNull final String citizenName : restingCitizen)
@@ -130,7 +130,7 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         final IColony colony = building.getColony();
         final List<BlockPos> graves = new ArrayList<>(colony.getGraveManager().getGraves().keySet());
@@ -176,7 +176,7 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
      */
     public void migrateLegacyGravePositions(final CompoundTag compound)
     {
-        if (compound.contains(TAG_VISUAL_GRAVES, Tag.TAG_LIST))
+        if (compound.contains(TAG_VISUAL_GRAVES))
         {
             readGravePositions(compound);
             markDirty();
@@ -191,11 +191,11 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
     private void readGravePositions(final CompoundTag compound)
     {
         gravePositions.clear();
-        final ListTag visualGraveTagList = compound.getList(TAG_VISUAL_GRAVES, Tag.TAG_COMPOUND);
+        final ListTag visualGraveTagList = compound.getListOrEmpty(TAG_VISUAL_GRAVES);
         for (int i = 0; i < visualGraveTagList.size(); ++i)
         {
-            final CompoundTag graveCompound = visualGraveTagList.getCompound(i);
-            final Direction facing = Direction.byName(graveCompound.getString(TAG_VISUAL_GRAVES_FACING));
+            final CompoundTag graveCompound = visualGraveTagList.getCompoundOrEmpty(i);
+            final Direction facing = Direction.byName(graveCompound.getStringOr(TAG_VISUAL_GRAVES_FACING, ""));
             if (facing != null)
             {
                 gravePositions.add(new Tuple<>(BlockPosUtil.read(graveCompound, TAG_VISUAL_GRAVES_BLOCKPOS), facing));

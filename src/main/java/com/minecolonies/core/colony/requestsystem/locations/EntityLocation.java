@@ -5,15 +5,16 @@ import com.minecolonies.api.colony.requestsystem.factory.IFactoryController;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
 import com.minecolonies.api.colony.requestsystem.location.ILocationFactory;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import com.ldtteam.shim.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.ref.WeakReference;
@@ -44,7 +45,7 @@ public class EntityLocation implements ILocation
             return;
         }
 
-        for (final ServerLevel world : ServerLifecycleHooks.getCurrentServer().levels.values())
+        for (final ServerLevel world : ServerLifecycleHooks.getCurrentServer().getAllLevels())
         {
             try
             {
@@ -100,7 +101,7 @@ public class EntityLocation implements ILocation
         }
         else
         {
-            return entityRef.getCommandSenderWorld().dimension();
+            return entityRef.level().dimension();
         }
     }
 
@@ -171,7 +172,7 @@ public class EntityLocation implements ILocation
          */
         @NotNull
         @Override
-        public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final EntityLocation request)
+        public CompoundTag serialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final EntityLocation request)
         {
             final CompoundTag compound = new CompoundTag();
 
@@ -190,9 +191,9 @@ public class EntityLocation implements ILocation
          */
         @NotNull
         @Override
-        public EntityLocation deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
+        public EntityLocation deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
         {
-            final UUID uuid = new UUID(nbt.getLong(NBT_MSB), nbt.getLong(NBT_LSB));
+            final UUID uuid = new UUID(nbt.getLongOr(NBT_MSB, 0L), nbt.getLongOr(NBT_LSB, 0L));
 
             return new EntityLocation(uuid);
         }
@@ -212,13 +213,13 @@ public class EntityLocation implements ILocation
         }
 
         @Override
-        public void serialize(IFactoryController controller, EntityLocation input, FriendlyByteBuf packetBuffer)
+        public void serialize(IFactoryController controller, EntityLocation input, RegistryFriendlyByteBuf packetBuffer)
         {
             EntityLocation.serialize(packetBuffer, input);
         }
 
         @Override
-        public EntityLocation deserialize(IFactoryController controller, FriendlyByteBuf buffer) throws Throwable
+        public EntityLocation deserialize(IFactoryController controller, RegistryFriendlyByteBuf buffer) throws Throwable
         {
             return EntityLocation.deserialize(buffer);
         }
@@ -231,22 +232,22 @@ public class EntityLocation implements ILocation
     }
 
     /**
-     * Serialize this location to the given {@link FriendlyByteBuf}.
+     * Serialize this location to the given {@link RegistryFriendlyByteBuf}.
      *
      * @param buffer the buffer to serialize this location to.
      */
-    public static void serialize(FriendlyByteBuf buffer, EntityLocation location)
+    public static void serialize(RegistryFriendlyByteBuf buffer, EntityLocation location)
     {
         buffer.writeUUID(location.uuid);
     }
 
     /**
-     * Deserialize the location from the given {@link FriendlyByteBuf}
+     * Deserialize the location from the given {@link RegistryFriendlyByteBuf}
      *
      * @param buffer the buffer to read.
      * @return the deserialized location.
      */
-    public static EntityLocation deserialize(FriendlyByteBuf buffer)
+    public static EntityLocation deserialize(RegistryFriendlyByteBuf buffer)
     {
         final UUID uuid = buffer.readUUID();
 

@@ -1,8 +1,8 @@
 package com.minecolonies.api.colony.buildings.registry;
 
 import com.google.common.collect.ImmutableMap;
-import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.blocks.AbstractBlockHut;
+import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -10,14 +10,14 @@ import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IBuildingModuleView;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
-import org.apache.commons.lang3.Validate;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
@@ -31,7 +31,7 @@ public class BuildingEntry
     private final AbstractColonyBlock<?> buildingBlock;
 
     private final BiFunction<IColony, BlockPos, IBuilding> buildingProducer;
-    private final ResourceLocation registryName;
+    private final Identifier registryName;
 
     private List<ModuleProducer> buildingModuleProducers;
 
@@ -40,11 +40,11 @@ public class BuildingEntry
      */
     public static final class Builder
     {
-        private AbstractColonyBlock<?>                   buildingBlock;
-        private BiFunction<IColony, BlockPos, IBuilding> buildingProducer;
+        private AbstractColonyBlock<?>                                     buildingBlock;
+        private BiFunction<IColony, BlockPos, IBuilding>                   buildingProducer;
         private Supplier<BiFunction<IColonyView, BlockPos, IBuildingView>> buildingViewProducer;
         private List<ModuleProducer>                                       buildingModuleProducers = new ArrayList<>();
-        private ResourceLocation                                           registryName;
+        private Identifier                                           registryName;
 
         /**
          * Sets the block that represents this building.
@@ -88,7 +88,7 @@ public class BuildingEntry
          * @param registryName The name for the registry entry.
          * @return The builder.
          */
-        public Builder setRegistryName(final ResourceLocation registryName)
+        public Builder setRegistryName(final Identifier registryName)
         {
             this.registryName = registryName;
             return this;
@@ -102,10 +102,10 @@ public class BuildingEntry
         @SuppressWarnings("PMD.AccessorClassGeneration") //The builder explicitly allowed to create an instance.
         public BuildingEntry createBuildingEntry()
         {
-            Validate.notNull(buildingBlock);
-            Validate.notNull(buildingProducer);
-            Validate.notNull(buildingViewProducer);
-            Validate.notNull(registryName);
+            Objects.requireNonNull(buildingBlock);
+            Objects.requireNonNull(buildingProducer);
+            Objects.requireNonNull(buildingViewProducer);
+            Objects.requireNonNull(registryName);
 
             return new BuildingEntry(registryName, buildingBlock, buildingProducer, buildingViewProducer, buildingModuleProducers);
         }
@@ -165,7 +165,7 @@ public class BuildingEntry
     public List<ModuleProducer> getModuleProducers() { return buildingModuleProducers;}
 
     private BuildingEntry(
-      final ResourceLocation registryName,
+      final Identifier registryName,
       final AbstractColonyBlock<?> buildingBlock,
       final BiFunction<IColony, BlockPos, IBuilding> buildingProducer,
       final Supplier<BiFunction<IColonyView, BlockPos, IBuildingView>> buildingViewProducer,
@@ -183,7 +183,7 @@ public class BuildingEntry
      * Get the assigned registry name.
      * @return
      */
-    public ResourceLocation getRegistryName()
+    public Identifier getRegistryName()
     {
         return registryName;
     }

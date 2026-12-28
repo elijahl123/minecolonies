@@ -2,6 +2,7 @@ package com.minecolonies.core.entity.pathfinding.pathjobs;
 
 import com.ldtteam.structurize.util.BlockUtils;
 import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.Pond;
 import com.minecolonies.api.util.Pond.PondState;
 import com.minecolonies.api.util.Tuple;
@@ -77,7 +78,7 @@ public class PathJobFindWater extends AbstractPathJob implements ISearchPathJob
             return false;
         }
 
-        final MutableBlockPos problemPos = debugDrawEnabled ? BlockPos.ZERO.mutable() : null;
+        final MutableBlockPos problemPos = debugDrawEnabled ? BlockPosUtil.SAFE_ZERO.mutable() : null;
         PondState pondState = Pond.checkPond(world, tempWorldPos.set(n.x, n.y - 1, n.z), problemPos);
 
         if (n.isSwimming() && pondState != PondState.INVALID)
@@ -104,7 +105,7 @@ public class PathJobFindWater extends AbstractPathJob implements ISearchPathJob
         }
 
         // node is not pond -> debug
-        if (problemPos != null && !problemPos.equals(BlockPos.ZERO))
+        if (problemPos != null && !problemPos.equals(BlockPosUtil.SAFE_ZERO))
         {
             debugNodesExtra.add(new MNode(n, problemPos.getX(), problemPos.getY(), problemPos.getZ(), -1, -1));
         }
@@ -182,7 +183,7 @@ public class PathJobFindWater extends AbstractPathJob implements ISearchPathJob
         {
             return !n.isSwimming()
                 && BlockPosUtil.distManhattan(start, n.x, n.y, n.z) < distance
-                && SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                && SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
                 == SurfaceType.WALKABLE && BlockUtils.isAnySolid(cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z))
                 && canSeeTargetFromPos(n);
         }

@@ -7,14 +7,13 @@ import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.api.colony.ICitizen;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.entity.citizen.Skill;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.entity.citizen.citizenhandlers.CitizenSkillHandler;
 import com.minecolonies.core.network.messages.server.colony.citizen.RecallSingleCitizenMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import org.jetbrains.annotations.NotNull;
@@ -130,11 +129,11 @@ public class WindowCitizenPage extends AbstractWindowTownHall
 
         if (selectedCitizen.isFemale())
         {
-            findPaneOfTypeByID(WINDOW_ID_GENDER, Image.class).setImage(new ResourceLocation(FEMALE_SOURCE), false);
+            findPaneOfTypeByID(WINDOW_ID_GENDER, Image.class).setImage(Identifier.parse(FEMALE_SOURCE), false);
         }
         else
         {
-            findPaneOfTypeByID(WINDOW_ID_GENDER, Image.class).setImage(new ResourceLocation(MALE_SOURCE), false);
+            findPaneOfTypeByID(WINDOW_ID_GENDER, Image.class).setImage(Identifier.parse(MALE_SOURCE), false);
         }
 
         findPaneOfTypeByID(JOB_LABEL, Text.class).setText(selectedCitizen.getJobComponent().withStyle(ChatFormatting.BOLD));
@@ -147,7 +146,7 @@ public class WindowCitizenPage extends AbstractWindowTownHall
         if (selectedEntity != null && selectedEntity.getPose() == Pose.SLEEPING)
         {
             final EntityIcon entityIcon = findPaneOfTypeByID(ENTITY_ICON, EntityIcon.class);
-            entityIcon.setEntity(selectedEntity);
+            entityIcon.setEntityState(new EntityIcon.DynamicState<>(selectedEntity, null));
             entityIcon.show();
         }
     }
@@ -163,7 +162,7 @@ public class WindowCitizenPage extends AbstractWindowTownHall
         {
             return;
         }
-        Network.getNetwork().sendToServer(new RecallSingleCitizenMessage(buildingView, selectedCitizen.getId()));
+        new RecallSingleCitizenMessage(buildingView, selectedCitizen.getId()).sendToServer();
     }
 
     /**
@@ -193,7 +192,7 @@ public class WindowCitizenPage extends AbstractWindowTownHall
                     final String skillName = entry.getKey().name().toLowerCase(Locale.US);
                     final int skillLevel = entry.getValue().getLevel();
 
-                    textBuilder.append(Component.translatable("com.minecolonies.coremod.gui.citizen.skills." + skillName));
+                    textBuilder.append(Component.translatableEscape("com.minecolonies.coremod.gui.citizen.skills." + skillName));
                     textBuilder.append(Component.literal(": " + skillLevel + " "));
                 }
                 PaneBuilders.tooltipBuilder().hoverPane(button).build().setText(textBuilder.build().getText());
@@ -229,7 +228,7 @@ public class WindowCitizenPage extends AbstractWindowTownHall
         df.setRoundingMode(RoundingMode.CEILING);
 
         final String roundedHappiness = df.format(buildingView.getColony().getOverallHappiness());
-        findPaneOfTypeByID("happinessTitle", Text.class).setText(Component.translatable("com.minecolonies.coremod.gui.townhall.currenthappiness", roundedHappiness));
+        findPaneOfTypeByID("happinessTitle", Text.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.townhall.currenthappiness", roundedHappiness));
 
         final List<Map.Entry<String, Double>> happinessList = new ArrayList<>(happinessMap.entrySet());
 
@@ -250,25 +249,25 @@ public class WindowCitizenPage extends AbstractWindowTownHall
                 final Image image = rowPane.findPaneOfTypeByID("icon", Image.class);
 
                 final Text label = rowPane.findPaneOfTypeByID("name", Text.class);
-                label.setText(Component.translatable(PARTIAL_HAPPINESS_MODIFIER_NAME + entry.getKey()));
+                label.setText(Component.translatableEscape(PARTIAL_HAPPINESS_MODIFIER_NAME + entry.getKey()));
 
                 if (value > 1.0)
                 {
-                    image.setImage(new ResourceLocation(HAPPY_ICON), false);
+                    image.setImage(Identifier.parse(HAPPY_ICON), false);
                 }
                 else if (value == 1)
                 {
-                    image.setImage(new ResourceLocation(SATISFIED_ICON), false);
+                    image.setImage(Identifier.parse(SATISFIED_ICON), false);
                 }
                 else if (value > 0.75)
                 {
-                    image.setImage(new ResourceLocation(UNSATISFIED_ICON), false);
+                    image.setImage(Identifier.parse(UNSATISFIED_ICON), false);
                 }
                 else
                 {
-                    image.setImage(new ResourceLocation(UNHAPPY_ICON), false);
+                    image.setImage(Identifier.parse(UNHAPPY_ICON), false);
                 }
-                PaneBuilders.tooltipBuilder().hoverPane(label).append(Component.translatable("com.minecolonies.coremod.gui.townhall.happiness.desc." + entry.getKey())).build();
+                PaneBuilders.tooltipBuilder().hoverPane(label).append(Component.translatableEscape("com.minecolonies.coremod.gui.townhall.happiness.desc." + entry.getKey())).build();
             }
         });
     }

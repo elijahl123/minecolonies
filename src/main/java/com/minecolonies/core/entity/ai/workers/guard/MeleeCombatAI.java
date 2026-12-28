@@ -15,6 +15,7 @@ import com.minecolonies.api.util.DamageSourceKeys;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.SoundUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.ColonyConstants;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.MineColonies;
@@ -26,11 +27,11 @@ import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import com.minecolonies.core.items.ItemSpear;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -38,21 +39,19 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 
 import java.util.List;
-import java.util.Objects;
 
 import static com.minecolonies.api.research.util.ResearchConstants.*;
 import static com.minecolonies.api.util.constant.GuardConstants.*;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_BANNER_PATTERNS;
 import static com.minecolonies.api.util.constant.StatisticsConstants.MOBS_KILLED;
 import static com.minecolonies.api.util.constant.StatisticsConstants.MOB_KILLED;
 import static com.minecolonies.core.colony.buildings.modules.BuildingModules.STATS_MODULE;
@@ -69,7 +68,7 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
      * Combat icon
      */
     private final static VisibleCitizenStatus KNIGHT_COMBAT =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/knight_combat.png"), "com.minecolonies.gui.visiblestatus.knight_combat");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/knight_combat.png"), "com.minecolonies.gui.visiblestatus.knight_combat");
 
     /**
      * Knockback chance
@@ -117,8 +116,8 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
      */
     protected IAIState attackProtect()
     {
-        final int shieldSlot = InventoryUtils.getMatchingSlot(user.getInventoryCitizen(), Items.SHIELD);
-        if (!isHuscarl() && shieldSlot != -1 && target != null && target.isAlive() && nextAttackTime - user.level.getGameTime() >= MIN_TIME_TO_ATTACK &&
+        final int shieldSlot = InventoryUtils.findFirstSlotInItemHandlerWith(user.getInventoryCitizen(), Items.SHIELD);
+        if (!isHuscarl() && shieldSlot != -1 && target != null && target.isAlive() && nextAttackTime - user.level().getGameTime() >= MIN_TIME_TO_ATTACK &&
               user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(SHIELD_USAGE) > 0)
         {
             CitizenItemUtils.setHeldItem(user, InteractionHand.OFF_HAND, shieldSlot);
@@ -126,10 +125,9 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
 
             // Apply the colony Flag to the shield
             ItemStack shieldStack = user.getInventoryCitizen().getHeldItem(InteractionHand.OFF_HAND);
-            CompoundTag nbt = shieldStack.getOrCreateTagElement("BlockEntityTag");
-            if (!Objects.equals(nbt.get(TAG_BANNER_PATTERNS), user.getCitizenColonyHandler().getColonyOrRegister().getColonyFlag()))
+            if (!shieldStack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY).equals(user.getCitizenData().getColony().getColonyFlag()))
             {
-                nbt.put(TAG_BANNER_PATTERNS, user.getCitizenColonyHandler().getColonyOrRegister().getColonyFlag());
+                shieldStack.set(DataComponents.BANNER_PATTERNS, user.getCitizenData().getColony().getColonyFlag());
                 user.getInventoryCitizen().markDirty();
             }
             user.lookAt(target, (float) TURN_AROUND, (float) TURN_AROUND);
@@ -158,10 +156,10 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
         EquipmentTypeEntry tool = getWeaponType();
 
         final int weaponSlot =
-          InventoryUtils.getMatchingSlot(user.getInventoryCitizen(), stack -> ItemStackUtils.hasEquipmentLevel(stack,
+          InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(user.getInventoryCitizen(),
             tool,
             0,
-            user.getCitizenData().getWorkBuilding().getMaxEquipmentLevel()));
+            user.getCitizenData().getWorkBuilding().getMaxEquipmentLevel());
 
         if (weaponSlot != -1)
         {
@@ -197,23 +195,23 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
             moveInAttackPosition(target);
         }
 
-        user.swing(InteractionHand.MAIN_HAND);
+        user.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         user.playSound(SoundEvents.PLAYER_ATTACK_SWEEP, (float) BASIC_VOLUME, (float) SoundUtils.getRandomPitch(user.getRandom()));
 
         final double damageToBeDealt = getAttackDamage();
-        DamageSource source = target.level.damageSources().source(DamageSourceKeys.GUARD, user);
+        DamageSource source = target.level().damageSources().source(DamageSourceKeys.GUARD, user);
         if (MineColonies.getConfig().getServer().pvp_mode.get() && target instanceof Player)
         {
-            source = target.level.damageSources().source(DamageSourceKeys.GUARD_PVP, user);
+            source = target.level().damageSources().source(DamageSourceKeys.GUARD_PVP, user);
         }
 
-        final int fireLevel = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FIRE_ASPECT, user.getItemInHand(InteractionHand.MAIN_HAND));
+        final int fireLevel = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(Utils.getRegistryValue(Enchantments.FIRE_ASPECT, user.level()), user.getItemInHand(InteractionHand.MAIN_HAND));
         if (fireLevel > 0)
         {
-            target.setSecondsOnFire(fireLevel * 4);
+            target.setRemainingFireTicks(fireLevel * 4 * 20);
         }
 
-        if (user.level.getGameTime() - lastAoeUseTime > KNOCKBACK_COOLDOWN)
+        if (user.level().getGameTime() - lastAoeUseTime > KNOCKBACK_COOLDOWN)
         {
             doAoeAttack(source, damageToBeDealt);
         }
@@ -221,12 +219,12 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
         if (isHuscarl())
         {
             double share = (50 + user.getCitizenData().getCitizenSkillHandler().getLevel(Skill.Adaptability) / 2.0) / 100.0;
-            target.hurt(target.level.damageSources().source(DamageSourceKeys.PIERCE, user), (float) damageToBeDealt * (float) share);
-            target.hurt(source, (float) damageToBeDealt * (float) (1.0 - share));
+            target.hurtOrSimulate(target.level().damageSources().source(DamageSourceKeys.PIERCE, user), (float) damageToBeDealt * (float) share);
+            target.hurtOrSimulate(source, (float) damageToBeDealt * (float) (1.0 - share));
         }
         else
         {
-            target.hurt(source, (float) damageToBeDealt);
+            target.hurtOrSimulate(source, (float) damageToBeDealt);
         }
 
         target.setLastHurtByMob(user);
@@ -245,6 +243,11 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
         CitizenItemUtils.damageItemInHand(user, InteractionHand.MAIN_HAND, 1);
     }
 
+    /**
+     * Gets the visible status of the guard when in combat.
+     *
+     * @return The visible status when in combat.
+     */
     protected VisibleCitizenStatus getCombatStatus()
     {
         return KNIGHT_COMBAT;
@@ -261,7 +264,7 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
         if (user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(KNIGHT_WHIRLWIND) > 0
               && user.getRandom().nextInt(KNOCKBACK_CHANCE) == 0)
         {
-            List<LivingEntity> entities = user.level.getEntitiesOfClass(LivingEntity.class, user.getBoundingBox().inflate(2.0D, 0.5D, 2.0D));
+            List<LivingEntity> entities = user.level().getEntitiesOfClass(LivingEntity.class, user.getBoundingBox().inflate(2.0D, 0.5D, 2.0D));
             for (LivingEntity livingentity : entities)
             {
                 if (livingentity != user && isEntityValidTarget(livingentity) && (!(livingentity instanceof ArmorStand)))
@@ -269,12 +272,12 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
                     livingentity.knockback(
                       2F,
                       Mth.sin(livingentity.getYRot() * ((float) Math.PI)),
-                      (-Mth.cos(livingentity.getYRot() * ((float) Math.PI))));
-                    livingentity.hurt(source, (float) (damageToBeDealt / entities.size()));
+                      (-Mth.cos(livingentity.getYRot() * ((float) Math.PI))), source, 0F);
+                    livingentity.hurtOrSimulate(source, (float) (damageToBeDealt / entities.size()));
                 }
             }
 
-            user.level.playSound(null,
+            user.level().playSound(null,
               user.getX(),
               user.getY(),
               user.getZ(),
@@ -285,9 +288,9 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
 
             double d0 = (double) (-Mth.sin(user.getYRot() * ((float) Math.PI / 180)));
             double d1 = (double) Mth.cos(user.getYRot() * ((float) Math.PI / 180));
-            if (user.level instanceof ServerLevel)
+            if (user.level() instanceof ServerLevel serverLevel)
             {
-                ((ServerLevel) user.level).sendParticles(ParticleTypes.SWEEP_ATTACK,
+                serverLevel.sendParticles(ParticleTypes.SWEEP_ATTACK,
                   user.getX() + d0,
                   user.getY(0.5D),
                   user.getZ() + d1,
@@ -298,7 +301,7 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
                   0.0D);
             }
 
-            lastAoeUseTime = user.level.getGameTime();
+            lastAoeUseTime = user.level().getGameTime();
         }
     }
 
@@ -315,23 +318,23 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
 
         if (ItemStackUtils.doesItemServeAsWeapon(heldItem))
         {
-            if (heldItem.getItem() instanceof SwordItem)
+            if (heldItem.is(net.minecraft.tags.ItemTags.SWORDS))
             {
-                addDmg += ((SwordItem) heldItem.getItem()).getDamage() + BASE_PHYSICAL_DAMAGE;
+                addDmg += user.getAttribute(Attributes.ATTACK_DAMAGE).getValue();
             }
             else if (heldItem.getItem() instanceof ItemSpear) 
             {
                 addDmg += ((ItemSpear) heldItem.getItem()).getDamage() + BASE_PHYSICAL_DAMAGE;
             }
-            else if (heldItem.getItem() instanceof AxeItem)
+            else if (heldItem.is(net.minecraft.tags.ItemTags.AXES))
             {
-                addDmg += heldItem.getItem().getDamage(heldItem) + BASE_PHYSICAL_DAMAGE;
+                addDmg += heldItem.getDamageValue() + BASE_PHYSICAL_DAMAGE;
             }
             else
             {
                 addDmg += TinkersToolHelper.getDamage(heldItem);
             }
-            addDmg += EnchantmentHelper.getDamageBonus(heldItem, target.getMobType()) / 2.5;
+            addDmg += EnchantmentHelper.modifyDamage((ServerLevel) user.level(), heldItem, target, user.level().damageSources().mobAttack(user), (float) addDmg);
         }
 
         addDmg += user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(MELEE_DAMAGE);
@@ -345,7 +348,7 @@ public class MeleeCombatAI extends AttackMoveAI<EntityCitizen>
         if (ColonyConstants.rand.nextDouble() > 1 / (1 + user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(GUARD_CRIT)))
         {
             addDmg *= 1.5;
-            ((ServerLevel) user.level).getChunkSource().broadcastAndSend(user, new ClientboundAnimatePacket(target, 4));
+            ((ServerLevel) user.level()).getChunkSource().sendToTrackingPlayersAndSelf(user, new ClientboundAnimatePacket(target, 4));
         }
 
         return addDmg * MineColonies.getConfig().getServer().guardDamageMultiplier.get();

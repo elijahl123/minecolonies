@@ -10,8 +10,6 @@ import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.colony.permissions.IPermissions;
 import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
-import com.minecolonies.api.compatibility.Compatibility;
-import com.minecolonies.api.entity.CustomGoalSelector;
 import com.minecolonies.api.entity.ai.combat.threat.IThreatTableEntity;
 import com.minecolonies.api.entity.ai.combat.threat.ThreatTable;
 import com.minecolonies.api.entity.ai.statemachine.AIOneTimeEventTarget;
@@ -36,11 +34,11 @@ import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.sounds.EventType;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.MessageUtils.MessagePriority;
+import com.minecolonies.api.util.constant.GuardConstants;
 import com.minecolonies.api.util.constant.HappinessConstants;
 import com.minecolonies.api.util.constant.TranslationConstants;
 import com.minecolonies.api.util.constant.TypeConstants;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.WindowInteraction;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
@@ -59,6 +57,7 @@ import com.minecolonies.core.entity.ai.workers.CitizenAI;
 import com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIGuard;
 import com.minecolonies.core.entity.citizen.citizenhandlers.*;
 import com.minecolonies.core.entity.other.ICitizenJobMount;
+import com.minecolonies.core.entity.other.cavalry.CavalryHorseEntity;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import com.minecolonies.core.entity.pathfinding.navigation.MovementHandler;
 import com.minecolonies.core.event.EventHandler;
@@ -71,12 +70,17 @@ import com.minecolonies.core.network.messages.server.colony.OpenInventoryMessage
 import com.minecolonies.core.util.TeleportHelper;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -101,16 +105,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.network.PacketDistributor;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -253,8 +248,6 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     public EntityCitizen(final EntityType<? extends PathfinderMob> type, final Level world)
     {
         super(type, world);
-        this.goalSelector = new CustomGoalSelector(this.goalSelector);
-        this.targetSelector = new CustomGoalSelector(this.targetSelector);
         this.citizenExperienceHandler = new CitizenExperienceHandler(this);
         this.citizenInventoryHandler = new CitizenInventoryHandler(this);
         this.citizenColonyHandler = new CitizenColonyHandler(this);
@@ -265,6 +258,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         this.moveControl = new MovementHandler(this);
         this.setPersistenceRequired();
         this.setCustomNameVisible(MineColonies.getConfig().getServer().alwaysRenderNameTag.get());
+        // Entity's constructor sets the starting air from getMaxAirSupply() before maxAir is initialised (0), so new citizens started
+        // without air and drowned at once underwater (refill is only 1 per tick). Loading a saved citizen still restores its saved air.
+        this.setAirSupply(getMaxAirSupply());
 
         entityStateController.addTransition(new TickingTransition<>(EntityState.INIT, () -> true, this::initialize, 40));
 
@@ -308,12 +304,12 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     private EntityState initialize()
     {
-        if (CompatibilityUtils.getWorldFromCitizen(this).isClientSide)
+        if (CompatibilityUtils.getWorldFromCitizen(this).isClientSide())
         {
             citizenColonyHandler.updateColonyClient();
             if (citizenColonyHandler.getColonyId() != 0 && citizenId != 0)
             {
-                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level.dimension());
+                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level().dimension());
                 if (colonyView != null)
                 {
                     this.citizenDataView = colonyView.getCitizen(citizenId);
@@ -363,9 +359,25 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     @NotNull
     @Override
-    public InteractionResult checkAndHandleImportantInteractions(final Player player, @NotNull final InteractionHand hand)
+    public InteractionResult interact(final Player player, final InteractionHand hand, final net.minecraft.world.phys.Vec3 location)
     {
-        final IColonyView iColonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), player.level.dimension());
+        if (!this.isAlive())
+        {
+            return InteractionResult.PASS;
+        }
+        final InteractionResult importantResult = checkAndHandleImportantInteractions(player, hand);
+        if (importantResult.consumesAction())
+        {
+            this.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_INTERACT, player);
+            return importantResult;
+        }
+        return super.interact(player, hand, location);
+    }
+
+    @NotNull
+    private InteractionResult checkAndHandleImportantInteractions(final Player player, @NotNull final InteractionHand hand)
+    {
+        final IColonyView iColonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), player.level().dimension());
         if (iColonyView != null && !iColonyView.getPermissions().hasPermission(player, Action.ACCESS_HUTS))
         {
             return InteractionResult.FAIL;
@@ -373,7 +385,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
 
         if (!ItemStackUtils.isEmpty(player.getItemInHand(hand)) && player.getItemInHand(hand).is(Items.NAME_TAG))
         {
-            return super.checkAndHandleImportantInteractions(player, hand);
+            return player.getItemInHand(hand).interactLivingEntity(player, this, hand);
         }
 
         final InteractionResult result = directPlayerInteraction(player, hand);
@@ -382,11 +394,11 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             return result;
         }
 
-        if (CompatibilityUtils.getWorldFromCitizen(this).isClientSide && iColonyView != null)
+        if (CompatibilityUtils.getWorldFromCitizen(this).isClientSide() && iColonyView != null)
         {
             if (player.isShiftKeyDown() && !isInvisible())
             {
-                Network.getNetwork().sendToServer(new OpenInventoryMessage(iColonyView, this.getName().getString(), this.getId()));
+                new OpenInventoryMessage(iColonyView, this.getName().getString(), this.getId()).sendToServer();
             }
             else
             {
@@ -398,11 +410,11 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             }
         }
 
-        if (!level.isClientSide && getCitizenData() != null)
+        if (!level().isClientSide() && getCitizenData() != null)
         {
             citizenData.setInteractedRecently(player.getUUID());
             final ColonyViewCitizenViewMessage message = new ColonyViewCitizenViewMessage((Colony) getCitizenData().getColony(), getCitizenData());
-            Network.getNetwork().sendToPlayer(message, (ServerPlayer) player);
+            message.sendToPlayer((ServerPlayer) player);
 
             if (DebugPlayerManager.hasDebugEnabled(player))
             {
@@ -458,7 +470,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
 
         if (isInteractionItem(usedStack) && interactionCooldown > 0)
         {
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 playSound(SoundEvents.VILLAGER_NO, 0.5f, (float) SoundUtils.getRandomPitch(getRandom()));
                 MessageUtils.format(WARNING_INTERACTION_CANT_DO_NOW, this.getCitizenData().getName())
@@ -475,13 +487,13 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             usedStack.shrink(1);
             player.setItemInHand(hand, usedStack);
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 if (getRandom().nextInt(3) == 0)
                 {
                     getCitizenData().getCitizenDiseaseHandler().cure();
                     playSound(SoundEvents.PLAYER_LEVELUP, 1.0f, (float) SoundUtils.getRandomPitch(getRandom()));
-                    Network.getNetwork().sendToTrackingEntity(new VanillaParticleMessage(getX(), getY(), getZ(), ParticleTypes.HAPPY_VILLAGER), this);
+                    new VanillaParticleMessage(getX(), getY(), getZ(), ParticleTypes.HAPPY_VILLAGER).sendToTrackingEntity(this);
                 }
             }
 
@@ -494,7 +506,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             usedStack.shrink(1);
             player.setItemInHand(hand, usedStack);
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 if (getCitizenData().getCitizenDiseaseHandler().setDisease(DiseasesListener.getRandomDisease(getRandom()))) {
                     playSound(SoundEvents.VILLAGER_HURT, 1.0f, (float) SoundUtils.getRandomPitch(getRandom()));
@@ -533,7 +545,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             usedStack.shrink(1);
             player.setItemInHand(hand, usedStack);
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 getCitizenData().getCitizenSkillHandler().addXpToSkill(Skill.Intelligence, 50, getCitizenData());
             }
@@ -547,7 +559,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             usedStack.shrink(1);
             player.setItemInHand(hand, usedStack);
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 MessageUtils.format(MESSAGE_INTERACTION_OUCH, getCitizenData().getName()).sendTo(player);
                 EntityNavigationUtils.walkAwayFrom(this, player.blockPosition(), 5, 1);
@@ -563,7 +575,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             usedStack.shrink(1);
             player.setItemInHand(hand, usedStack);
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
                 addEffect(new MobEffectInstance(MobEffects.GLOWING, 20 * 60 * 3));
             }
@@ -600,20 +612,20 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         {
             interactionCooldown = 100;
 
-            if (!level.isClientSide())
+            if (!level().isClientSide())
             {
-                addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 300));
+                addEffect(new MobEffectInstance(MobEffects.SPEED, 300));
 
-                playSound(SoundEvents.GENERIC_EAT, 1.5f, (float) SoundUtils.getRandomPitch(getRandom()));
-                Network.getNetwork().sendToTrackingEntity(new ItemParticleEffectMessage(usedStack, getX(), getY(), getZ(), getXRot(), getYRot(), getEyeHeight()), this);
-                ItemStackUtils.consumeFood(usedStack, this, player.getInventory());
+                playSound(SoundEvents.GENERIC_EAT.value(), 1.5f, (float) SoundUtils.getRandomPitch(getRandom()));
+                new ItemParticleEffectMessage(usedStack.copy(), getX(), getY(), getZ(), getXRot(), getYRot(), getEyeHeight()).sendToTrackingEntity(this);
+                ItemStackUtils.consumeFood(usedStack, this, player);
             }
         }
         else
         {
             player.getInventory().removeItem(usedStack);
-            player.drop(usedStack, true, true);
-            if (!level.isClientSide())
+            player.drop(usedStack, false, Prediction.SERVER_ONLY);
+            if (!level().isClientSide())
             {
                 playSound(SoundEvents.VILLAGER_NO, 1.0f, (float) SoundUtils.getRandomPitch(getRandom()));
                 MessageUtils.format(MESSAGE_INTERACTION_COOKIE, this.getCitizenData().getName())
@@ -632,16 +644,16 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     private void eatFoodInteraction(final ItemStack usedStack, final Player player, final InteractionHand hand)
     {
-        if (!level.isClientSide())
+        if (!level().isClientSide())
         {
-            playSound(SoundEvents.GENERIC_EAT, 1.5f, (float) SoundUtils.getRandomPitch(getRandom()));
+            playSound(SoundEvents.GENERIC_EAT.value(), 1.5f, (float) SoundUtils.getRandomPitch(getRandom()));
             // Position needs to be centered on citizen, Eat AI wrong too?
-            Network.getNetwork().sendToTrackingEntity(new ItemParticleEffectMessage(usedStack, getX(), getY(), getZ(), getXRot(), getYRot(), getEyeHeight()), this);
+            new ItemParticleEffectMessage(usedStack.copy(), getX(), getY(), getZ(), getXRot(), getYRot(), getEyeHeight()).sendToTrackingEntity(this);
             if (citizenData != null)
             {
                 citizenData.getCitizenFoodHandler().addLastEaten(usedStack.getItem());
             }
-            ItemStackUtils.consumeFood(usedStack, this, player.getInventory());
+            ItemStackUtils.consumeFood(usedStack, this, player);
         }
 
         interactionCooldown = 100;
@@ -666,7 +678,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         {
             if (citizenColonyHandler.getColonyId() != 0 && citizenId != 0)
             {
-                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level.dimension());
+                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level().dimension());
                 if (colonyView != null)
                 {
                     this.citizenDataView = colonyView.getCitizen(citizenId);
@@ -683,7 +695,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    public void addAdditionalSaveData(final CompoundTag compound)
+    public void addAdditionalSaveData(final ValueOutput compound)
     {
         super.addAdditionalSaveData(compound);
 
@@ -696,16 +708,16 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    public void readAdditionalSaveData(final CompoundTag compound)
+    public void readAdditionalSaveData(final ValueInput compound)
     {
         super.readAdditionalSaveData(compound);
 
-        if (compound.contains(TAG_COLONY_ID))
+        if (compound.getInt(TAG_COLONY_ID).isPresent())
         {
-            citizenColonyHandler.setColonyId(compound.getInt(TAG_COLONY_ID));
-            if (compound.contains(TAG_CITIZEN))
+            citizenColonyHandler.setColonyId(compound.getIntOr(TAG_COLONY_ID, 0));
+            if (compound.getInt(TAG_CITIZEN).isPresent())
             {
-                citizenId = compound.getInt(TAG_CITIZEN);
+                citizenId = compound.getIntOr(TAG_CITIZEN, 0);
             }
         }
         setPose(Pose.STANDING);
@@ -733,7 +745,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     {
         if (citizenColonyHandler.getColonyId() != 0 && citizenId != 0)
         {
-            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level.dimension());
+            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level().dimension());
             if (colonyView != null)
             {
                 this.citizenDataView = colonyView.getCitizen(citizenId);
@@ -813,14 +825,14 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         checkHeal();
         if (citizenData.getSaturation() <= 0)
         {
-            if (this.getEffect(MobEffects.MOVEMENT_SLOWDOWN) == null)
+            if (this.getEffect(MobEffects.SLOWNESS) == null)
             {
-                this.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, TICKS_SECOND * 30));
+                this.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, TICKS_SECOND * 30));
             }
         }
         else
         {
-            this.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            this.removeEffect(MobEffects.SLOWNESS);
         }
         return false;
     }
@@ -840,9 +852,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     public boolean canPathOnRails()
     {
-        if (level.isClientSide)
+        if (level().isClientSide())
         {
-            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level.dimension());
+            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level().dimension());
             if (colonyView != null)
             {
                 return colonyView.getResearchManager().getResearchEffects().getEffectStrength(RAILS) > 0;
@@ -859,9 +871,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     public boolean canClimbVines()
     {
-        if (level.isClientSide)
+        if (level().isClientSide())
         {
-            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level.dimension());
+            final IColonyView colonyView = IColonyManager.getInstance().getColonyView(citizenColonyHandler.getColonyId(), level().dimension());
             if (colonyView != null)
             {
                 return colonyView.getResearchManager().getResearchEffects().getEffectStrength(VINES) > 0;
@@ -876,9 +888,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     private void decreaseWalkingSaturation()
     {
-        if (walkDist - lastDistanceWalked > ACTIONS_EACH_BLOCKS_WALKED)
+        if (moveDist - lastDistanceWalked > ACTIONS_EACH_BLOCKS_WALKED)
         {
-            lastDistanceWalked = walkDist;
+            lastDistanceWalked = moveDist;
             decreaseSaturationForContinuousAction();
         }
     }
@@ -890,7 +902,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     {
         if (getCitizenData() != null && getHealth() < (getCitizenData().getCitizenDiseaseHandler().isSick() ? getMaxHealth() / 3 : getMaxHealth()) && getLastHurtByMob() == null)
         {
-            final double limitDecrease = getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(SATLIMIT);
+            final double limitDecrease = getCitizenColonyHandler().getColony().getResearchManager().getResearchEffects().getEffectStrength(SATLIMIT);
             final double citizenSaturation = citizenData.getSaturation();
             final double healAmount;
             if (citizenSaturation >= FULL_SATURATION + limitDecrease)
@@ -915,9 +927,9 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     private void onLivingSoundUpdate()
     {
-        if (WorldUtil.isDayTime(level) && !isSilent())
+        if (WorldUtil.isDayTime(level()) && !isSilent())
         {
-            SoundUtils.playRandomSound(level, this.blockPosition(), citizenData);
+            SoundUtils.playRandomSound(level(), this.blockPosition(), citizenData);
         }
     }
 
@@ -928,11 +940,11 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    protected void defineSynchedData()
+    protected void defineSynchedData(final SynchedEntityData.Builder builder)
     {
-        super.defineSynchedData();
-        entityData.define(DATA_COLONY_ID, citizenColonyHandler == null ? 0 : citizenColonyHandler.getColonyId());
-        entityData.define(DATA_CITIZEN_ID, citizenId);
+        super.defineSynchedData(builder);
+        builder.define(DATA_COLONY_ID, citizenColonyHandler == null ? 0 : citizenColonyHandler.getColonyId());
+        builder.define(DATA_CITIZEN_ID, citizenId);
     }
 
     /**
@@ -1071,7 +1083,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     {
         if (citizenJobHandler.getColonyJob() != null)
         {
-            SoundUtils.playSoundAtCitizenWith(level, blockPosition(), EventType.DANGER, getCitizenData());
+            SoundUtils.playSoundAtCitizenWith(level(), blockPosition(), EventType.DANGER, getCitizenData());
         }
     }
 
@@ -1231,8 +1243,21 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         this.citizenExperienceHandler = citizenExperienceHandler;
     }
 
+    /**
+     * Damage blocked by the shield during the last hurtServer call.
+     */
+    private float lastBlockedDamage = 0;
+
     @Override
-    public boolean hurt(@NotNull final DamageSource damageSource, final float damage)
+    public float applyItemBlocking(final ServerLevel level, final DamageSource source, final float damage)
+    {
+        final float blocked = super.applyItemBlocking(level, source, damage);
+        lastBlockedDamage = blocked;
+        return blocked;
+    }
+
+    @Override
+    public boolean hurtServer(final ServerLevel level, @NotNull final DamageSource damageSource, final float damage)
     {
         // TODO: temporary debug data
         if (damageSource.getEntity() instanceof Player player && player.isCreative() && player.getMainHandItem().getItem() == ModItems.scanAnalyzer)
@@ -1240,19 +1265,20 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             CompoundTag tag = new CompoundTag();
             try
             {
-                save(tag);
+                final net.minecraft.world.level.storage.TagValueOutput output =
+                  net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, registryAccess());
+                save(output);
+                tag = output.buildResult();
             }
             catch (Exception e)
             {
                 Log.getLogger().warn("Error while saving:", e);
             }
 
-            final RemovalReason removalReason = getRemovalReason();
-
             Log.getLogger()
-              .warn("Entity:" + getName() + " uuid:" + getUUID() + " id:" + getId() + " removed:" + isRemoved() + " colonyid:" + citizenColonyHandler.getColonyId()
-                      + " entitydata colony id:" + getEntityData().get(DATA_COLONY_ID) + " hascolony:" + (citizenColonyHandler.getColonyOrRegister() != null) +
-                      " registered:" + citizenColonyHandler.registered() + " world:" + level + " saved data:" + tag + " removalReason: " + removalReason);
+              .warn("Entity:" + getName().toString() + " uuid:" + getUUID() + " id:" + getId() + " removed:" + isRemoved() + " colonyid:" + citizenColonyHandler.getColonyId()
+                      + " entitydata colony id:" + getEntityData().get(DATA_COLONY_ID) + " hascolony:" + (citizenColonyHandler.getColony() != null) +
+                      " registered:" + citizenColonyHandler.registered() + " world:" + level() + " saved data:" + tag);
         }
 
         if (handleInWallDamage(damageSource))
@@ -1273,11 +1299,11 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
 
         if (getCitizenColonyHandler().getColonyOrRegister() == null)
         {
-            return super.hurt(damageSource, damage);
+            return super.hurtServer(level, damageSource, damage);
         }
 
         // Maxdmg cap so citizens need a certain amount of hits to die, so we get more gameplay value and less scaling issues.
-        return handleDamagePerformed(damageSource, damage, sourceEntity);
+        return handleDamagePerformed(level, damageSource, damage, sourceEntity);
     }
 
     ///////// -------------------- The Handlers -------------------- /////////
@@ -1286,12 +1312,12 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     {
         if (damageSource.typeHolder().is(DamageTypes.IN_WALL))
         {
-            TeleportHelper.teleportCitizen(this, level, blockPosition());
+            TeleportHelper.teleportCitizen(this, level(), blockPosition());
             return true;
         }
 
         return damageSource.typeHolder().is(DamageTypes.IN_WALL) && citizenSleepHandler.isAsleep()
-                 || Compatibility.isDynTreePresent() && damageSource.typeHolder().is(Compatibility.getDynamicTreeDamage()) || this.isInvulnerable();
+                 || this.isInvulnerable();
     }
 
     /**
@@ -1340,7 +1366,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             }
             else
             {
-                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(getCitizenColonyHandler().getColonyId(), level.dimension());
+                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(getCitizenColonyHandler().getColonyId(), level().dimension());
                 return damage <= 1 || colonyView == null || colonyView.getPermissions().hasPermission((Player) sourceEntity, Action.HURT_CITIZEN);
             }
         }
@@ -1353,7 +1379,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         return (float) Math.min(MAX_SPEED_FACTOR, super.getSpeed());
     }
 
-    private boolean handleDamagePerformed(@NotNull final DamageSource damageSource, final float damage, final Entity sourceEntity)
+    private boolean handleDamagePerformed(final ServerLevel level, @NotNull final DamageSource damageSource, final float damage, final Entity sourceEntity)
     {
         float damageInc = Math.min(damage, (getMaxHealth() * 0.2f));
 
@@ -1372,17 +1398,35 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
                 float horseSplit = cav.getMountDamageSplit() * damageInc;
                 damageInc = damageInc - horseSplit;
 
-                mount.hurt(damageSource, horseSplit);
+                mount.hurtOrSimulate(damageSource, horseSplit);
             }
         }
 
-        if (!level.isClientSide && !this.isInvisible() && !damageSource.typeHolder().is(DamageTypes.FALL))
+        // For cavalry, allocate some of the damage to the horse.
+        if (citizenJobHandler.getColonyJob() instanceof JobCavalry cav && citizenData != null)
+        {
+            if (this.getVehicle() instanceof CavalryHorseEntity horse) 
+            {
+                if (damageSource.is(DamageTypeTags.IS_PROJECTILE))
+                {
+                    // Cavalry take more damage from projectiles.
+                    damageInc *= GuardConstants.CAVALRY_RANGED_DAMAGE_VULNERABILITY;
+                }
+
+                float horseSplit = cav.getMountDamageSplit() * damageInc;
+                damageInc = damageInc - horseSplit;
+
+                horse.hurtOrSimulate(damageSource, horseSplit);
+            }
+        }
+
+        if (!level().isClientSide() && !this.isInvisible() && !damageSource.typeHolder().is(DamageTypes.FALL))
         {
             performMoveAway(sourceEntity);
         }
         setLastHurtMob(damageSource.getEntity());
 
-        if (!level.isClientSide)
+        if (!level().isClientSide())
         {
             if (citizenJobHandler.getColonyJob() instanceof AbstractJobGuard && citizenData != null)
             {
@@ -1405,7 +1449,33 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             }
         }
 
-        if (!super.hurt(damageSource, damageInc))
+        lastBlockedDamage = 0;
+        boolean result = super.hurtServer(level, damageSource, damageInc);
+        if (!result)
+        {
+            if (damageInc > 0.0F && lastBlockedDamage > 0.0F)
+            {
+                final float blockedDamage = lastBlockedDamage;
+                if (blockedDamage > 0)
+                {
+                    if (getItemInHand(getUsedItemHand()).getItem() instanceof ShieldItem)
+                    {
+                        if (getHealth() > blockedDamage * GUARD_BLOCK_DAMAGE)
+                        {
+                            final float blockDamage = CombatRules.getDamageAfterAbsorb(this,blockedDamage * GUARD_BLOCK_DAMAGE,
+                              damageSource,
+                              (float) this.getArmorValue(),
+                              (float) this.getAttribute(Attributes.ARMOR_TOUGHNESS).getValue());
+                            setHealth(getHealth() - Math.max(GUARD_BLOCK_DAMAGE, blockDamage));
+                            result = true;
+                        }
+                        CitizenItemUtils.damageItemInHand(this, this.getUsedItemHand(), (int) (blockedDamage * GUARD_BLOCK_DAMAGE));
+                    }
+                }
+            }
+        }
+
+        if (!result)
         {
             return false;
         }
@@ -1420,7 +1490,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             return true;
         }
 
-        if (!level.isClientSide)
+        if (!level().isClientSide())
         {
             CitizenItemUtils.updateArmorDamage(this, damageInc);
             if (citizenData != null)
@@ -1516,7 +1586,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             super.doPush(entity);
         }
 
-        if (!level.isClientSide && getCitizenData() != null && entity instanceof AbstractEntityCitizen otherCitizen && otherCitizen.getCitizenData() != null)
+        if (!level().isClientSide() && getCitizenData() != null && entity instanceof AbstractEntityCitizen otherCitizen && otherCitizen.getCitizenData() != null)
         {
             getCitizenData().getCitizenDiseaseHandler().onCollission(otherCitizen.getCitizenData());
         }
@@ -1534,11 +1604,11 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    public float getScale()
+    public float getAgeScale()
     {
         return this.isBaby() ? 0.62F : 1.0F;
     }
-    
+
     /**
      * Called when the mob's health reaches 0.
      *
@@ -1571,14 +1641,14 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             final BlockPos gravePos;
             if (!isInvisible())
             {
-                if (citizenColonyHandler.getColonyOrRegister().isCoordInColony(level, blockPosition()))
+                if (citizenColonyHandler.getColonyOrRegister().isCoordInColony(level(), blockPosition()))
                 {
-                    gravePos = getCitizenColonyHandler().getColonyOrRegister().getGraveManager().createCitizenGrave(level, blockPosition(), citizenData);
+                    gravePos = getCitizenColonyHandler().getColonyOrRegister().getGraveManager().createCitizenGrave(level(), blockPosition(), citizenData);
                 }
                 else
                 {
                     gravePos = null;
-                    InventoryUtils.dropItemHandler(citizenData.getInventory(), level, (int) getX(), (int) getY(), (int) getZ());
+                    InventoryUtils.dropItemHandler(citizenData.getInventory(), level(), (int) getX(), (int) getY(), (int) getZ());
                 }
             }
             else
@@ -1593,7 +1663,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
                     .append(Component.translatable(TranslationConstants.COLONIST_DEATH_LOCATION,
                             BlockPosUtil.calcDirection(getCitizenColonyHandler().getColonyOrRegister().getCenter(), blockPosition()).getLongText())
                         .withStyle(style -> style
-                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                            .withHoverEvent(new HoverEvent.ShowText(
                                 Component.translatable("message.positiondist",
                                     getBlockX(),
                                     getBlockY(),
@@ -1603,7 +1673,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
                             ? Component.translatable(COM_MINECOLONIES_COREMOD_MOURN, getCitizenData().getName())
                             : Component.empty())
                     .append(gravePos != null ? Component.translatable(WARNING_GRAVE_SPAWNED).withStyle(style -> style
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        .withHoverEvent(new HoverEvent.ShowText(
                             Component.translatable("message.positiondist",
                                 gravePos.getX(),
                                 gravePos.getY(),
@@ -1651,7 +1721,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    protected void dropEquipment()
+    protected void dropEquipment(final ServerLevel level)
     {
         //Drop actual inventory
         for (int i = 0; i < getInventoryCitizen().getSlots(); i++)
@@ -1666,45 +1736,22 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
 
     @NotNull
     @Override
-    public Iterable<ItemStack> getAllSlots()
+    public ItemStack getItemBySlot(EquipmentSlot slotType)
     {
-        if (citizenData != null)
-        {
-            return citizenData.getInventory().getIterableArmorAndHandInv();
-        }
-        else if (citizenDataView != null)
-        {
-            return citizenDataView.getInventory().getIterableArmorAndHandInv();
-        }
-        return super.getAllSlots();
-    }
-
-    @NotNull
-    @Override
-    public ItemStack getItemBySlot(EquipmentSlot equipmentSlot)
-    {
-        if (level().isClientSide() && citizenDataView != null)
-        {
-            final ItemStack displayArmor = citizenDataView.getDisplayArmor(equipmentSlot);
-            if (!displayArmor.isEmpty())
-            {
-                return displayArmor;
-            }
-        }
-        switch (equipmentSlot.getType())
+        switch (slotType.getType())
         {
             case HAND:
-                return super.getItemBySlot(equipmentSlot);
-            case ARMOR:
+                return super.getItemBySlot(slotType);
+            case HUMANOID_ARMOR:
                 if (citizenData != null)
                 {
-                    return citizenData.getInventory().getArmorInSlot(equipmentSlot);
+                    return citizenData.getInventory().getArmorInSlot(slotType);
                 }
                 else if (citizenDataView != null)
                 {
-                    return citizenDataView.getInventory().getArmorInSlot(equipmentSlot);
+                    return citizenDataView.getInventory().getArmorInSlot(slotType);
                 }
-                return super.getItemBySlot(equipmentSlot);
+                return super.getItemBySlot(slotType);
             default:
                 return ItemStack.EMPTY;
         }
@@ -1713,7 +1760,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     @Override
     public int getArmorValue()
     {
-        if (citizenJobHandler.getColonyJob() instanceof JobKnight || citizenJobHandler.getColonyJob() instanceof JobCavalry)
+        if (citizenJobHandler.getColonyJob() instanceof JobKnight)
         {
             return (int) (super.getArmorValue() * (1 + citizenColonyHandler.getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(MELEE_ARMOR)));
         }
@@ -1722,42 +1769,6 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             return (int) (super.getArmorValue() * (1 + citizenColonyHandler.getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(ARCHER_ARMOR)));
         }
         return super.getArmorValue();
-    }
-
-    @Override
-    protected void hurtCurrentlyUsedShield(final float damage)
-    {
-        if (getItemInHand(getUsedItemHand()).getItem() instanceof ShieldItem)
-        {
-            if (getHealth() > damage * GUARD_BLOCK_DAMAGE)
-            {
-                final float blockDamage = CombatRules.getDamageAfterAbsorb(damage * GUARD_BLOCK_DAMAGE,
-                  (float) this.getArmorValue(),
-                  (float) this.getAttribute(Attributes.ARMOR_TOUGHNESS).getValue());
-                setHealth(getHealth() - Math.max(GUARD_BLOCK_DAMAGE, blockDamage));
-            }
-            CitizenItemUtils.damageItemInHand(this, this.getUsedItemHand(), (int) (damage * GUARD_BLOCK_DAMAGE));
-        }
-        super.hurtCurrentlyUsedShield(damage);
-    }
-
-    @NotNull
-    @Override
-    public <T> LazyOptional<T> getCapability(@NotNull final Capability<T> capability, final Direction facing)
-    {
-        if (capability == ForgeCapabilities.ITEM_HANDLER)
-        {
-            final ICitizenData data = getCitizenData();
-            if (data == null)
-            {
-                return super.getCapability(capability, facing);
-            }
-            final InventoryCitizen inv = data.getInventory();
-
-            return LazyOptional.of(() -> (T) inv);
-        }
-
-        return super.getCapability(capability, facing);
     }
 
     @Override
@@ -1782,10 +1793,10 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    public void setRemoved(final RemovalReason reason)
+    public void onRemoval(final RemovalReason reason)
     {
         citizenColonyHandler.onCitizenRemoved();
-        super.setRemoved(reason);
+        super.onRemoval(reason);
     }
 
     @Override
@@ -1805,7 +1816,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
     }
 
     @Override
-    protected void pickUpItem(final ItemEntity itemEntity)
+    protected void pickUpItem(final ServerLevel level, final ItemEntity itemEntity)
     {
         /*
          * Intentionally left empty.
@@ -1835,58 +1846,27 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
         super.setTexture();
     }
 
-    // TODO: Vanilla super logic copy, recheck in different mc versions
-    @Override
-    public void refreshDimensions()
-    {
-        final EntityDimensions oldSize = this.dimensions;
-        final Pose pose = this.getPose();
-        final EntityDimensions newSize = this.getDimensions(pose);
-        // TODO: Restore once forge/neoforge conflict is solved
-        // final net.minecraftforge.event.entity.EntityEvent.Size sizeEvent =net.minecraftforge.event.ForgeEventFactory.getEntitySizeForge(this, pose, newSize,;
-        final EntityDimensions afterEventSize = newSize;
-        this.dimensions = afterEventSize;
-        this.eyeHeight = this.getEyeHeight(pose, newSize);
-        this.reapplyPosition();
-        boolean flag = (double) afterEventSize.width <= 4.0D && (double) afterEventSize.height <= 4.0D;
-        if (!this.level().isClientSide && !this.firstTick && !this.noPhysics && flag && (afterEventSize.width > oldSize.width || afterEventSize.height > oldSize.height))
-        {
-            Vec3 vec3 = this.position().add(0.0D, (double) oldSize.height / 2.0D, 0.0D);
-            double d0 = (double) Math.max(0.0F, afterEventSize.width - oldSize.width) + 1.0E-6D;
-            double d1 = (double) Math.max(0.0F, afterEventSize.height - oldSize.height) + 1.0E-6D;
-            VoxelShape voxelshape = Shapes.create(AABB.ofSize(vec3, d0, d1, d0));
-            EntityDimensions finalEntitydimensions = afterEventSize;
-            this.level()
-              .findFreePosition(this, voxelshape, vec3, afterEventSize.width, afterEventSize.height, afterEventSize.width)
-              .ifPresent((p_185956_) -> {
-                  this.setPos(p_185956_.add(0.0D, (double) (-finalEntitydimensions.height) / 2.0D, 0.0D));
-              });
-        }
-    }
-
     @Override
     public void queueSound(@NotNull final SoundEvent soundEvent, final BlockPos pos, final int length, final int repetitions)
     {
-        if (soundEvent == null || !ForgeRegistries.SOUND_EVENTS.containsKey(soundEvent.getLocation()))
+        if (soundEvent == null || !BuiltInRegistries.SOUND_EVENT.containsKey(soundEvent.location()))
         {
             return;
         }
 
-        Network.getNetwork().sendToPosition(new PlaySoundForCitizenMessage(this.getId(), soundEvent, this.getSoundSource(), pos, level, length, repetitions),
-          new PacketDistributor.TargetPoint(pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE, level.dimension()));
+        new PlaySoundForCitizenMessage(this.getId(), soundEvent, this.getSoundSource(), pos, level(), length, repetitions).sendToTargetPoint((ServerLevel) level(), null, pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE);
     }
 
     @Override
     public void queueSound(@NotNull final SoundEvent soundEvent, final BlockPos pos, final int length, final int repetitions, final float volume, final float pitch)
     {
-        if (soundEvent == null || !ForgeRegistries.SOUND_EVENTS.containsKey(soundEvent.getLocation()))
+        if (soundEvent == null || !BuiltInRegistries.SOUND_EVENT.containsKey(soundEvent.location()))
         {
             return;
         }
 
-        Network.getNetwork()
-          .sendToPosition(new PlaySoundForCitizenMessage(this.getId(), soundEvent, this.getSoundSource(), pos, level, volume, pitch, length, repetitions),
-            new PacketDistributor.TargetPoint(pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE, level.dimension()));
+        new PlaySoundForCitizenMessage(this.getId(), soundEvent, this.getSoundSource(), pos, level(), volume, pitch, length, repetitions).sendToTargetPoint(
+          (ServerLevel) level(), null, pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE);
     }
 
     /**
@@ -1896,7 +1876,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     public boolean isActive()
     {
-        return level.isClientSide ? entityStateController.getState() == EntityState.ACTIVE_CLIENT : entityStateController.getState() == EntityState.ACTIVE_SERVER;
+        return level().isClientSide() ? entityStateController.getState() == EntityState.ACTIVE_CLIENT : entityStateController.getState() == EntityState.ACTIVE_SERVER;
     }
 
     @Override
@@ -1934,7 +1914,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
             citizenColonyHandler.onSyncDataUpdate(dataAccessor);
         }
 
-        if (level().isClientSide && dataAccessor == DATA_STYLE)
+        if (level().isClientSide() && dataAccessor == DATA_STYLE)
         {
             if (!TextureReloadListener.TEXTURE_PACKS.contains(getEntityData().get(DATA_STYLE)))
             {
@@ -1982,7 +1962,7 @@ public class EntityCitizen extends AbstractEntityCitizen implements IThreatTable
      */
     private boolean decreaseIdleSaturation()
     {
-        if (citizenData != null && level() != null && !level().isNight() && !citizenSleepHandler.isAsleep())
+        if (citizenData != null && level() != null && !level().isDarkOutside() && !citizenSleepHandler.isAsleep())
         {
             final int buildingLevel = citizenData.getHomeBuilding() == null ? 0 :  citizenData.getHomeBuilding().getBuildingLevelEquivalent();
             double decrease = computeSaturationConsumptionFactor(buildingLevel);

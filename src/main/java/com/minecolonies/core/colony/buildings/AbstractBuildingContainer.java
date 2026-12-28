@@ -6,25 +6,25 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.IBuildingContainer;
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import com.minecolonies.core.tileentities.TileEntityRack;
 import com.minecolonies.core.blocks.BlockMinecoloniesRack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
@@ -72,24 +72,23 @@ public abstract class AbstractBuildingContainer extends AbstractSchematicProvide
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
-        final ListTag containerTagList = compound.getList(TAG_CONTAINERS, Tag.TAG_COMPOUND);
+        final ListTag containerTagList = compound.getListOrEmpty(TAG_CONTAINERS);
         for (int i = 0; i < containerTagList.size(); ++i)
         {
-            final CompoundTag containerCompound = containerTagList.getCompound(i);
-            containerList.add(NbtUtils.readBlockPos(containerCompound));
+            containerList.add(NBTUtils.readBlockPos(containerTagList.get(i)));
         }
         if (compound.contains(TAG_PRIO))
         {
-            this.unscaledPickUpPriority = compound.getInt(TAG_PRIO);
+            this.unscaledPickUpPriority = compound.getIntOr(TAG_PRIO, 0);
         }
         if (compound.contains(TAG_PRIO_STATE))
         {
             // This was the old int representation of Pickup:Never
-            if (compound.getInt(TAG_PRIO_STATE) == 0)
+            if (compound.getIntOr(TAG_PRIO_STATE, 0) == 0)
             {
                 this.unscaledPickUpPriority = 0;
             }
@@ -97,14 +96,14 @@ public abstract class AbstractBuildingContainer extends AbstractSchematicProvide
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         @NotNull final ListTag containerTagList = new ListTag();
         for (@NotNull final BlockPos pos : containerList)
         {
-            containerTagList.add(NbtUtils.writeBlockPos(pos));
+            containerTagList.add(NBTUtils.writeBlockPos(pos));
         }
         compound.put(TAG_CONTAINERS, containerTagList);
         compound.putInt(TAG_PRIO, this.unscaledPickUpPriority);
@@ -160,7 +159,6 @@ public abstract class AbstractBuildingContainer extends AbstractSchematicProvide
             if (entity instanceof TileEntityColonyBuilding buildingEntity)
             {
                 buildingEntity.setStructurePack(StructurePacks.getStructurePack(getStructurePack()));
-                buildingEntity.setMirror(isMirrored());
                 final IBuilding building = colony.getServerBuildingManager().getBuilding(pos);
                 if (building != null)
                 {
@@ -214,15 +212,11 @@ public abstract class AbstractBuildingContainer extends AbstractSchematicProvide
 
     //------------------------- !Start! Capabilities handling for minecolonies buildings -------------------------//
 
-    @Nonnull
     @Override
-    public <T> LazyOptional<T> getCapability(@Nonnull final Capability<T> cap, @Nullable final Direction side)
+    public @Nullable IItemHandler getItemHandlerCap(Direction direction)
     {
-        if (cap == ForgeCapabilities.ITEM_HANDLER && getTileEntity() != null)
-        {
-            return tileEntity.getCapability(cap, side);
-        }
-        return LazyOptional.empty();
+        final AbstractTileEntityColonyBuilding tileEntity = getTileEntity();
+        return tileEntity == null ? null : tileEntity.getItemHandlerCap(direction);
     }
 
     //------------------------- !End! Capabilities handling for minecolonies buildings -------------------------//

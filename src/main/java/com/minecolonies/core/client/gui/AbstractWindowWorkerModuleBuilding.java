@@ -9,7 +9,6 @@ import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.Tuple;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.moduleviews.WorkerBuildingModuleView;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.building.ChangeDeliveryPriorityMessage;
@@ -17,7 +16,7 @@ import com.minecolonies.core.network.messages.server.colony.building.ForcePickup
 import com.minecolonies.core.network.messages.server.colony.building.worker.RecallCitizenMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -83,7 +82,7 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
      * @param building class extending {@link AbstractBuildingView}.
      * @param resource window resource location.
      */
-    protected AbstractWindowWorkerModuleBuilding(final B building, final ResourceLocation resource)
+    protected AbstractWindowWorkerModuleBuilding(final B building, final Identifier resource)
     {
         super(building, resource);
 
@@ -99,12 +98,12 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
         Component component;
         if (prio == 0)
         {
-            component = Component.translatable(TEXT_PICKUP_PRIORITY)
-              .append(Component.translatable(TEXT_PICKUP_PRIORITY_NEVER));
+            component = Component.translatableEscape(TEXT_PICKUP_PRIORITY)
+              .append(Component.translatableEscape(TEXT_PICKUP_PRIORITY_NEVER));
         }
         else
         {
-            component = Component.translatable(TEXT_PICKUP_PRIORITY)
+            component = Component.translatableEscape(TEXT_PICKUP_PRIORITY)
               .append(Component.literal(prio + "/10"));
         }
         findPaneOfTypeByID(LABEL_PRIO_VALUE, Text.class).setText(component);
@@ -116,7 +115,7 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
         {
             prio++;
         }
-        Network.getNetwork().sendToServer(new ChangeDeliveryPriorityMessage(buildingView, true));
+        new ChangeDeliveryPriorityMessage(buildingView, true).sendToServer();
         updatePriorityLabel();
     }
 
@@ -126,13 +125,13 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
         {
             prio--;
         }
-        Network.getNetwork().sendToServer(new ChangeDeliveryPriorityMessage(buildingView, false));
+        new ChangeDeliveryPriorityMessage(buildingView, false).sendToServer();
         updatePriorityLabel();
     }
 
     private void forcePickup()
     {
-        Network.getNetwork().sendToServer(new ForcePickupMessage(buildingView));
+        new ForcePickupMessage(buildingView).sendToServer();
     }
 
     /**
@@ -156,7 +155,7 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
      */
     private void recallClicked()
     {
-        Network.getNetwork().sendToServer(new RecallCitizenMessage(buildingView));
+        new RecallCitizenMessage(buildingView).sendToServer();
     }
 
     @Override
@@ -169,7 +168,7 @@ public abstract class AbstractWindowWorkerModuleBuilding<B extends IBuildingView
         {
             for (final int worker : module.getAssignedCitizens())
             {
-                workers.add(new Tuple<>(Component.translatable(module.getJobEntry().getTranslationKey()).getString(), worker));
+                workers.add(new Tuple<>(Component.translatableEscape(module.getJobEntry().getTranslationKey()).getString(), worker));
             }
         }
 

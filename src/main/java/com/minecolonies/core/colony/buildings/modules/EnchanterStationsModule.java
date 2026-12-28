@@ -6,10 +6,11 @@ import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.NBTUtils;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.util.Tuple;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.core.BlockPos;
 
 import org.jetbrains.annotations.NotNull;
@@ -36,22 +37,22 @@ public class EnchanterStationsModule extends AbstractBuildingModule implements I
     private Random random = new Random();
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         buildingToGatherFrom.clear();
-        NBTUtils.streamCompound(compound.getList(TAG_GATHER_LIST, Tag.TAG_COMPOUND))
+        NBTUtils.streamCompound(compound.getListOrEmpty(TAG_GATHER_LIST))
           .map(this::deserializeListElement)
           .forEach(t -> buildingToGatherFrom.put(t.getA(), t.getB()));
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         compound.put(TAG_GATHER_LIST, buildingToGatherFrom.entrySet().stream().map(this::serializeListElement).collect(NBTUtils.toListNBT()));
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeInt(buildingToGatherFrom.size());
         for (final BlockPos pos : buildingToGatherFrom.keySet())
@@ -69,7 +70,7 @@ public class EnchanterStationsModule extends AbstractBuildingModule implements I
     private Tuple<BlockPos, Boolean> deserializeListElement(final CompoundTag nbtTagCompound)
     {
         final BlockPos pos = BlockPosUtil.read(nbtTagCompound, TAG_POS);
-        final boolean gatheredAlready = nbtTagCompound.getBoolean(TAG_GATHERED_ALREADY);
+        final boolean gatheredAlready = nbtTagCompound.getBooleanOr(TAG_GATHERED_ALREADY, false);
         return new Tuple<>(pos, gatheredAlready);
     }
 

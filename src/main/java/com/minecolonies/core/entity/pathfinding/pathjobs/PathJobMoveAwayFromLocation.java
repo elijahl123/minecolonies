@@ -53,7 +53,7 @@ public class PathJobMoveAwayFromLocation extends AbstractPathJob implements IDes
     {
         super(world, start, range, new PathResult<PathJobMoveAwayFromLocation>(), entity);
 
-        this.avoid = new BlockPos(avoid);
+        this.avoid = avoid.immutable();
         this.avoidDistance = avoidDistance;
 
         preferredDirection = entity.blockPosition().offset(entity.blockPosition().subtract(avoid).multiply(range));
@@ -107,8 +107,8 @@ public class PathJobMoveAwayFromLocation extends AbstractPathJob implements IDes
     protected boolean isAtDestination(@NotNull final MNode n)
     {
         return BlockPosUtil.dist(avoid, n.x, n.y, n.z) > avoidDistance
-            && SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
-            == SurfaceType.WALKABLE;
+                 && SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                      == SurfaceType.WALKABLE;
     }
 
     /**

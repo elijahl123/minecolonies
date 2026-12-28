@@ -11,7 +11,6 @@ import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.api.research.IGlobalResearchTree;
 import com.minecolonies.api.research.IResearchRequirement;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.client.gui.WindowResearchTree;
 import com.minecolonies.core.colony.buildings.moduleviews.UniversityResearchModuleView;
@@ -21,7 +20,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -43,15 +42,15 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
      */
     public UniversityModuleWindow(final UniversityResearchModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutuniversity.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutuniversity.xml"));
 
         registerButton(UNI_INV_RESEARCH, this::inventoryClicked);
 
-        final List<ResourceLocation> inputBranches = IGlobalResearchTree.getInstance().getBranches();
+        final List<Identifier> inputBranches = IGlobalResearchTree.getInstance().getBranches();
         inputBranches.sort(Comparator.comparingInt(branchId -> IGlobalResearchTree.getInstance().getBranchData(branchId).getSortOrder()));
-        final List<ResourceLocation> visibleBranches = new ArrayList<>();
+        final List<Identifier> visibleBranches = new ArrayList<>();
         final List<List<MutableComponent>> allReqs = new ArrayList<>();
-        for (final ResourceLocation branch : inputBranches)
+        for (final Identifier branch : inputBranches)
         {
             final List<MutableComponent> requirements = getHidingRequirementDesc(branch);
             if(requirements.isEmpty() || !IGlobalResearchTree.getInstance().getBranchData(branch).getHidden())
@@ -71,10 +70,10 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
      * @param branch  The identifier for a branch.
      * @return An empty list if at least one primary research is visible, or a list of MutableComponents describing the dependencies for each hidden primary research.
      */
-    public List<MutableComponent> getHidingRequirementDesc(final ResourceLocation branch)
+    public List<MutableComponent> getHidingRequirementDesc(final Identifier branch)
     {
         final List<MutableComponent> requirements = new ArrayList<>();
-        for(final ResourceLocation primary : IGlobalResearchTree.getInstance().getPrimaryResearch(branch))
+        for(final Identifier primary : IGlobalResearchTree.getInstance().getPrimaryResearch(branch))
         {
             if(!IGlobalResearchTree.getInstance().getResearch(branch, primary).isHidden()
                  || IGlobalResearchTree.getInstance().isResearchRequirementsFulfilled(IGlobalResearchTree.getInstance().getResearch(branch, primary).getResearchRequirements(), buildingView.getColony()))
@@ -85,11 +84,11 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
             {
                 if(requirements.isEmpty())
                 {
-                    requirements.add(Component.translatable("com.minecolonies.coremod.research.locked"));
+                    requirements.add(Component.translatableEscape("com.minecolonies.coremod.research.locked"));
                 }
                 else
                 {
-                    requirements.add(Component.translatable("Or").setStyle((Style.EMPTY).withColor(ChatFormatting.BLUE)));
+                    requirements.add(Component.translatableEscape("Or").setStyle((Style.EMPTY).withColor(ChatFormatting.BLUE)));
                 }
                 for(IResearchRequirement req : IGlobalResearchTree.getInstance().getResearch(branch, primary).getResearchRequirements())
                 {
@@ -113,9 +112,10 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
     {
         super.onButtonClicked(button);
 
-        if (button.getParent() != null && ResourceLocation.isValidResourceLocation(button.getParent().getID()) && IGlobalResearchTree.getInstance().getBranches().contains(new ResourceLocation(button.getParent().getID())))
+        final Identifier id = button.getParent() == null ? null : Identifier.tryParse(button.getParent().getID());
+        if (id != null && IGlobalResearchTree.getInstance().getBranches().contains(id))
         {
-            new WindowResearchTree(new ResourceLocation(button.getParent().getID()), buildingView, this).open();
+            new WindowResearchTree(id, buildingView, this).open();
         }
     }
 
@@ -126,7 +126,7 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
     public void updateResearchCount(final int offset)
     {
         this.findPaneOfTypeByID("maxresearchwarn", Text.class)
-          .setText(Component.translatable("com.minecolonies.coremod.gui.research.countinprogress",
+          .setText(Component.translatableEscape("com.minecolonies.coremod.gui.research.countinprogress",
             buildingView.getColony().getResearchManager().getResearchTree().getResearchInProgress().size() + offset, buildingView.getBuildingLevel()));
         if(buildingView.getBuildingLevel() <= buildingView.getColony().getResearchManager().getResearchTree().getResearchInProgress().size() + offset)
         {
@@ -140,10 +140,10 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
 
     private static class ResearchListProvider implements ScrollingList.DataProvider
     {
-        private final List<ResourceLocation> branches;
+        private final List<Identifier> branches;
         private final List<List<MutableComponent>> requirements;
 
-        ResearchListProvider(List<ResourceLocation> branches, List<List<MutableComponent>> requirements)
+        ResearchListProvider(List<Identifier> branches, List<List<MutableComponent>> requirements)
         {
             this.branches = branches;
             this.requirements = requirements;
@@ -166,7 +166,7 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
             }
             else
             {
-                button.setText(Component.translatable("----------"));
+                button.setText(Component.translatableEscape("----------"));
                 button.disable();
             }
 
@@ -195,6 +195,6 @@ public class UniversityModuleWindow extends AbstractModuleWindow<UniversityResea
      */
     private void inventoryClicked()
     {
-        Network.getNetwork().sendToServer(new OpenInventoryMessage(buildingView));
+        new OpenInventoryMessage(buildingView).sendToServer();
     }
 }

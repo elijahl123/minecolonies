@@ -1,5 +1,6 @@
 package com.minecolonies.core.client.gui.modules.building;
 
+import net.minecraft.client.Minecraft;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.PaneBuilders;
 import com.ldtteam.blockui.controls.*;
@@ -9,20 +10,17 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.TranslationConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.CraftingModuleView;
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
 import com.minecolonies.core.network.messages.server.colony.building.worker.ChangeRecipePriorityMessage;
 import com.minecolonies.core.network.messages.server.colony.building.worker.ToggleRecipeMessage;
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.NotNull;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -78,7 +76,7 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
      */
     public WindowListRecipes(final CraftingModuleView module)
     {
-        super(module, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutlistrecipes.xml"));
+        super(module, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutlistrecipes.xml"));
         recipeList = findPaneOfTypeByID(RECIPE_LIST, ScrollingList.class);
         recipeStatus = findPaneOfTypeByID(RECIPE_STATUS, Text.class);
 
@@ -101,7 +99,7 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
     {
         final int row = recipeList.getListElementIndexByPane(button);
         moduleView.toggle(row);
-        Network.getNetwork().sendToServer(new ToggleRecipeMessage(buildingView, row, moduleView.getProducer().getRuntimeID()));
+        new ToggleRecipeMessage(buildingView, row, moduleView.getProducer().getRuntimeID()).sendToServer();
     }
 
     /**
@@ -110,10 +108,10 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
      */
     private void backwardClicked(final Button button)
     {
-        final boolean shift = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT);
+        final boolean shift = mc.hasShiftDown();
         final int row = recipeList.getListElementIndexByPane(button);
         moduleView.switchOrder(row, row + 1, shift);
-        Network.getNetwork().sendToServer(new ChangeRecipePriorityMessage(buildingView, row, false, moduleView.getProducer().getRuntimeID(), shift));
+        new ChangeRecipePriorityMessage(buildingView, row, false, moduleView.getProducer().getRuntimeID(), shift).sendToServer();
         recipeList.refreshElementPanes();
     }
 
@@ -123,10 +121,10 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
      */
     private void forwardClicked(final Button button)
     {
-        final boolean shift = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_LEFT_SHIFT);
+        final boolean shift = mc.hasShiftDown();
         final int row = recipeList.getListElementIndexByPane(button);
         moduleView.switchOrder(row, row - 1, shift);
-        Network.getNetwork().sendToServer(new ChangeRecipePriorityMessage(buildingView, row, true, moduleView.getProducer().getRuntimeID(), shift));
+        new ChangeRecipePriorityMessage(buildingView, row, true, moduleView.getProducer().getRuntimeID(), shift).sendToServer();
         recipeList.refreshElementPanes();
     }
 
@@ -139,7 +137,7 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
         final int row = recipeList.getListElementIndexByPane(button);
         final IRecipeStorage data = moduleView.getRecipes().get(row);
         moduleView.removeRecipe(row);
-        Network.getNetwork().sendToServer(new AddRemoveRecipeMessage(buildingView, true, data, moduleView.getProducer().getRuntimeID()));
+        new AddRemoveRecipeMessage(buildingView, true, data, moduleView.getProducer().getRuntimeID()).sendToServer();
     }
 
     /**
@@ -185,7 +183,7 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
                     if (moduleView.isRecipeAlterationAllowed())
                     {
                         removeButton.on();
-                        if (recipe.getRecipeSource() != null && !Screen.hasControlDown())
+                        if (recipe.getRecipeSource() != null && !Minecraft.getInstance().hasControlDown())
                         {
                             removeButton.disable();
                             PaneBuilders.tooltipBuilder()
@@ -221,13 +219,13 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
                 if (moduleView.isDisabled(recipe))
                 {
                     rowPane.findPaneOfTypeByID("gradient", Gradient.class).setVisible(true);
-                    rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setText(Component.translatable("com.minecolonies.coremod.gui.recipe.enable"));
+                    rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.recipe.enable"));
                     rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setVisible(recipe.getRecipeSource() != null || moduleView.getActiveRecipes() < moduleView.getMaxRecipes());
                 }
                 else
                 {
                     rowPane.findPaneOfTypeByID("gradient", Gradient.class).setVisible(false);
-                    rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setText(Component.translatable("com.minecolonies.coremod.gui.recipe.disable"));
+                    rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.recipe.disable"));
                     rowPane.findPaneOfTypeByID(BUTTON_TOGGLE, Button.class).setVisible(true);
                 }
 
@@ -283,11 +281,11 @@ public class WindowListRecipes extends AbstractModuleWindow<CraftingModuleView>
     public void onUpdate()
     {
         super.onUpdate();
-        if (!Screen.hasShiftDown())
+        if (!Minecraft.getInstance().hasShiftDown())
         {
             lifeCount++;
         }
-        recipeStatus.setText(Component.translatable(TranslationConstants.RECIPE_STATUS, moduleView.getActiveRecipes(), moduleView.getMaxRecipes()));
+        recipeStatus.setText(Component.translatableEscape(TranslationConstants.RECIPE_STATUS, moduleView.getActiveRecipes(), moduleView.getMaxRecipes()));
         window.findPaneOfTypeByID(RECIPE_LIST, ScrollingList.class).refreshElementPanes();
     }
 }

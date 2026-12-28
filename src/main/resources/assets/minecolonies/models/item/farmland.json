@@ -1,1 +1,3 @@
-{"parent": "minecolonies:block/farmland"}
+{
+  "parent": "minecolonies:block/farmland"
+}

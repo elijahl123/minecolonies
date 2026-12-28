@@ -3,6 +3,7 @@ package com.minecolonies.core.colony.buildings.workerbuildings;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IRSComponent;
@@ -20,9 +21,9 @@ import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Tuple;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.minecolonies.api.util.Tuple;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -97,9 +98,9 @@ public class PostBox extends AbstractBuilding implements IRSComponent
     }
 
     @Override
-    public int getRotation()
+    public RotationMirror getRotationMirror()
     {
-        return 0;
+        return RotationMirror.NONE;
     }
 
     /**
@@ -129,7 +130,7 @@ public class PostBox extends AbstractBuilding implements IRSComponent
         @Override
         public MutableComponent getRequesterDisplayName(@NotNull final IRequestManager manager, @NotNull final IRequest<?> request)
         {
-            return Component.translatable("block.minecolonies.blockpostbox.name");
+            return Component.translatableEscape("block.minecolonies.blockpostbox.name");
         }
     }
 
@@ -139,7 +140,7 @@ public class PostBox extends AbstractBuilding implements IRSComponent
     public static class PostBoxMinimumStockModuleView extends MinimumStockModuleView
     {
         @Override
-        @OnlyIn(Dist.CLIENT)
+        @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
         public BOWindow getWindow()
         {
             return new WindowPostBoxMinStock(this);

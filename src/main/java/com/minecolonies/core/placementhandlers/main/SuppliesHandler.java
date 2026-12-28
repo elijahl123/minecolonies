@@ -1,13 +1,13 @@
 package com.minecolonies.core.placementhandlers.main;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.placement.StructurePlacementUtils;
 import com.ldtteam.structurize.storage.ISurvivalBlueprintHandler;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.ldtteam.structurize.util.PlacementSettings;
-import com.ldtteam.structurize.util.RotationMirror;
 import com.minecolonies.api.advancements.AdvancementTriggers;
 import com.minecolonies.api.items.ModItems;
+import com.minecolonies.api.items.component.SupplyData;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.MessageUtils;
@@ -21,11 +21,9 @@ import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Mirror;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.items.wrapper.InvWrapper;
-
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.Constants.*;
@@ -46,12 +44,12 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
     public Component getDisplayName()
     {
         // this should never actually be visible
-        return Component.translatable("com.minecolonies.coremod.supplies.placement");
+        return Component.translatableEscape("com.minecolonies.coremod.supplies.placement");
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public boolean canHandle(final Blueprint blueprint, final ClientLevel clientLevel, final Player player, final BlockPos blockPos, final PlacementSettings placementSettings)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+    public boolean canHandle(final Blueprint blueprint, final ClientLevel clientLevel, final Player player, final BlockPos blockPos, final RotationMirror rotMir)
     {
         return false;
     }
@@ -65,7 +63,7 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
             final Level world,
             final Player playerArg,
             final BlockPos blockPos,
-            final PlacementSettings placementSettings)
+            final RotationMirror rotMir)
     {
         if (clientPack || !StructurePacks.hasPack(packName))
         {
@@ -76,7 +74,7 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
 
         final ServerPlayer player = (ServerPlayer) playerArg;
 
-        blueprint.setRotationMirror(RotationMirror.of(placementSettings.rotation, placementSettings.mirror == Mirror.NONE ? Mirror.NONE : Mirror.FRONT_BACK), world);
+        blueprint.setRotationMirror(rotMir, world);
 
         if (player.getStats().getValue(Stats.ITEM_USED.get(ModItems.supplyChest)) > 0 && !MineColonies.getConfig().getServer().allowInfiniteSupplyChests.get()
                 && !isFreeInstantPlacementMH(player) && !player.isCreative())
@@ -98,12 +96,10 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
 
         if (isFreeInstantPlacementMH(player))
         {
-            searchPredicate =
-                    searchPredicate.and(
-                            stack -> stack.hasTag() && stack.getTag().get(PLACEMENT_NBT) != null && stack.getTag().getString(PLACEMENT_NBT).equals(INSTANT_PLACEMENT));
+            searchPredicate = searchPredicate.and(stack -> SupplyData.readFromItemStack(stack).instantPlacement());
         }
 
-        final int slot = InventoryUtils.getMatchingSlot(new InvWrapper(player.getInventory()), searchPredicate);
+        final int slot = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(new InvWrapper(player.getInventory()), searchPredicate);
 
         if (slot != -1 && !ItemStackUtils.isEmpty(player.getInventory().removeItemNoUpdate(slot)))
         {
@@ -111,13 +107,12 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
             {
                 MessageUtils.format(PROGRESS_SUPPLY_CHEST_PLACED).sendTo(player);
                 player.awardStat(Stats.ITEM_USED.get(ModItems.supplyChest), 1);
-                AdvancementTriggers.PLACE_SUPPLY.trigger(player);
+                AdvancementTriggers.PLACE_SUPPLY.get().trigger(player);
             }
 
             SoundUtils.playSuccessSound(player, player.blockPosition());
 
-            StructurePlacementUtils.loadAndPlaceStructureWithRotation(player.level, blueprint,
-                    blockPos, placementSettings.getRotation(), placementSettings.getMirror() != Mirror.NONE ? Mirror.FRONT_BACK : Mirror.NONE, true, player);
+            StructurePlacementUtils.loadAndPlaceStructureWithRotation(player.level(), blueprint, blockPos, rotMir, true, player);
         }
         else
         {
@@ -134,6 +129,6 @@ public class SuppliesHandler implements ISurvivalBlueprintHandler
     private boolean isFreeInstantPlacementMH(ServerPlayer playerEntity)
     {
         final ItemStack mhItem = playerEntity.getMainHandItem();
-        return !ItemStackUtils.isEmpty(mhItem) && mhItem.getTag() != null && mhItem.getTag().getString(PLACEMENT_NBT).equals(INSTANT_PLACEMENT);
+        return !ItemStackUtils.isEmpty(mhItem) && SupplyData.readFromItemStack(mhItem).instantPlacement();
     }
 }

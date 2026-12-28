@@ -7,13 +7,15 @@ import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
 import com.minecolonies.api.colony.buildings.modules.ITickingModule;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -21,7 +23,7 @@ import java.util.function.Predicate;
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 
 /**
- * Abstract class to list all extensions (assigned) to a building.
+ * Abstract class to list all building extensions (assigned) to a building.
  */
 public abstract class BuildingExtensionsModule extends AbstractBuildingModule implements IPersistentModule, IBuildingModule, ITickingModule
 {
@@ -54,23 +56,23 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        shouldAssignManually = compound.getBoolean(TAG_ASSIGN_MANUALLY);
-        final ListTag listTag = compound.getList(TAG_BUILDING_EXTENSIONS, Tag.TAG_COMPOUND);
+        shouldAssignManually = compound.getBooleanOr(TAG_ASSIGN_MANUALLY, false);
+        final ListTag listTag = compound.getListOrEmpty(TAG_BUILDING_EXTENSIONS);
         for (int i = 0; i < listTag.size(); ++i)
         {
-            final CompoundTag tag = listTag.getCompound(i);
-            checkedExtensions.put(IBuildingExtension.ExtensionId.deserializeNBT(tag.getCompound(TAG_ID)), compound.getInt(TAG_DAY));
+            final CompoundTag tag = listTag.getCompoundOrEmpty(i);
+            checkedExtensions.put(IBuildingExtension.ExtensionId.deserializeNBT(provider, tag.getCompoundOrEmpty(TAG_ID)), compound.getIntOr(TAG_DAY, 0));
         }
         if (compound.contains(TAG_CURRENT_EXTENSION))
         {
-            currentExtensionId = IBuildingExtension.ExtensionId.deserializeNBT(compound.getCompound(TAG_CURRENT_EXTENSION));
+            currentExtensionId = IBuildingExtension.ExtensionId.deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_CURRENT_EXTENSION));
         }
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         compound.putBoolean(TAG_ASSIGN_MANUALLY, shouldAssignManually);
 
@@ -78,19 +80,19 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
         for (final Map.Entry<IBuildingExtension.ExtensionId, Integer> entry : checkedExtensions.entrySet())
         {
             final CompoundTag listEntry = new CompoundTag();
-            compound.put(TAG_ID, entry.getKey().serializeNBT());
+            compound.put(TAG_ID, entry.getKey().serializeNBT(provider));
             listEntry.putLong(TAG_DAY, entry.getValue());
             listTag.add(listEntry);
         }
         compound.put(TAG_LIST, listTag);
         if (currentExtensionId != null)
         {
-            compound.put(TAG_CURRENT_EXTENSION, currentExtensionId.serializeNBT());
+            compound.put(TAG_CURRENT_EXTENSION, currentExtensionId.serializeNBT(provider));
         }
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeBoolean(shouldAssignManually);
         buf.writeInt(getMaxExtensionCount());
@@ -104,7 +106,7 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
     protected abstract int getMaxExtensionCount();
 
     /**
-     * Get the class type which is expected for the building extension to have.
+     * Get the class type which is expected for the building extensions to have.
      *
      * @return the class type.
      */
@@ -133,7 +135,7 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
      * @return a building extension to work on.
      */
     @Nullable
-    public IBuildingExtension getExtensionToWorkOn()
+    public IBuildingExtension getBuildingExtensionToWorkOn()
     {
         final IBuildingExtension currentExtension = getCurrentExtension();
         if (currentExtension != null)
@@ -249,7 +251,7 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
      * @param extension the building extension which is being added.
      * @return true if so.
      */
-    protected abstract boolean canAssignExtensionOverride(IBuildingExtension extension);
+    protected abstract boolean canAssignExtensionOverride(final IBuildingExtension extension);
 
     /**
      * Getter for the assign manually.

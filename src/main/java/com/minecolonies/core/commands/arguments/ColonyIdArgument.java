@@ -3,12 +3,11 @@ package com.minecolonies.core.commands.arguments;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.commands.CommandRuntimeException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
@@ -97,7 +96,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
      * @param context the command context.
      * @param name    the argument name.
      * @return the colony.
-     * @throws CommandRuntimeException if a colony id cannot be parsed from the given argument (this is already reported back).
+     * @throws RuntimeException if a colony id cannot be parsed from the given argument (this is already reported back).
      */
     @NotNull
     public static IColony getColony(@NotNull final CommandContext<CommandSourceStack> context, @NotNull final String name)
@@ -109,7 +108,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         {
             final Component message = Component.translatable(CommandTranslationConstants.COMMAND_COLONY_ID_NOT_FOUND, colonyId);
             context.getSource().sendFailure(message);
-            throw new CommandRuntimeException(message);
+            throw new RuntimeException(message.getString());
         }
 
         return colony;
@@ -130,7 +129,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public boolean matches(final String value)
         {
-            return Objects.equals(value, "@here");
+            return Objects.equals(value, "here");
         }
 
         @Override
@@ -147,7 +146,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
         {
-            builder.suggest("@here", Component.translatable("com.minecolonies.command.argument.colony.here"));
+            builder.suggest("here", Component.translatable("com.minecolonies.command.argument.colony.here"));
         }
     }
 
@@ -156,19 +155,19 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public boolean matches(final String value)
         {
-            return Objects.equals(value, "@mine");
+            return Objects.equals(value, "mine");
         }
 
         @Override
         public Integer resolveValue(final CommandSourceStack source, final String value) throws CommandSyntaxException
         {
-            return resolveByOwner(source, source.getPlayerOrException().getGameProfile().getId());
+            return resolveByOwner(source, source.getPlayerOrException().getGameProfile().id());
         }
 
         @Override
         public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
         {
-            builder.suggest("@mine", Component.translatable("com.minecolonies.command.argument.colony.mine"));
+            builder.suggest("mine", Component.translatable("com.minecolonies.command.argument.colony.mine"));
         }
     }
 
@@ -240,10 +239,10 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public Integer resolveValue(final CommandSourceStack source, final String value) throws CommandSyntaxException
         {
-            final Optional<GameProfile> profile = Optional.ofNullable(source.getServer().getProfileCache()).flatMap(m -> m.get(value));
+            final Optional<NameAndId> profile = source.getServer().services().nameToIdCache().get(value);
             if (profile.isPresent())
             {
-                return resolveByOwner(source, profile.get().getId());
+                return resolveByOwner(source, profile.get().id());
             }
             throw ERROR_UNKNOWN_PLAYER.create();
         }

@@ -4,13 +4,12 @@ import com.ldtteam.blockui.controls.Button;
 import com.ldtteam.blockui.controls.Text;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractWindowSkeleton;
 import com.minecolonies.core.debug.messages.DebugEnablePathfindingMessage;
 import com.minecolonies.core.debug.messages.QueryCitizenAIHistoryMessage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
 
@@ -31,7 +30,7 @@ public class DebugWindowCitizen extends AbstractWindowSkeleton
 
     public DebugWindowCitizen(final ICitizenDataView citizen)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/citizen/debug.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/citizen/debug.xml"));
         if (Objects.equals(outputMessage, Component.empty()))
         {
             outputMessage = Component.literal("Enabled Citizen AI History!");
@@ -39,7 +38,7 @@ public class DebugWindowCitizen extends AbstractWindowSkeleton
 
         findPaneOfTypeByID("citizenid", Text.class).setText(Component.literal("Citizen ID:" + citizen.getId()));
         findPaneOfTypeByID("colonyid", Text.class).setText(Component.literal("Colony ID:" + citizen.getColonyId()));
-        findPaneOfTypeByID("aihistory", Button.class).setHandler(b -> Network.getNetwork().sendToServer(new QueryCitizenAIHistoryMessage(citizen)));
+        findPaneOfTypeByID("aihistory", Button.class).setHandler(b -> new QueryCitizenAIHistoryMessage(citizen).sendToServer());
         findPaneOfTypeByID("pathfinding", Button.class).setHandler(b -> {
             trackingDebug = !trackingDebug;
             if (trackingDebug)
@@ -47,7 +46,7 @@ public class DebugWindowCitizen extends AbstractWindowSkeleton
                 outputMessage = Component.literal("Receiving pathfinding data");
             }
 
-            Network.getNetwork().sendToServer(new DebugEnablePathfindingMessage(citizen, trackingDebug));
+            new DebugEnablePathfindingMessage(citizen, trackingDebug).sendToServer();
             findPaneOfTypeByID("pathfinding", Button.class).setText(Component.literal((trackingDebug ? "disable Pathfinding tracking" : "enable Pathfinding tracking")));
         });
         findPaneOfTypeByID("pathfinding", Button.class).setText(Component.literal((trackingDebug ? "disable Pathfinding tracking" : "enable Pathfinding tracking")));

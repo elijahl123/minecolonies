@@ -1,0 +1,10 @@
+{
+  "type": "minecolonies_shim:add_table",
+  "conditions": [
+    {
+      "type": "minecolonies_shim:loot_table_id",
+      "loot_table_id": "minecraft:blocks/fern"
+    }
+  ],
+  "table": "minecolonies:crops/blocks/fern"
+}

@@ -34,18 +34,22 @@
     {
       "type": "minecolonies:delivery",
       "details": {
-        "item": "minecraft:paper",
+        "item": {
+          "count": 3,
+          "id": "minecraft:paper"
+        },
         "next-objective": 2,
-        "qty": 3,
         "target": 0
       }
     },
     {
       "type": "minecolonies:delivery",
       "details": {
-        "item": "minecraft:compass",
+        "item": {
+          "count": 1,
+          "id": "minecraft:compass"
+        },
         "next-objective": 3,
-        "qty": 1,
         "target": 0
       }
     },
@@ -104,15 +108,19 @@
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecolonies:scroll_tp",
-        "qty": 3
+        "item": {
+          "count": 3,
+          "id": "minecolonies:scroll_tp"
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:pumpkin_pie",
-        "qty": 1
+        "item": {
+          "count": 1,
+          "id": "minecraft:pumpkin_pie"
+        }
       }
     },
     {

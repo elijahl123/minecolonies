@@ -2,9 +2,8 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:flint",
-      "quantity": 128
+      "count": 128,
+      "item": "minecraft:flint"
     }
   ],
   "effects": [

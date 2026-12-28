@@ -9,7 +9,7 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
@@ -26,7 +26,7 @@ public class WindowInfo extends AbstractWindowSkeleton
      */
     public WindowInfo(final IBuildingView building)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowinfo.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowinfo.xml"));
 
         registerButton(BUTTON_EXIT, () -> building.openGui(false));
 
@@ -41,7 +41,7 @@ public class WindowInfo extends AbstractWindowSkeleton
 
         for (int i = 0;; i++)
         {
-            if (!I18n.exists(translationPrefix + i))
+            if (!net.minecraft.locale.Language.getInstance().has(translationPrefix + i))
             {
                 break;
             }
@@ -49,7 +49,7 @@ public class WindowInfo extends AbstractWindowSkeleton
             final View view = pageBuilder.get();
             switchView.addChild(view);
 
-            final Text name = nameBuilder.get().append(Component.translatable(translationPrefix + i + ".name")).build();
+            final Text name = nameBuilder.get().append(Component.translatableEscape(translationPrefix + i + ".name")).build();
             name.setPosition(30, 0);
             name.setSize(90, 11);
             name.setTextAlignment(Alignment.MIDDLE);

@@ -1,16 +1,19 @@
 package com.minecolonies.core.colony.buildingextensions;
 
-
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries;
 import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries.BuildingExtensionEntry;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.tileentities.TileEntityScarecrow;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -19,20 +22,16 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.Locale;
-
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-
-import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.FIELD_STATUS;
 
 /**
  * Field class implementation for the plantation
  */
-public class FarmField extends AbstractBuildingExtensionModule
+public class FarmField extends AbstractBuildingExtension
 {
     /**
      * The max width/length of a field.
@@ -101,38 +100,38 @@ public class FarmField extends AbstractBuildingExtensionModule
     }
 
     @Override
-    public @NotNull CompoundTag serializeNBT()
+    public @NotNull CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        CompoundTag compound = super.serializeNBT();
-        compound.put(TAG_SEED, seed.serializeNBT());
+        CompoundTag compound = super.serializeNBT(provider);
+        compound.put(TAG_SEED, com.minecolonies.core.colony.NbtCompat.saveOptional(seed, provider));
         compound.putIntArray(TAG_RADIUS, radii);
         compound.putString(TAG_STAGE, fieldStage.name());
         return compound;
     }
 
     @Override
-    public void deserializeNBT(final @NotNull CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final @NotNull CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        setSeed(ItemStack.of(compound.getCompound(TAG_SEED)));
-        radii = compound.getIntArray(TAG_RADIUS);
-        fieldStage = Stage.valueOf(compound.getString(TAG_STAGE));
+        super.deserializeNBT(provider, compound);
+        setSeed(com.minecolonies.core.colony.NbtCompat.parseOptional(provider, compound.getCompoundOrEmpty(TAG_SEED)));
+        radii = compound.getIntArray(TAG_RADIUS).orElseGet(() -> new int[0]);
+        fieldStage = Stage.valueOf(compound.getStringOr(TAG_STAGE, ""));
     }
 
     @Override
-    public void serialize(final @NotNull FriendlyByteBuf buf)
+    public void serialize(final @NotNull RegistryFriendlyByteBuf buf)
     {
         super.serialize(buf);
-        buf.writeItem(getSeed());
+        Utils.serializeCodecMess(buf, getSeed());
         buf.writeVarIntArray(radii);
         buf.writeEnum(fieldStage);
     }
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         super.deserialize(buf);
-        setSeed(buf.readItem());
+        setSeed(Utils.deserializeCodecMess(buf));
         radii = buf.readVarIntArray();
         fieldStage = buf.readEnum(Stage.class);
     }
@@ -239,13 +238,13 @@ public class FarmField extends AbstractBuildingExtensionModule
      */
     public enum Stage
     {
-        EMPTY(new ResourceLocation("minecraft", "textures/item/iron_hoe.png")), 
-        HOED(new ResourceLocation("minecraft", "textures/item/wheat_seeds.png")), 
-        PLANTED(new ResourceLocation(Constants.MOD_ID, "textures/item/crops/durum.png"));
+        EMPTY(Identifier.fromNamespaceAndPath("minecraft", "textures/item/iron_hoe.png")), 
+        HOED(Identifier.fromNamespaceAndPath("minecraft", "textures/item/wheat_seeds.png")), 
+        PLANTED(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/item/crops/durum.png"));
 
-        protected final ResourceLocation stageIcon;
+        protected final Identifier stageIcon;
 
-        private Stage(ResourceLocation stageIcon)
+        private Stage(Identifier stageIcon)
         {
             this.stageIcon = stageIcon;
         }
@@ -255,7 +254,7 @@ public class FarmField extends AbstractBuildingExtensionModule
          *
          * @return the status icon of the current stage.
          */
-        public ResourceLocation getStageIcon()
+        public Identifier getStageIcon()
         {
             return stageIcon;
         }

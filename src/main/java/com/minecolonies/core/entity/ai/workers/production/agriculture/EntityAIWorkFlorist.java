@@ -16,12 +16,11 @@ import com.minecolonies.core.tileentities.TileEntityCompostedDirt;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -88,7 +87,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
      * Gardening icon
      */
     private final static VisibleCitizenStatus GARDENING =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/florist.png"), "com.minecolonies.gui.visiblestatus.florist");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/florist.png"), "com.minecolonies.gui.visiblestatus.florist");
 
     /**
      * Xp gained on harvest
@@ -138,7 +137,9 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
     @Override
     protected void updateRenderMetaData()
     {
-        worker.setRenderMetadata((InventoryUtils.hasItem(worker.getItemHandlerCitizen(), stack -> stack.is(ItemTags.FLOWERS)) ? RENDER_META_FLOWERS : "") + (getState() == IDLE ? "" : RENDER_META_WORKING));
+        worker.setRenderMetadata(
+          (InventoryUtils.hasItemInItemHandler(worker.getItemHandlerCitizen(), stack -> stack.is(net.minecraft.tags.BlockItemTags.FLOWERS.item())) ? RENDER_META_FLOWERS : "")
+            + (getState() == IDLE ? "" : RENDER_META_WORKING));
     }
 
     /**
@@ -151,7 +152,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
         worker.getCitizenData().setVisibleStatus(VisibleCitizenStatus.WORKING);
         if (building.getPlantGround().isEmpty())
         {
-            worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(NO_PLANT_GROUND_FLORIST), ChatPriority.BLOCKING));
+            worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(NO_PLANT_GROUND_FLORIST), ChatPriority.BLOCKING));
             return IDLE;
         }
 
@@ -167,10 +168,10 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
             return DECIDE;
         }
 
-        final int amountOfCompostInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), IS_COMPOST);
+        final int amountOfCompostInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), IS_COMPOST);
         if (amountOfCompostInInv <= 0)
         {
-            final int amountOfCompostInBuilding = building.hasEnoughElseCount( IS_COMPOST, 1);
+            final int amountOfCompostInBuilding = InventoryUtils.hasBuildingEnoughElseCount(building, IS_COMPOST, 1);
             if (amountOfCompostInBuilding > 0)
             {
                 needsCurrently = new Tuple<>(IS_COMPOST, STACKSIZE);
@@ -192,7 +193,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
         {
             if (!isThereCompostedLand(building, world))
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(NO_COMPOST), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(NO_COMPOST), ChatPriority.BLOCKING));
                 return START_WORKING;
             }
             return DECIDE;
@@ -224,19 +225,19 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
         }
 
         final BlockEntity entity = world.getBlockEntity(compostPosition);
-        if (entity instanceof TileEntityCompostedDirt tileEntityCompostedDirt)
+        if (entity instanceof TileEntityCompostedDirt)
         {
             @Nullable final ItemStack stack = building.getFlowerToGrow();
             if (stack != null)
             {
-                if (worker.getRandom().nextInt(200 - getPrimarySkillLevel()) < 0 || InventoryUtils.extract(worker.getInventoryCitizen(), IS_COMPOST, 1).getB() > 0)
+                if (worker.getRandom().nextInt(200 - getPrimarySkillLevel()) < 0 || InventoryUtils.shrinkItemCountInItemHandler(worker.getInventoryCitizen(), IS_COMPOST))
                 {
-                    tileEntityCompostedDirt.compost(PERCENT_CHANGE_FOR_GROWTH - (building.getBuildingLevel() * 0.01), building.getFlowerToGrow());
+                    ((TileEntityCompostedDirt) entity).compost(PERCENT_CHANGE_FOR_GROWTH - (building.getBuildingLevel() * 0.01), building.getFlowerToGrow());
                 }
             }
             else
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(NO_FLOWERS_IN_CONFIG), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(NO_FLOWERS_IN_CONFIG), ChatPriority.BLOCKING));
             }
         }
 
@@ -309,7 +310,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
             return false;
         }
 
-        final int shearSlot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> ItemStackUtils.hasEquipmentLevel(stack, ModEquipmentTypes.shears.get(), 0, building.getMaxEquipmentLevel()));
+        final int shearSlot = InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(worker.getInventoryCitizen(), ModEquipmentTypes.shears.get(), 0, building.getMaxEquipmentLevel());
         if (shearSlot >= 0)
         {
             CitizenItemUtils.setHeldItem(worker, InteractionHand.MAIN_HAND, shearSlot);
@@ -396,19 +397,19 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
      * @param pos the position to check for flower drops.
      * @return an Optional containing the registry name of the flower drop, or an empty Optional if no flower is found.
      */
-    protected List<String> getFlowerDropAtPos(Level world, BlockPos pos)
+    protected List<String> getFlowerDropAtPos(ServerLevel world, BlockPos pos)
     {
         List<String> flowerDrops = new ArrayList<>();
         BlockState state = world.getBlockState(pos);
-        List<ItemStack> drops = Block.getDrops(state, (ServerLevel) world, pos, null, worker, worker.getMainHandItem());
-        for (ItemStack drop : drops)
+        List<ItemStack> drops = Block.getDrops(state, world, pos, null, worker, worker.getMainHandItem());
+        for (ItemStack drop : drops) 
         {
-            if (drop.is(ItemTags.FLOWERS))
-            {
+            if (drop.is(net.minecraft.tags.BlockItemTags.FLOWERS.item())) 
+            { 
                 flowerDrops.add(drop.getItem().getDescriptionId());
             }
         }
-
+        
         return flowerDrops;
     }
 }

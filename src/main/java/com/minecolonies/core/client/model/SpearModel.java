@@ -1,7 +1,5 @@
 package com.minecolonies.core.client.model;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -9,22 +7,23 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.util.Unit;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Model for the Spear. The model is a long wooden rod with an iron head and leather handle.
  */
-@OnlyIn(Dist.CLIENT)
-public class SpearModel extends Model
+@net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+public class SpearModel extends Model<Unit>
 {
     private final ModelPart handle;
 
     public SpearModel(ModelPart handle)
     {
-        super(RenderType::entitySolid);
+        super(handle, RenderTypes::entitySolid);
         this.handle = handle;
     }
 
@@ -43,24 +42,13 @@ public class SpearModel extends Model
           .texOffs(4, 7).addBox(-1.0F, -1.5F, -1.0F, 2.0F, 3.0F, 2.0F),
           PartPose.offsetAndRotation(0.0F, -6.375F, 0.0F, 0.0F, 0.7854F, 0.0F));
 
+        // FABRIC-PORT: texture offset (4, 12) instead of (4, 7): textures/entity/spear.png has the tip's own 4x4 patch at (4, 12); (4, 7) is
+        // the flair's patch. The mesh was never drawn upstream (see ClientRegistryHandler#SPEAR), so the wrong offset never showed.
         currentHandle.addOrReplaceChild("arrow_head",  CubeListBuilder.create()
-            .texOffs(4, 7).addBox(-0.5F, -1.5F, -0.5F, 1.0F, 3.0F, 1.0F),
+            .texOffs(4, 12).addBox(-0.5F, -1.5F, -0.5F, 1.0F, 3.0F, 1.0F),
           PartPose.offsetAndRotation(0.0F, -9.375F, 0.0F, 0.0F, -0.7854F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 32, 32);
     }
 
-    @Override
-    public void renderToBuffer(
-      final @NotNull PoseStack matrixStack,
-      final @NotNull VertexConsumer buffer,
-      final int packedLight,
-      final int packedOverlay,
-      final float red,
-      final float green,
-      final float blue,
-      final float alpha)
-    {
-        handle.render(matrixStack, buffer, packedLight, packedOverlay);
-    }
 }

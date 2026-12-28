@@ -2,10 +2,11 @@ package com.minecolonies.apiimp.initializer;
 
 import com.minecolonies.api.research.ModResearchEffects;
 import com.minecolonies.api.util.constant.Constants;
+import com.minecolonies.apiimp.CommonMinecoloniesAPIImpl;
 import com.minecolonies.core.research.GlobalResearchEffect;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.registries.DeferredHolder;
+import com.ldtteam.shim.neoforge.registries.DeferredRegister;
 
 import static com.minecolonies.api.research.ModResearchEffects.*;
 
@@ -15,7 +16,7 @@ import static com.minecolonies.api.research.ModResearchEffects.*;
 public class ModResearchEffectInitializer
 {
     public final static DeferredRegister<ResearchEffectEntry> DEFERRED_REGISTER =
-        DeferredRegister.create(new ResourceLocation(Constants.MOD_ID, "researcheffecttypes"), Constants.MOD_ID);
+        DeferredRegister.create(CommonMinecoloniesAPIImpl.RESEARCH_EFFECT_TYPES, Constants.MOD_ID);
     static
     {
         globalResearchEffect = create(GLOBAL_EFFECT_ID, GlobalResearchEffect::new);
@@ -32,8 +33,8 @@ public class ModResearchEffectInitializer
      * @param readFromNBT  function to read this item from json.
      * @return the finalized registry object.
      */
-    private static RegistryObject<ResearchEffectEntry> create(
-        final ResourceLocation registryName,
+    private static DeferredHolder<ResearchEffectEntry, ResearchEffectEntry> create(
+        final Identifier registryName,
         final ReadFromNBTFunction readFromNBT)
     {
         return DEFERRED_REGISTER.register(registryName.getPath(), () -> new ResearchEffectEntry(registryName, readFromNBT));

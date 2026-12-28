@@ -1,12 +1,14 @@
 package com.minecolonies.core.client.render.worldevent;
 
-import com.ldtteam.structurize.client.rendertask.util.WorldRenderMacros;
+import com.ldtteam.structurize.util.WorldRenderMacros;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.core.entity.pathfinding.MNode;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.NotNull;
@@ -91,7 +93,7 @@ public class PathfindingDebugRenderer
     private static void debugDrawNode(final MNode n, final int argbColor, final WorldEventContext ctx)
     {
         ctx.poseStack.pushPose();
-        ctx.poseStack.translate(n.x + 0.375d, n.y + 0.375d, n.z + 0.375d);
+        ctx.poseStack.translate(n.x + 0.375d - ctx.cameraPosition.x, n.y + 0.375d - ctx.cameraPosition.y, n.z + 0.375d - ctx.cameraPosition.z);
 
         final Entity entity = Minecraft.getInstance().getCameraEntity();
         if (BlockPosUtil.distSqr(entity.blockPosition(), n.x, n.y, n.z) < 5d * 5d)
@@ -101,7 +103,7 @@ public class PathfindingDebugRenderer
 
         ctx.poseStack.scale(0.25F, 0.25F, 0.25F);
 
-        WorldRenderMacros.renderBox(ctx.bufferSource, ctx.poseStack, BlockPos.ZERO, BlockPos.ZERO, argbColor);
+        ctx.renderBox(WorldEventContext.COLORED_TRIANGLES, BlockPos.ZERO, BlockPos.ZERO, argbColor);
 
         if (n.parent != null)
         {
@@ -113,8 +115,8 @@ public class PathfindingDebugRenderer
 
             final VertexConsumer buffer = ctx.bufferSource.getBuffer(WorldRenderMacros.LINES);
 
-            buffer.vertex(lineMatrix, 0.5f, 0.5f, 0.5f).color(0.75F, 0.75F, 0.75F, 1.0F).endVertex();
-            buffer.vertex(lineMatrix, pdx / 0.25f, pdy / 0.25f, pdz / 0.25f).color(0.75F, 0.75F, 0.75F, 1.0F).endVertex();
+            buffer.addVertex(lineMatrix, 0.5f, 0.5f, 0.5f).setColor(0.75F, 0.75F, 0.75F, 1.0F);
+            buffer.addVertex(lineMatrix, pdx / 0.25f, pdy / 0.25f, pdz / 0.25f).setColor(0.75F, 0.75F, 0.75F, 1.0F);
         }
 
         ctx.poseStack.popPose();
@@ -122,26 +124,24 @@ public class PathfindingDebugRenderer
 
     private static void renderDebugText(@NotNull final MNode n, final WorldEventContext ctx)
     {
-        final Font fontrenderer = Minecraft.getInstance().font;
+        final Font fontrenderer = ctx.mc.font;
 
         final String s1 = String.format("C: %.1f", n.getCost());
         final String s2 = String.format("H: %.1f", n.getHeuristic());
         final int i = Math.max(fontrenderer.width(s1), fontrenderer.width(s2)) / 2;
 
         ctx.poseStack.pushPose();
-        ctx.poseStack.translate(0.0F, 0.75F, 0.0F);
+        ctx.poseStack.translate(0.0F, 0.6F, 0.0F);
 
-        ctx.poseStack.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
-        ctx.poseStack.scale(-0.014F, -0.014F, 0.014F);
-        ctx.poseStack.translate(0.0F, 18F, 0.0F);
-        final Matrix4f mat = ctx.poseStack.last().pose();
+        ctx.poseStack.rotate(ctx.cameraRenderState.orientation);
+        ctx.poseStack.scale(0.014F, -0.014F, 0.014F);
 
-        WorldRenderMacros.renderFillRectangle(ctx.bufferSource, ctx.poseStack, -i - 1, -5, 0, 2 * i + 2, 17, 0x7f000000);
+        ctx.renderFillRectangle(-i - 1, -5, 0, 2 * i + 2, 17, 0x7f000000);
 
         ctx.poseStack.translate(0.0F, -5F, -0.1F);
-        fontrenderer.drawInBatch(s1, -fontrenderer.width(s1) / 2.0f, 1, 0xFFFFFFFF, false, mat, ctx.bufferSource, Font.DisplayMode.NORMAL, 0, 15728880);
+        ctx.submitNodeCollector.submitText(ctx.poseStack, -fontrenderer.width(s1) / 2.0f, 1, FormattedCharSequence.forward(s1, Style.EMPTY), false, Font.DisplayMode.NORMAL, 15728880, 0xFFFFFFFF, 0, 0);
         ctx.poseStack.translate(0.0F, 8F, -0.1F);
-        fontrenderer.drawInBatch(s2, -fontrenderer.width(s2) / 2.0f, 1, 0xFFFFFFFF, false, mat, ctx.bufferSource, Font.DisplayMode.NORMAL, 0, 15728880);
+        ctx.submitNodeCollector.submitText(ctx.poseStack, -fontrenderer.width(s2) / 2.0f, 1, FormattedCharSequence.forward(s2, Style.EMPTY), false, Font.DisplayMode.NORMAL, 15728880, 0xFFFFFFFF, 0, 0);
 
         ctx.poseStack.popPose();
     }

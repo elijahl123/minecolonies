@@ -14,14 +14,13 @@ import com.minecolonies.api.colony.requestsystem.resolver.retrying.IRetryingRequ
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.RequestTreeWindowModule;
 import com.minecolonies.core.items.ItemClipboard;
 import com.minecolonies.core.network.messages.server.ItemSettingMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -50,7 +49,7 @@ public class WindowClipBoard extends AbstractWindowSkeleton
      */
     public WindowClipBoard(final IColonyView colony, boolean showImportant)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowclipboard.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowclipboard.xml"));
         this.showImportant = showImportant;
         this.requestTreeWindowModule = registerLayoutModule(ClipboardRequestTreeWindowModule::new, new ClipboardRequestTreeWindowModule.Options(colony, () -> this.showImportant), 16, 44);
 
@@ -70,10 +69,7 @@ public class WindowClipBoard extends AbstractWindowSkeleton
 
         paintButtonState();
 
-        ItemSettingMessage hideSetting = new ItemSettingMessage();
-        hideSetting.setSetting(ItemClipboard.TAG_HIDEUNIMPORTANT, this.showImportant ? 1 : 0);
-        Network.getNetwork().sendToServer(hideSetting);
-
+        new ItemSettingMessage(ItemClipboard.TAG_HIDEUNIMPORTANT, this.showImportant ? 1 : 0).sendToServer();
         requestTreeWindowModule.refreshOpenRequests();
     }
 
@@ -116,10 +112,6 @@ public class WindowClipBoard extends AbstractWindowSkeleton
         @Override
         protected Collection<IRequest<?>> getOpenRequests()
         {
-            if (colony == null || colony.getRequestManager() == null)
-            {
-                return ImmutableList.of();
-            }
             final boolean showImportant = this.showImportant.get();
             final IRequestManager requestManager = colony.getRequestManager();
             final List<IRequest<?>> requests = new ArrayList<>();

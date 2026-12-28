@@ -18,8 +18,8 @@ import com.minecolonies.core.colony.buildings.modules.settings.*;
 import com.minecolonies.core.colony.buildings.moduleviews.*;
 import com.minecolonies.core.colony.buildings.workerbuildings.*;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.entity.animal.Rabbit;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Items;
 
@@ -32,8 +32,6 @@ import static com.minecolonies.core.colony.buildings.AbstractBuildingGuards.HOST
 import static com.minecolonies.core.entity.ai.workers.crafting.EntityAIWorkSmelter.ORE_LIST;
 import static com.minecolonies.core.entity.ai.workers.production.EntityAIWorkLumberjack.SAPLINGS_LIST;
 import static com.minecolonies.core.entity.ai.workers.production.agriculture.EntityAIWorkComposter.COMPOSTABLE_LIST;
-
-import java.util.List;
 
 public class BuildingModules
 {
@@ -201,15 +199,12 @@ public class BuildingModules
     public static final BuildingEntry.ModuleProducer<SettingsModule, SettingsModuleView> STABLE_SETTINGS =
       new BuildingEntry.ModuleProducer<>("stable_settings", () -> new SettingsModule()
         .with(AbstractBuilding.BREEDING, new BoolSetting(true))  
-        .with(AbstractBuildingGuards.GUARD_TASK, new GuardTaskSetting(GuardTaskSetting.PATROL, GuardTaskSetting.FOLLOW))
+        .with(AbstractBuildingGuards.GUARD_TASK, new GuardTaskSetting(GuardTaskSetting.PATROL, GuardTaskSetting.GUARD, GuardTaskSetting.FOLLOW))
         .with(AbstractBuildingGuards.RETREAT, new BoolSetting(true))
         .with(AbstractBuildingGuards.HIRE_TRAINEE, new BoolSetting(true))
-        .with(AbstractBuildingGuards.PATROL_MODE, new GuardPatrolModeSetting(List.of(GuardPatrolModeSetting.AUTO), 0))
+        .with(AbstractBuildingGuards.PATROL_MODE, new GuardPatrolModeSetting())
         .with(BuildingStable.PATROL_INTERVAL, new IntSetting(6))
         .with(AbstractBuildingGuards.FOLLOW_MODE, new GuardFollowModeSetting()), () -> SettingsModuleView::new);
-
-    public static final BuildingEntry.ModuleProducer<StablePatrolTargetsModule, StablePatrolTargetsModuleView> STABLE_PATROL_TARGETS =
-      new BuildingEntry.ModuleProducer<>("stable_patrol_targets", StablePatrolTargetsModule::new, () -> StablePatrolTargetsModuleView::new);
       
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> FISHER_WORK         =
       new BuildingEntry.ModuleProducer<>("fisher_work",
@@ -570,11 +565,15 @@ public class BuildingModules
       () -> WorkerBuildingModuleView::new);
       
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> KNIGHT_TOWER_WORK =
-      new BuildingEntry.ModuleProducer<>("knight_tower_work", () -> new GuardBuildingModule(ModGuardTypes.knight.get(), true, (b) -> 1), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("knight_tower_work",
+            () -> new GuardBuildingModule(ModGuardTypes.knight.get(), true, (b) -> 1),
+            () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> RANGER_TOWER_WORK =
-      new BuildingEntry.ModuleProducer<>("ranger_tower_work", () -> new GuardBuildingModule(ModGuardTypes.ranger.get(), true, (b) -> 1), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("ranger_tower_work",
+            () -> new GuardBuildingModule(ModGuardTypes.ranger.get(), true, (b) -> 1),
+            () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> DRUID_TOWER_WORK  =
-      new BuildingEntry.ModuleProducer<>("druid_tower_work", () -> new GuardBuildingModule(ModGuardTypes.druid.get(), true, (b) -> 1), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("druid_tower_work", () -> new GuardBuildingModule(ModGuardTypes.druid.get(), true, (b) -> 1), () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> MARKSMAN_TOWER_WORK =
         new BuildingEntry.ModuleProducer<>("marksman_tower_work", () -> new GuardBuildingModule(ModGuardTypes.marksman.get(), true, (b) -> 1, MARKSMAN), () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> HUSCARL_TOWER_WORK =

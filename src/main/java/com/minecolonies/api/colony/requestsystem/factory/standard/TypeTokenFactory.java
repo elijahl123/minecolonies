@@ -8,8 +8,9 @@ import com.minecolonies.api.util.ReflectionUtils;
 import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 
 public class TypeTokenFactory implements IFactory<Class<?>, TypeToken<?>>
@@ -38,7 +39,7 @@ public class TypeTokenFactory implements IFactory<Class<?>, TypeToken<?>>
 
     @NotNull
     @Override
-    public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final TypeToken<?> typeToken)
+    public CompoundTag serialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final TypeToken<?> typeToken)
     {
         CompoundTag compound = new CompoundTag();
 
@@ -49,11 +50,11 @@ public class TypeTokenFactory implements IFactory<Class<?>, TypeToken<?>>
 
     @NotNull
     @Override
-    public TypeToken<?> deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt) throws Throwable
+    public TypeToken<?> deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt) throws Throwable
     {
         try
         {
-            return TypeToken.of(Class.forName(nbt.getString(NbtTagConstants.TAG_VALUE).replace("coremod", "core")));
+            return TypeToken.of(Class.forName(nbt.getStringOr(NbtTagConstants.TAG_VALUE, "").replace("coremod", "core")));
         }
         catch (ClassNotFoundException e)
         {
@@ -78,13 +79,13 @@ public class TypeTokenFactory implements IFactory<Class<?>, TypeToken<?>>
     }
 
     @Override
-    public void serialize(IFactoryController controller, TypeToken<?> input, FriendlyByteBuf packetBuffer)
+    public void serialize(IFactoryController controller, TypeToken<?> input, RegistryFriendlyByteBuf packetBuffer)
     {
         packetBuffer.writeUtf(input.getRawType().getName());
     }
 
     @Override
-    public TypeToken<?> deserialize(IFactoryController controller, FriendlyByteBuf buffer) throws Throwable
+    public TypeToken<?> deserialize(IFactoryController controller, RegistryFriendlyByteBuf buffer) throws Throwable
     {
         try
         {

@@ -1,5 +1,12 @@
 package com.minecolonies.core.client.gui.modules.building;
 
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.PaneBuilders;
 import com.ldtteam.blockui.controls.*;
@@ -10,7 +17,6 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.items.IMinecoloniesFoodItem;
 import com.minecolonies.api.util.FoodUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.RestaurantMenuModuleView;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingCook;
@@ -20,16 +26,19 @@ import com.minecolonies.core.items.ItemLargeBottle;
 import com.minecolonies.core.network.messages.server.colony.building.AlterRestaurantMenuItemMessage;
 import it.unimi.dsi.fastutil.objects.Object2DoubleArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2DoubleMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.Tags;
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -39,13 +48,17 @@ import static com.minecolonies.api.research.util.ResearchConstants.SATURATION;
 import static com.minecolonies.api.util.FoodUtils.computeSaturationConsumptionFactor;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 import static com.minecolonies.api.util.constant.WindowConstants.*;
-import static org.jline.utils.AttributedStyle.WHITE;
 
 /**
  * Restaurant menu window.
  */
 public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantMenuModuleView>
 {
+    /**
+     * Text colour formerly taken from org.jline AttributedStyle.WHITE (value 7), kept for identical rendering.
+     */
+    private static final int WHITE = 7;
+
     /**
      * Limit reached label.
      */
@@ -104,7 +117,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
      */
     public RestaurantMenuModuleWindow(final RestaurantMenuModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutfoodstock.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutfoodstock.xml"));
 
         menuList = this.window.findPaneOfTypeByID("resourcesstock", ScrollingList.class);
 
@@ -153,7 +166,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
         final int row = menuList.getListElementIndexByPane(button);
         final ItemStorage storage = menu.get(row);
         moduleView.getMenu().remove(storage);
-        Network.getNetwork().sendToServer(AlterRestaurantMenuItemMessage.removeMenuItem(buildingView, storage.getItemStack(), moduleView.getProducer().getRuntimeID()));
+        AlterRestaurantMenuItemMessage.removeMenuItem(buildingView, storage.getItemStack(), moduleView.getProducer().getRuntimeID()).sendToServer();
         updateStockList();
     }
 
@@ -187,7 +200,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
             final int row = resourceList.getListElementIndexByPane(button);
             final ItemStorage storage = currentDisplayedList.get(row);
 
-            Network.getNetwork().sendToServer(AlterRestaurantMenuItemMessage.addMenuItem(buildingView, storage.getItemStack(), moduleView.getProducer().getRuntimeID()));
+            AlterRestaurantMenuItemMessage.addMenuItem(buildingView, storage.getItemStack(), moduleView.getProducer().getRuntimeID()).sendToServer();
             moduleView.getMenu().add(storage);
             updateStockList();
 
@@ -313,7 +326,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
             {
                 ingredients.merge(ingredient, (double) ingredient.getAmount() / input.getAmount(), Double::sum);
             }
-            final FoodProperties foodProperty = dish.getItem().getFoodProperties(dish.getItemStack(), null);
+            final FoodProperties foodProperty = dish.getItemStack().get(DataComponents.FOOD);
             saturationSum += FoodUtils.getFoodValue(dish.getItemStack(), foodProperty, researchBonus);
         }
         final double consumption = (avgCustomerConsumption * 10 * numerOfCustomers) / saturationSum;
@@ -393,7 +406,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
                     continue;
                 }
                 else if (input.getItem() instanceof ItemLargeBottle
-                    || input.getItem() instanceof HoneyBottleItem
+                    || input.getItem() == Items.HONEY_BOTTLE
                     || input.getItem() == Items.DRIED_KELP
                     || !processRecipe(input, ingredients, depth + 1, level, maxDepth))
                 {
@@ -404,25 +417,33 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
             return true;
         }
 
-        final Optional<? extends Recipe<?>> recipe = level.getRecipeManager().byKey(BuiltInRegistries.ITEM.getKey(dish.getItem()));
+        // FABRIC-PORT: recipes are not synced to the client by vanilla anymore; this relies on Fabric's synchronized recipes
+        // (the relevant recipe serializers must be registered via RecipeSynchronization#synchronizeRecipeSerializer).
+        final Optional<RecipeHolder<?>> recipe = Optional.ofNullable(level.recipeAccess()
+          .getSynchronizedRecipes()
+          .get(ResourceKey.create(Registries.RECIPE, BuiltInRegistries.ITEM.getKey(dish.getItem()))));
         if (recipe.isPresent())
         {
             if (depth == 0)
             {
-                dish.setAmount(recipe.get().getResultItem(level.registryAccess()).getCount());
+                final ContextMap displayContext = SlotDisplayContext.fromLevel(level);
+                recipe.get().value().display().stream().findFirst()
+                  .map(display -> display.result().resolveForFirstStack(displayContext))
+                  .filter(result -> !result.isEmpty())
+                  .ifPresent(result -> dish.setAmount(result.getCount()));
             }
-            for (final Ingredient ingredient : recipe.get().getIngredients())
+            for (final Ingredient ingredient : recipe.get().value().placementInfo().ingredients())
             {
-                final ItemStack[] inputs = ingredient.getItems();
-                if (inputs.length >= 1)
+                final Optional<Holder<Item>> firstInput = ingredient.items().findFirst();
+                if (firstInput.isPresent())
                 {
-                    final ItemStorage input = new ItemStorage(inputs[0]);
+                    final ItemStorage input = new ItemStorage(new ItemStack(firstInput.get()));
                     if (input.getItem() == Items.BOWL || input.getItem() instanceof BottleItem)
                     {
                         continue;
                     }
                     if (input.getItem() instanceof ItemLargeBottle
-                        || input.getItem() instanceof HoneyBottleItem
+                        || input.getItem() == Items.HONEY_BOTTLE
                         || input.getItem() == Items.DRIED_KELP
                         || !processRecipe(input, ingredients, depth + 1, level, maxDepth))
                     {
@@ -441,7 +462,7 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
     private void updateResources()
     {
         final Predicate<ItemStack> filterPredicate = stack -> filter.isEmpty()
-                                                                || stack.getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US))
+                                                                || stack.getItem().getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US))
                                                                 || stack.getHoverName().getString().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US));
         currentDisplayedList.clear();
         for (final ItemStorage storage : groupedItemList)
@@ -464,8 +485,8 @@ public class RestaurantMenuModuleWindow extends AbstractModuleWindow<RestaurantM
     protected void applySorting(final List<ItemStorage> displayedList)
     {
         displayedList.sort((o1, o2) -> {
-            int score = FoodUtils.getFoodTier(o1.getItemStack()) * -100 - o1.getItemStack().getFoodProperties(null).getNutrition();
-            int score2 = FoodUtils.getFoodTier(o2.getItemStack())* -100 - o2.getItemStack().getFoodProperties(null).getNutrition();
+            int score = FoodUtils.getFoodTier(o1.getItemStack()) * -100 - o1.getItemStack().get(DataComponents.FOOD).nutrition();
+            int score2 = FoodUtils.getFoodTier(o2.getItemStack())* -100 - o2.getItemStack().get(DataComponents.FOOD).nutrition();
 
             final int scoreComparison = Integer.compare(score, score2);
             if (scoreComparison != 0)

@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:enchanted_golden_apple",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:enchanted_golden_apple"
     }
   ],
   "effects": [

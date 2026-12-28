@@ -8,22 +8,25 @@ import com.minecolonies.api.colony.requestsystem.manager.IRequestManager;
 import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.workorders.IWorkManager;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
+import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.api.quests.IQuestManager;
 import com.minecolonies.api.research.IResearchManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.common.capabilities.CapabilityToken;
-import net.minecraftforge.event.TickEvent;
+import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
+import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,18 +37,16 @@ import java.util.*;
  */
 public interface IColony
 {
-    Capability<IColonyTagCapability> CLOSE_COLONY_CAP = CapabilityManager.get(new CapabilityToken<>() {});
-
-    void onWorldLoad(@NotNull Level w);
+    void onWorldLoad(@NotNull ServerLevel w);
 
     void onWorldUnload(@NotNull Level w);
 
-    void onServerTick(@NotNull TickEvent.ServerTickEvent event);
+    void onServerTick(@NotNull ServerTickEvent.Pre event);
 
     @NotNull
     IWorkManager getWorkManager();
 
-    void onWorldTick(@NotNull TickEvent.LevelTickEvent event);
+    void onWorldTick(@NotNull LevelTickEvent.Pre event);
 
     /**
      * Returns the position of the colony.
@@ -106,7 +107,7 @@ public interface IColony
      *
      * @return a list of pattern-color pairs
      */
-    ListTag getColonyFlag();
+    BannerPatternLayers getColonyFlag();
 
     /**
      * Whether it is day for the colony
@@ -324,7 +325,7 @@ public interface IColony
 
     void setColonyColor(ChatFormatting color);
 
-    void setColonyFlag(ListTag patterns);
+    void setColonyFlag(BannerPatternLayers patterns);
 
     void addWayPoint(BlockPos pos, BlockState newWayPointState);
 
@@ -340,9 +341,9 @@ public interface IColony
 
     void setCanBeAutoDeleted(boolean canBeDeleted);
 
-    CompoundTag write(CompoundTag colonyCompound);
+    CompoundTag write(CompoundTag colonyCompound, @NotNull final HolderLookup.Provider provider);
 
-    void read(CompoundTag compound);
+    void read(CompoundTag compound, @NotNull final HolderLookup.Provider provider);
 
     /**
      * Returns a set of players receiving important messages for the colony.
@@ -478,4 +479,12 @@ public interface IColony
      * @return the settings module.
      */
     ICommonSettingsModule getSettings();
+
+    /**
+     * Saves reference of this colony to given itemStack.
+     */
+    default void writeToItemStack(final ItemStack itemStack)
+    {
+        new ColonyId(getID(), getDimension()).writeToItemStack(itemStack);
+    }
 }

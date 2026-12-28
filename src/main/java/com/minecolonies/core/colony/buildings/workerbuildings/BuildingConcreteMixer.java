@@ -5,14 +5,16 @@ import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -82,9 +84,9 @@ public class BuildingConcreteMixer extends AbstractBuilding
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         @NotNull final ListTag waterMap = new ListTag();
         for (@NotNull final Map.Entry<Integer, List<BlockPos>> entry : waterPos.entrySet())
@@ -96,7 +98,7 @@ public class BuildingConcreteMixer extends AbstractBuilding
             @NotNull final ListTag waterList = new ListTag();
             for (@NotNull final BlockPos pos : entry.getValue())
             {
-                waterList.add(NbtUtils.writeBlockPos(pos));
+                waterList.add(NBTUtils.writeBlockPos(pos));
             }
             waterCompound.put(TAG_WATER, waterList);
             waterMap.add(waterCompound);
@@ -106,24 +108,22 @@ public class BuildingConcreteMixer extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
         waterPos.clear();
-        final ListTag waterMapList = compound.getList(TAG_WATER, Tag.TAG_COMPOUND);
+        final ListTag waterMapList = compound.getListOrEmpty(TAG_WATER);
         for (int i = 0; i < waterMapList.size(); ++i)
         {
-            final CompoundTag waterCompound = waterMapList.getCompound(i);
-            final int level = waterCompound.getInt(TAG_LEVEL);
+            final CompoundTag waterCompound = waterMapList.getCompoundOrEmpty(i);
+            final int level = waterCompound.getIntOr(TAG_LEVEL, 0);
 
-            final ListTag waterTagList = waterCompound.getList(TAG_WATER, Tag.TAG_COMPOUND);
+            final ListTag waterTagList = waterCompound.getListOrEmpty(TAG_WATER);
             final List<BlockPos> water = new ArrayList<>();
             for (int j = 0; j < waterTagList.size(); ++j)
             {
-                final CompoundTag waterSubCompound = waterTagList.getCompound(j);
-
-                final BlockPos waterPos = NbtUtils.readBlockPos(waterSubCompound);
+                final BlockPos waterPos = NBTUtils.readBlockPos(waterTagList.get(j));
                 if (!water.contains(waterPos))
                 {
                     water.add(waterPos);

@@ -69,7 +69,7 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
      */
     private ClickEvent createClickEvent(final CommandContext<CommandSourceStack> context, final boolean confirm)
     {
-        return new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/" + context.getInput() + " " + confirm);
+        return new ClickEvent.RunCommand("/" + context.getInput() + " " + confirm);
     }
 
     /**
@@ -106,8 +106,8 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
                                           .withColor(ChatFormatting.DARK_RED)
                                           .withClickEvent(createClickEvent(context, true));
 
-        final Component keepButton = braceButtonComponent(Component.translatable(COMMAND_COLONY_DELETE_CONFIRM_BUILDING_KEEP).setStyle(keepButtonStyle));
-        final Component deleteButton = braceButtonComponent(Component.translatable(COMMAND_COLONY_DELETE_CONFIRM_BUILDING_DELETE).setStyle(deleteButtonStyle));
+        final Component keepButton = braceButtonComponent(Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_BUILDING_KEEP).setStyle(keepButtonStyle));
+        final Component deleteButton = braceButtonComponent(Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_BUILDING_DELETE).setStyle(deleteButtonStyle));
 
         final TranslatableContents contents = new TranslatableContents(COMMAND_COLONY_DELETE_CONFIRM_BUILDING, null, new Component[] { keepButton, deleteButton });
         context.getSource().sendSuccess(() -> MutableComponent.create(contents).setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY)), true);
@@ -131,12 +131,12 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
                                     .withBold(true)
                                     .withColor(ChatFormatting.DARK_RED)
                                     .withClickEvent(createClickEvent(context, true));
-        final Component confirmButton = braceButtonComponent(Component.translatable(COMMAND_COLONY_DELETE_CONFIRM_FINAL_HERE).setStyle(buttonStyle));
+        final Component confirmButton = braceButtonComponent(Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_FINAL_HERE).setStyle(buttonStyle));
 
         Component deleteBuildingsComponent = Component.empty();
         if (BoolArgumentType.getBool(context, DELETE_BUILDINGS_ARG))
         {
-            deleteBuildingsComponent = Component.translatable(COMMAND_COLONY_DELETE_CONFIRM_FINAL_BUILDING).append(" ").setStyle(Style.EMPTY.withBold(true));
+            deleteBuildingsComponent = Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_FINAL_BUILDING).append(" ").setStyle(Style.EMPTY.withBold(true));
         }
 
         final TranslatableContents contents = new TranslatableContents(COMMAND_COLONY_DELETE_CONFIRM_FINAL, null, new Component[] { deleteBuildingsComponent, confirmButton });
@@ -147,9 +147,9 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
     @Override
     public boolean checkPreCondition(final CommandContext<CommandSourceStack> context)
     {
-        if (!context.getSource().hasPermission(OP_PERM_LEVEL) && !MineColonies.getConfig().getServer().canPlayerUseDeleteColonyCommand.get())
+        if (!IMCCommand.hasOpPermission(context.getSource()) && !MineColonies.getConfig().getServer().canPlayerUseDeleteColonyCommand.get())
         {
-            context.getSource().sendSuccess(() -> Component.translatable(CommandTranslationConstants.COMMAND_DISABLED_IN_CONFIG), true);
+            context.getSource().sendSuccess(() -> Component.translatableEscape(CommandTranslationConstants.COMMAND_DISABLED_IN_CONFIG), true);
             return false;
         }
 
@@ -169,9 +169,9 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
             return 1;
         }
 
-        BackUpHelper.backupColonyData();
+        BackUpHelper.backupColonyData(colony.getWorld().registryAccess());
         IColonyManager.getInstance().deleteColonyByDimension(colony.getID(), deleteBuildings, context.getSource().getLevel().dimension());
-        context.getSource().sendSuccess(() -> Component.translatable(CommandTranslationConstants.COMMAND_COLONY_DELETE_SUCCESS, colony.getName()), true);
+        context.getSource().sendSuccess(() -> Component.translatableEscape(CommandTranslationConstants.COMMAND_COLONY_DELETE_SUCCESS, colony.getName()), true);
         return 1;
     }
 
@@ -186,11 +186,7 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
 
     public static class DeleteBuildingsArgumentType implements ArgumentType<Boolean>
     {
-        static
-        {
-            ArgumentTypeInfos.registerByClass(CommandDeleteColony.DeleteBuildingsArgumentType.class,
-              SingletonArgumentInfo.contextFree(CommandDeleteColony.DeleteBuildingsArgumentType::argument));
-        }
+        // FABRIC-PORT: the argument type info is registered in ModArgumentTypes#register.
         public static DeleteBuildingsArgumentType argument()
         {
             return new DeleteBuildingsArgumentType();
@@ -207,11 +203,11 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
         {
             if ("true".startsWith(builder.getRemainingLowerCase()))
             {
-                builder.suggest("true", Component.translatable(COMMAND_COLONY_DELETE_SUGGEST_DELETE));
+                builder.suggest("true", Component.translatableEscape(COMMAND_COLONY_DELETE_SUGGEST_DELETE));
             }
             if ("false".startsWith(builder.getRemainingLowerCase()))
             {
-                builder.suggest("false", Component.translatable(COMMAND_COLONY_DELETE_SUGGEST_KEEP));
+                builder.suggest("false", Component.translatableEscape(COMMAND_COLONY_DELETE_SUGGEST_KEEP));
             }
             return builder.buildFuture();
         }

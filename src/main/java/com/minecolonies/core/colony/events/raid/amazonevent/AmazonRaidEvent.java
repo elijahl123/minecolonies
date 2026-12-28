@@ -10,14 +10,16 @@ import com.minecolonies.core.entity.mobs.raider.amazons.EntityAmazonChiefRaider;
 import com.minecolonies.core.entity.mobs.raider.amazons.EntityAmazonSpearmanRaider;
 import com.minecolonies.core.entity.mobs.raider.amazons.EntityArcherAmazonRaider;
 import com.minecolonies.core.network.messages.client.PlayAudioMessage;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.entity.ModEntities.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.RAID_AMAZON;
@@ -30,7 +32,7 @@ public class AmazonRaidEvent extends HordeRaidEvent
     /**
      * This raids event id, registry entries use res locations as ids.
      */
-    public static final ResourceLocation AMAZON_RAID_EVENT_TYPE_ID = new ResourceLocation(Constants.MOD_ID, "amazon_raid");
+    public static final Identifier AMAZON_RAID_EVENT_TYPE_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "amazon_raid");
 
     /**
      * Cooldown for the music, to not play it too much/not overlap with itself
@@ -43,7 +45,7 @@ public class AmazonRaidEvent extends HordeRaidEvent
     }
 
     @Override
-    public ResourceLocation getEventTypeID()
+    public Identifier getEventTypeID()
     {
         return AMAZON_RAID_EVENT_TYPE_ID;
     }
@@ -88,7 +90,7 @@ public class AmazonRaidEvent extends HordeRaidEvent
     @Override
     protected MutableComponent getDisplayName()
     {
-        return Component.translatable(RAID_AMAZON);
+        return Component.translatableEscape(RAID_AMAZON);
     }
 
     @Override
@@ -146,10 +148,10 @@ public class AmazonRaidEvent extends HordeRaidEvent
      * @param compound NBTcompound with saved values
      * @return the raid event.
      */
-    public static AmazonRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound)
+    public static AmazonRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         AmazonRaidEvent event = new AmazonRaidEvent(colony);
-        event.deserializeNBT(compound);
+        event.deserializeNBT(provider, compound);
         return event;
     }
 

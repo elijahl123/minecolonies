@@ -2,6 +2,7 @@ package com.minecolonies.core.colony.workorders;
 
 import com.google.common.collect.BiMap;
 import com.google.common.collect.HashBiMap;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePacks;
@@ -17,12 +18,13 @@ import com.minecolonies.core.colony.workorders.view.*;
 import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,6 +35,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
+import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_ROTATION_MIRROR;
 import static com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE.TAG_BLUEPRINTDATA;
 import static com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE.TAG_SCHEMATIC_NAME;
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_STAGE;
@@ -123,14 +126,9 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     private BlockPos location;
 
     /**
-     * The rotation of this work order its structure.
+     * The rotation and mirror of this work order its structure.
      */
-    private int rotation;
-
-    /**
-     * Whether the work order its structure is mirrored or not.
-     */
-    private boolean isMirrored;
+    private RotationMirror rotationMirror;
 
     /**
      * The current level of the work order its structure.
@@ -237,7 +235,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         try
         {
             // TODO: In 1.19 remove this check as this is purely for backwards compatibility with old class mappings
-            String type = compound.getString(TAG_TYPE);
+            String type = compound.getStringOr(TAG_TYPE, "");
             if (type.equals("removal"))
             {
                 oclass = WorkOrderBuilding.class;
@@ -260,7 +258,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
 
         if (order == null)
         {
-            Log.getLogger().warn(String.format("Unknown WorkOrder type '%s' or missing constructor of proper format.", compound.getString(TAG_TYPE)));
+            Log.getLogger().warn(String.format("Unknown WorkOrder type '%s' or missing constructor of proper format.", compound.getStringOr(TAG_TYPE, "")));
             return null;
         }
 
@@ -273,7 +271,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         catch (final RuntimeException ex)
         {
             Log.getLogger().error(String.format("A WorkOrder %s(%s) has thrown an exception during loading, its state cannot be restored. Report this to the mod author",
-                compound.getString(TAG_TYPE), oclass.getName()), ex);
+                compound.getStringOr(TAG_TYPE, ""), oclass.getName()), ex);
             return null;
         }
 
@@ -287,7 +285,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
      * @return View object of the workOrder
      */
     @Nullable
-    public static IWorkOrderView createWorkOrderView(final FriendlyByteBuf buf)
+    public static IWorkOrderView createWorkOrderView(final RegistryFriendlyByteBuf buf)
     {
         @Nullable AbstractWorkOrderView orderView = null;
         String mappingName = buf.readUtf(32767);
@@ -336,15 +334,14 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     protected AbstractWorkOrder(
-        String packName,
-        String path,
-        String translationKey,
-        WorkOrderType workOrderType,
-        BlockPos location,
-        int rotation,
-        boolean isMirrored,
-        int currentLevel,
-        int targetLevel)
+      String packName,
+      String path,
+      String translationKey,
+      WorkOrderType workOrderType,
+      BlockPos location,
+      RotationMirror rotationMirror,
+      int currentLevel,
+      int targetLevel)
     {
         this();
         this.packName = packName;
@@ -352,8 +349,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         this.translationKey = translationKey;
         this.workOrderType = workOrderType;
         this.location = location;
-        this.rotation = rotation;
-        this.isMirrored = isMirrored;
+        this.rotationMirror = rotationMirror;
         this.currentLevel = currentLevel;
         this.targetLevel = targetLevel;
     }
@@ -469,15 +465,9 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     @Override
-    public final int getRotation()
+    public final RotationMirror getRotationMirror()
     {
-        return rotation;
-    }
-
-    @Override
-    public final boolean isMirrored()
-    {
-        return isMirrored;
+        return rotationMirror;
     }
 
     @Override
@@ -564,7 +554,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     @Override
     public Component getDisplayName()
     {
-        return Component.translatable(getTranslationKey());
+        return Component.translatableEscape(getTranslationKey());
     }
 
     @Override
@@ -574,14 +564,13 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             this.blueprint = blueprint;
             changed = true;
-            final net.minecraft.util.Tuple<BlockPos, BlockPos> corners
+            final com.minecolonies.api.util.Tuple<BlockPos, BlockPos> corners
                 = ColonyUtils.calculateCorners(location,
                 world,
                 blueprint,
-                getRotation(),
-                isMirrored());
+                getRotationMirror());
 
-            box = new AABB(corners.getA(), corners.getB());
+            box = new AABB(Vec3.atBottomCenterOf(corners.getA()), Vec3.atBottomCenterOf(corners.getB()));
         }
     }
 
@@ -653,15 +642,15 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     @Override
     public void read(@NotNull final CompoundTag compound, final IWorkManager manager)
     {
-        id = compound.getInt(TAG_ID);
+        id = compound.getIntOr(TAG_ID, 0);
         if (compound.contains(TAG_TH_PRIORITY))
         {
-            priority = compound.getInt(TAG_TH_PRIORITY);
+            priority = compound.getIntOr(TAG_TH_PRIORITY, 0);
         }
 
         if (compound.contains(TAG_CLAIMED_BY))
         {
-            final int citizenId = compound.getInt(TAG_CLAIMED_BY);
+            final int citizenId = compound.getIntOr(TAG_CLAIMED_BY, 0);
             if (manager.getColony() != null)
             {
                 final ICitizenData data = manager.getColony().getCitizenManager().getCivilian(citizenId);
@@ -675,29 +664,28 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             claimedBy = BlockPosUtil.read(compound, TAG_CLAIMED_BY_BUILDING);
         }
-        packName = compound.getString(TAG_STRUCTURE_PACK);
-        path = compound.getString(TAG_STRUCTURE_PATH);
-        translationKey = compound.getString(TAG_TRANSLATION_KEY);
-        workOrderType = WorkOrderType.values()[compound.getInt(TAG_WO_TYPE)];
+        packName = compound.getStringOr(TAG_STRUCTURE_PACK, "");
+        path = compound.getStringOr(TAG_STRUCTURE_PATH, "");
+        translationKey = compound.getStringOr(TAG_TRANSLATION_KEY, "");
+        workOrderType = WorkOrderType.values()[compound.getIntOr(TAG_WO_TYPE, 0)];
         location = BlockPosUtil.read(compound, TAG_LOCATION);
-        rotation = compound.getInt(TAG_ROTATION);
-        isMirrored = compound.getBoolean(TAG_IS_MIRRORED);
-        currentLevel = compound.getInt(TAG_CURRENT_LEVEL);
-        targetLevel = compound.getInt(TAG_TARGET_LEVEL);
-        amountOfResources = compound.getInt(TAG_AMOUNT_OF_RESOURCES);
-        iteratorType = compound.getString(TAG_ITERATOR);
-        cleared = compound.getBoolean(TAG_IS_CLEARED);
-        requested = compound.getBoolean(TAG_IS_REQUESTED);
+        rotationMirror = RotationMirror.values()[compound.getByteOr(TAG_ROTATION_MIRROR, (byte) 0)];
+        currentLevel = compound.getIntOr(TAG_CURRENT_LEVEL, 0);
+        targetLevel = compound.getIntOr(TAG_TARGET_LEVEL, 0);
+        amountOfResources = compound.getIntOr(TAG_AMOUNT_OF_RESOURCES, 0);
+        iteratorType = compound.getStringOr(TAG_ITERATOR, "");
+        cleared = compound.getBooleanOr(TAG_IS_CLEARED, false);
+        requested = compound.getBooleanOr(TAG_IS_REQUESTED, false);
 
         if (compound.contains(TAG_STAGE))
         {
-            stage = BuildingProgressStage.values()[compound.getInt(TAG_STAGE)];
+            stage = BuildingProgressStage.values()[compound.getIntOr(TAG_STAGE, 0)];
         }
 
         if (compound.contains(TAG_BB))
         {
             CompoundTag tag = (CompoundTag) compound.get(TAG_BB);
-            box = new AABB(tag.getInt("minx"), tag.getInt("miny"), tag.getInt("minz"), tag.getInt("maxx"), tag.getInt("maxy"), tag.getInt("maxz"));
+            box = new AABB(tag.getIntOr("minx", 0), tag.getIntOr("miny", 0), tag.getIntOr("minz", 0), tag.getIntOr("maxx", 0), tag.getIntOr("maxy", 0), tag.getIntOr("maxz", 0));
         }
     }
 
@@ -718,8 +706,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         compound.putString(TAG_TRANSLATION_KEY, translationKey);
         compound.putInt(TAG_WO_TYPE, workOrderType.ordinal());
         BlockPosUtil.write(compound, TAG_LOCATION, location);
-        compound.putInt(TAG_ROTATION, rotation);
-        compound.putBoolean(TAG_IS_MIRRORED, isMirrored);
+        compound.putByte(TAG_ROTATION_MIRROR, (byte) rotationMirror.ordinal());
         compound.putInt(TAG_CURRENT_LEVEL, currentLevel);
         compound.putInt(TAG_TARGET_LEVEL, targetLevel);
         compound.putInt(TAG_AMOUNT_OF_RESOURCES, amountOfResources);
@@ -747,7 +734,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
      * @param buf Buffer to write to
      */
     @Override
-    public void serializeViewNetworkData(@NotNull final FriendlyByteBuf buf)
+    public void serializeViewNetworkData(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeUtf(getMappingName());
         buf.writeInt(id);
@@ -758,8 +745,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         buf.writeUtf(translationKey);
         buf.writeInt(workOrderType.ordinal());
         buf.writeBlockPos(location);
-        buf.writeInt(rotation);
-        buf.writeBoolean(isMirrored);
+        buf.writeByte(rotationMirror.ordinal());
         buf.writeInt(currentLevel);
         buf.writeInt(targetLevel);
         buf.writeInt(stage == null ? 0 : stage.ordinal());
@@ -831,11 +817,16 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
                             final BlockEntity te = colony.getWorld().getBlockEntity(tePos);
                             if (te instanceof IBlueprintDataProviderBE blueprintDataProviderBE)
                             {
-                                final CompoundTag tagData = compoundNBT.getCompound(TAG_BLUEPRINTDATA);
+                                final CompoundTag tagData = compoundNBT.getCompoundOrEmpty(TAG_BLUEPRINTDATA);
                                 tagData.putString(NbtTagConstants.TAG_PACK, blueprint.getPackName());
                                 if (blueprint.getPrimaryBlockOffset().equals(offset))
                                 {
-                                    tagData.putString(NbtTagConstants.TAG_PATH, StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(Utils.resolvePath(blueprint.getFilePath(), tagData.getString(TAG_SCHEMATIC_NAME))) + ".blueprint");
+                                    // The anchor's controller gets the path of the blueprint that was built: its real file name, not the schematic
+                                    // name saved in it, which can differ (medieval canals: "Canal Bridge" in canal_bridge.blueprint) and then
+                                    // pointed at a file that doesn't exist (no repair from the decoration controller).
+                                    final String fileName = blueprint.getFileName() == null || blueprint.getFileName().isEmpty()
+                                                              ? tagData.getStringOr(TAG_SCHEMATIC_NAME, "") : blueprint.getFileName();
+                                    tagData.putString(NbtTagConstants.TAG_PATH, StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(Utils.resolvePath(blueprint.getFilePath(), fileName)) + ".blueprint");
                                 }
 
                                 try

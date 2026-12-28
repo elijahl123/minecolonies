@@ -1,5 +1,9 @@
 package com.minecolonies.core.event;
 
+import com.minecolonies.fabric.mixin.misc.MiscBaseSpawnerAccessor;
+import com.minecolonies.fabric.mixin.misc.MobTargetSelectorAccessor;
+import net.minecraft.world.level.SpawnData;
+
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.blocks.interfaces.IRSComponentBlock;
@@ -18,12 +22,8 @@ import com.minecolonies.api.entity.ai.statemachine.tickratestatemachine.TickRate
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.other.AbstractFastMinecoloniesEntity;
 import com.minecolonies.api.items.ModTags;
-import com.minecolonies.api.loot.EntityInBiomeTag;
-import com.minecolonies.api.loot.ModLootConditions;
 import com.minecolonies.api.util.*;
-import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.blocks.BlockScarecrow;
 import com.minecolonies.core.blocks.MinecoloniesCropBlock;
 import com.minecolonies.core.blocks.huts.BlockHutTownHall;
@@ -38,34 +38,27 @@ import com.minecolonies.core.colony.requestsystem.locations.EntityLocation;
 import com.minecolonies.core.commands.EntryPoint;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.mobs.EntityMercenary;
-import com.minecolonies.core.event.capabilityproviders.MinecoloniesChunkCapabilityProvider;
-import com.minecolonies.core.event.capabilityproviders.MinecoloniesWorldCapabilityProvider;
-import com.minecolonies.core.event.capabilityproviders.MinecoloniesWorldColonyManagerCapabilityProvider;
 import com.minecolonies.core.items.ItemBannerRallyGuards;
 import com.minecolonies.core.network.messages.client.OpenSuggestionWindowMessage;
-import com.minecolonies.core.network.messages.client.UpdateChunkCapabilityMessage;
-import com.minecolonies.core.network.messages.client.UpdateChunkRangeCapabilityMessage;
-import com.minecolonies.core.util.ChunkClientDataHelper;
 import com.minecolonies.core.util.ChunkDataHelper;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.monster.ZombieVillager;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SpawnerBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
@@ -74,21 +67,24 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.minecraft.world.level.storage.loot.LootPool;
-import net.minecraft.world.level.storage.loot.entries.AlternativesEntry;
 import net.minecraft.world.level.storage.loot.entries.LootItem;
 import net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition;
-import net.minecraftforge.event.*;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
-import net.minecraftforge.event.entity.living.LivingConversionEvent;
-import net.minecraftforge.event.entity.living.MobSpawnEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.event.level.ChunkEvent;
-import net.minecraftforge.event.level.LevelEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import com.ldtteam.shim.bus.api.SubscribeEvent;
+import com.ldtteam.shim.neoforge.event.EventHooks;
+import com.ldtteam.shim.neoforge.event.LootTableLoadEvent;
+import com.ldtteam.shim.neoforge.event.RegisterCommandsEvent;
+import com.ldtteam.shim.neoforge.event.entity.EntityJoinLevelEvent;
+import com.ldtteam.shim.neoforge.event.entity.EntityTravelToDimensionEvent;
+import com.ldtteam.shim.neoforge.event.entity.living.LivingConversionEvent;
+import com.ldtteam.shim.neoforge.event.entity.living.MobDespawnEvent;
+import com.ldtteam.shim.neoforge.event.entity.living.MobSpawnEvent;
+import com.ldtteam.shim.neoforge.event.entity.player.PlayerEvent;
+import com.ldtteam.shim.neoforge.event.entity.player.PlayerInteractEvent;
+import com.ldtteam.shim.neoforge.event.level.BlockEvent;
+import com.ldtteam.shim.neoforge.event.level.ChunkEvent;
+import com.ldtteam.shim.neoforge.event.level.LevelEvent;
+import com.ldtteam.shim.neoforge.event.tick.PlayerTickEvent;
+import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.LocalDateTime;
@@ -101,8 +97,8 @@ import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_COLONY_ID;
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_EVENT_ID;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 import static com.minecolonies.api.util.constant.translation.BaseGameTranslationConstants.BASE_BED_OCCUPIED;
-import static net.minecraftforge.eventbus.api.EventPriority.HIGHEST;
-import static net.minecraftforge.eventbus.api.EventPriority.LOWEST;
+import static com.ldtteam.shim.bus.api.EventPriority.HIGHEST;
+import static com.ldtteam.shim.bus.api.EventPriority.LOWEST;
 
 /**
  * Handles all forge events.
@@ -113,11 +109,6 @@ public class EventHandler
      * Player position map for watching chunk entries
      */
     private static final Map<UUID, ChunkPos> playerPositions = new HashMap<>();
-
-    /**
-     * Cache of loot table -> crops.
-     */
-    private static Map<ResourceLocation, List<MinecoloniesCropBlock>> cropDrops;
 
     @SubscribeEvent
     public static void onCommandsRegister(final RegisterCommandsEvent event)
@@ -136,13 +127,13 @@ public class EventHandler
         if (!event.getLevel().isClientSide())
         {
             if (MineColonies.getConfig().getServer().mobAttackCitizens.get() && event.getEntity() instanceof Mob && event.getEntity() instanceof Enemy && !(event.getEntity()
-              .getType()
+              .typeHolder()
                 .is(ModTags.mobAttackBlacklist))
                 && !(event.getEntity() instanceof AbstractFastMinecoloniesEntity))
             {
-                ((Mob) event.getEntity()).targetSelector.addGoal(6,
-                  new NearestAttackableTargetGoal<>((Mob) event.getEntity(), EntityCitizen.class, true, citizen -> !citizen.isInvisible()));
-                ((Mob) event.getEntity()).targetSelector.addGoal(7, new NearestAttackableTargetGoal<>((Mob) event.getEntity(), EntityMercenary.class, true));
+                ((MobTargetSelectorAccessor) event.getEntity()).minecolonies$getTargetSelector().addGoal(6,
+                  new NearestAttackableTargetGoal<>((Mob) event.getEntity(), EntityCitizen.class, true, (citizen, level) -> !citizen.isInvisible()));
+                ((MobTargetSelectorAccessor) event.getEntity()).minecolonies$getTargetSelector().addGoal(7, new NearestAttackableTargetGoal<>((Mob) event.getEntity(), EntityMercenary.class, true));
             }
 
             if (event.getEntity() instanceof AbstractFastMinecoloniesEntity && ((ServerLevel) event.getLevel()).getEntity(event.getEntity().getUUID()) != null)
@@ -158,71 +149,10 @@ public class EventHandler
         }
     }
 
-    private static void buildCropDrops()
-    {
-        cropDrops = new HashMap<>();
-
-        for (final MinecoloniesCropBlock crop : ModBlocks.getCrops())
-        {
-            for (final Block source : crop.getDroppedFrom())
-            {
-                cropDrops.computeIfAbsent(source.getLootTable(), t -> new ArrayList<>()).add(crop);
-            }
-        }
-    }
-
     @SubscribeEvent
     public static void onLootTableLoad(@NotNull final LootTableLoadEvent event)
     {
-        if (cropDrops == null)
-        {
-            buildCropDrops();
-        }
-
-        final List<MinecoloniesCropBlock> crops = cropDrops.get(event.getName());
-        if (crops != null)
-        {
-            // grass blocks have a lot of crops (both MineColonies and vanilla) so the base drop chance is reduced
-            final float chance = event.getName().equals(Blocks.GRASS.getLootTable()) ? 0.001f : 0.01f;
-
-            for (final MinecoloniesCropBlock crop : crops)
-            {
-                final LootPool.Builder pool = LootPool.lootPool();
-                if (crop.getPreferredBiome() != null)
-                {
-                    pool.when(EntityInBiomeTag.of(crop.getPreferredBiome()));
-                }
-                pool.when(ModLootConditions.HAS_NO_SHEARS_OR_SILK_TOUCH);
-
-                pool.add(AlternativesEntry.alternatives()
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_NETHERITE_HOE)
-                        .when(LootItemRandomChanceCondition.randomChance(chance * 10f)))
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_DIAMOND_HOE)
-                        .when(LootItemRandomChanceCondition.randomChance(chance * 8f)))
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_IRON_HOE)
-                        .when(LootItemRandomChanceCondition.randomChance(chance * 6f)))
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_GOLDEN_HOE)
-                        .when(LootItemRandomChanceCondition.randomChance(chance * 5f)))
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_HOE
-                            .and(ModLootConditions.HAS_NETHERITE_HOE.invert())
-                            .and(ModLootConditions.HAS_DIAMOND_HOE.invert())
-                            .and(ModLootConditions.HAS_IRON_HOE.invert())
-                            .and(ModLootConditions.HAS_GOLDEN_HOE.invert()))
-                        .when(LootItemRandomChanceCondition.randomChance(chance * 4f)))
-                    .otherwise(LootItem.lootTableItem(crop)
-                        .when(ModLootConditions.HAS_HOE.invert())
-                        .when(LootItemRandomChanceCondition.randomChance(chance))));
-
-                event.getTable().addPool(pool.build());
-            }
-        }
-
-        if (event.getName().equals(BuiltInLootTables.SIMPLE_DUNGEON))
+        if (event.getName().equals(BuiltInLootTables.SIMPLE_DUNGEON.identifier()))
         {
             final LootPool.Builder pool = LootPool.lootPool();
             for (final MinecoloniesCropBlock crop : ModBlocks.getCrops())
@@ -230,31 +160,8 @@ public class EventHandler
                 pool.add(LootItem.lootTableItem(crop)
                         .when(LootItemRandomChanceCondition.randomChance(0.005f)));
             }
-            event.getTable().addPool(pool.build());
+            event.addPool(pool.build());
         }
-    }
-
-    /**
-     * Event called to attach capabilities on a chunk.
-     *
-     * @param event the event.
-     */
-    @SubscribeEvent
-    public static void onAttachingCapabilitiesChunk(@NotNull final AttachCapabilitiesEvent<LevelChunk> event)
-    {
-        event.addCapability(new ResourceLocation(Constants.MOD_ID, "closecolony"), new MinecoloniesChunkCapabilityProvider());
-    }
-
-    /**
-     * Event called to attach capabilities on the world.
-     *
-     * @param event the event.
-     */
-    @SubscribeEvent
-    public static void onAttachingCapabilitiesWorld(@NotNull final AttachCapabilitiesEvent<Level> event)
-    {
-        event.addCapability(new ResourceLocation(Constants.MOD_ID, "chunkupdate"), new MinecoloniesWorldCapabilityProvider());
-        event.addCapability(new ResourceLocation(Constants.MOD_ID, "colonymanager"), new MinecoloniesWorldColonyManagerCapabilityProvider(event.getObject().dimension() == Level.OVERWORLD));
     }
 
     /**
@@ -268,13 +175,6 @@ public class EventHandler
         if (event.getLevel() instanceof ServerLevel)
         {
             ChunkDataHelper.loadChunk((LevelChunk) event.getChunk(), (ServerLevel) event.getLevel());
-        }
-        else if (event.getLevel() instanceof ClientLevel)
-        {
-            if (event.getChunk() instanceof LevelChunk)
-            {
-                ChunkClientDataHelper.applyLate((LevelChunk) event.getChunk());
-            }
         }
     }
 
@@ -303,13 +203,13 @@ public class EventHandler
         if (event.getEntity() instanceof ServerPlayer && !event.isCanceled())
         {
             final ServerPlayer player = (ServerPlayer) event.getEntity();
-            final LevelChunk oldChunk = player.level.getChunk(player.chunkPosition().x, player.chunkPosition().z);
+            final LevelChunk oldChunk = player.level().getChunk(player.chunkPosition().x(), player.chunkPosition().z());
             final int owningColony = ColonyUtils.getOwningColony(oldChunk);
 
             // Remove visiting/subscriber from old colony
             if (owningColony != 0)
             {
-                final IColony oldColony = IColonyManager.getInstance().getColonyByWorld(owningColony, player.level);
+                final IColony oldColony = IColonyManager.getInstance().getColonyByWorld(owningColony, player.level());
                 if (oldColony != null)
                 {
                     oldColony.removeVisitingPlayer(player);
@@ -331,10 +231,10 @@ public class EventHandler
         {
             final ServerPlayer player = (ServerPlayer) event.getEntity();
 
-            final LevelChunk newChunk = player.level.getChunk(player.chunkPosition().x, player.chunkPosition().z);
+            final LevelChunk newChunk = player.level().getChunk(player.chunkPosition().x(), player.chunkPosition().z());
 
             // Add visiting/subscriber to new colony
-            final IColony newColony = IColonyManager.getInstance().getColonyByWorld(ColonyUtils.getOwningColony(newChunk), player.level);
+            final IColony newColony = IColonyManager.getInstance().getColonyByWorld(ColonyUtils.getOwningColony(newChunk), player.level());
             if (newColony != null)
             {
                 newColony.addVisitingPlayer(player);
@@ -347,25 +247,24 @@ public class EventHandler
      * Event called when the player enters a new chunk.
      */
     @SubscribeEvent
-    public static void onEnteringChunk(final TickEvent.PlayerTickEvent event)
+    public static void onEnteringChunk(final PlayerTickEvent.Pre event)
     {
-        if (event.phase != TickEvent.Phase.END || event.player.level.isClientSide() || event.player.level.getGameTime() % 100 != 0)
+        if (!(event.getEntity().level() instanceof final ServerLevel world) || event.getEntity().level().getGameTime() % 100 != 0)
         {
             return;
         }
 
-        final Level world = event.player.level;
-        final ChunkPos chunkPos = event.player.chunkPosition();
+        final ChunkPos chunkPos = event.getEntity().chunkPosition();
 
-        final ChunkPos oldPos = playerPositions.get(event.player.getUUID());
+        final ChunkPos oldPos = playerPositions.get(event.getEntity().getUUID());
         if (oldPos != null && oldPos.equals(chunkPos))
         {
             return;
         }
 
-        playerPositions.put(event.player.getUUID(), chunkPos);
+        playerPositions.put(event.getEntity().getUUID(), chunkPos);
 
-        final LevelChunk chunk = world.getChunk(chunkPos.x, chunkPos.z);
+        final LevelChunk chunk = world.getChunk(chunkPos.x(), chunkPos.z());
 
         if (chunk.isEmpty())
         {
@@ -374,14 +273,7 @@ public class EventHandler
 
         ChunkDataHelper.loadChunk(chunk, world);
 
-        Network.getNetwork()
-          .sendToPlayer(new UpdateChunkRangeCapabilityMessage(world,
-            chunkPos.x,
-            chunkPos.z,
-            8, true), (ServerPlayer) event.player);
-
         final ChunkCapData chunkCapData = ColonyUtils.getChunkCapData(chunk);
-        Network.getNetwork().sendToPlayer(new UpdateChunkCapabilityMessage(chunkCapData), (ServerPlayer) event.player);
 
         // Check if we get into a differently claimed chunk
         if (chunkCapData.getOwningColony() != -1)
@@ -390,8 +282,8 @@ public class EventHandler
             final IColony colony = IColonyManager.getInstance().getColonyByWorld(chunkCapData.getOwningColony(), world);
             if (colony != null)
             {
-                colony.addVisitingPlayer(event.player);
-                colony.getPackageManager().addCloseSubscriber((ServerPlayer) event.player);
+                colony.addVisitingPlayer(event.getEntity());
+                colony.getPackageManager().addCloseSubscriber((ServerPlayer) event.getEntity());
             }
         }
 
@@ -408,7 +300,7 @@ public class EventHandler
                         IBuilding building = newColony.getServerBuildingManager().getBuilding(buildingPos);
                         if (building != null)
                         {
-                            building.onPlayerEnterNearby(event.player);
+                            building.onPlayerEnterNearby(event.getEntity());
                         }
                     }
                 }
@@ -430,7 +322,7 @@ public class EventHandler
         }
 
         final BlockPos pos = BlockPos.containing(event.getX(), event.getY(), event.getZ());
-        if (event.getSpawnType() == MobSpawnType.SPAWNER || event.getLevel().isClientSide() || !WorldUtil.isEntityBlockLoaded(event.getLevel(), pos))
+        if (event.getSpawnType() == EntitySpawnReason.SPAWNER || event.getLevel().isClientSide() || !WorldUtil.isEntityBlockLoaded(event.getLevel(), pos))
         {
             return;
         }
@@ -452,7 +344,7 @@ public class EventHandler
             final IBuilding building = newColony.getServerBuildingManager().getBuilding(buildingPos);
             if (building != null && building.getBuildingLevel() >= 1 && building.isInBuilding(pos))
             {
-                event.setResult(Event.Result.DENY);
+                event.setResult(MobDespawnEvent.PositionCheck.Result.FAIL);
                 return;
             }
         }
@@ -485,7 +377,7 @@ public class EventHandler
                 final ItemStack stack = player.getInventory().getItem(i);
                 if (stack.getItem() instanceof ItemBannerRallyGuards)
                 {
-                    ItemBannerRallyGuards.broadcastPlayerToRally(stack, player.level, new EntityLocation(player.getUUID()));
+                    ItemBannerRallyGuards.broadcastPlayerToRally(stack, player.level(), new EntityLocation(player.getUUID()));
                 }
             }
         }
@@ -518,21 +410,21 @@ public class EventHandler
     {
         if (MineColonies.getConfig().getServer().pvp_mode.get() && newChunkPos != null)
         {
-            if (entityCitizen.level == null || !WorldUtil.isEntityChunkLoaded(entityCitizen.level, new ChunkPos(newChunkPos.x, newChunkPos.z)))
+            if (entityCitizen.level() == null || !WorldUtil.isEntityChunkLoaded(entityCitizen.level(), new ChunkPos(newChunkPos.x(), newChunkPos.z())))
             {
                 return;
             }
 
             if (entityCitizen.getCitizenJobHandler().getColonyJob() instanceof AbstractJobGuard)
             {
-                final Level world = entityCitizen.getCommandSenderWorld();
+                final Level world = entityCitizen.level();
 
-                final LevelChunk chunk = world.getChunk(newChunkPos.x, newChunkPos.z);
+                final LevelChunk chunk = world.getChunk(newChunkPos.x(), newChunkPos.z());
                 final int owningColony = ColonyUtils.getOwningColony(chunk);
                 if (owningColony != NO_COLONY_ID
                       && entityCitizen.getCitizenColonyHandler().getColonyId() != owningColony)
                 {
-                    final IColony colony = IColonyManager.getInstance().getColonyByWorld(owningColony, entityCitizen.level);
+                    final IColony colony = IColonyManager.getInstance().getColonyByWorld(owningColony, entityCitizen.level());
                     if (colony != null)
                     {
                         colony.addGuardToAttackers(entityCitizen, ((IGuardBuilding) entityCitizen.getCitizenColonyHandler().getWorkBuilding()).getPlayerToFollowOrRally());
@@ -560,14 +452,15 @@ public class EventHandler
         if (event.getState().getBlock() instanceof SpawnerBlock)
         {
             final BlockEntity spawner = event.getLevel().getBlockEntity(event.getPos());
-            if (spawner instanceof SpawnerBlockEntity spawnerBE && spawnerBE.getSpawner().nextSpawnData != null)
+            if (spawner instanceof SpawnerBlockEntity spawnerBE && ((MiscBaseSpawnerAccessor) spawnerBE.getSpawner()).minecolonies$misc$getNextSpawnData() != null)
             {
+                final SpawnData nextSpawnData = ((MiscBaseSpawnerAccessor) spawnerBE.getSpawner()).minecolonies$misc$getNextSpawnData();
                 final IColony colony = IColonyManager.getInstance()
-                                         .getColonyByDimension(spawnerBE.getSpawner().nextSpawnData.getEntityToSpawn().getInt(TAG_COLONY_ID),
+                                         .getColonyByDimension(nextSpawnData.getEntityToSpawn().getIntOr(TAG_COLONY_ID, 0),
                     world.dimension());
                 if (colony != null)
                 {
-                    colony.getEventManager().onTileEntityBreak(spawnerBE.getSpawner().nextSpawnData.getEntityToSpawn().getInt(TAG_EVENT_ID), spawner);
+                    colony.getEventManager().onTileEntityBreak(nextSpawnData.getEntityToSpawn().getIntOr(TAG_EVENT_ID, 0), spawner);
                 }
             }
         }
@@ -607,7 +500,7 @@ public class EventHandler
             }
         }
 
-        if (world.getBlockState(event.getPos()).getBlock().isBed(world.getBlockState(event.getPos()), world, event.getPos(), player))
+        if (world.getBlockState(event.getPos()).getBlock() instanceof BedBlock)
         {
             final IColony colony = IColonyManager.getInstance().getColonyByPosFromWorld(world, bedBlockPos);
             //Checks to see if player tries to sleep in a bed belonging to a Citizen, cancels the event, and Notifies Player that bed is occupied
@@ -648,11 +541,12 @@ public class EventHandler
                 if (!(player.isCreative() && player.isShiftKeyDown()))
                 {
                     final ItemStack stack = event.getItemStack();
-                    if (!stack.isEmpty() && !world.isClientSide)
+                    if (!stack.isEmpty() && !world.isClientSide())
                     {
-                        Network.getNetwork()
-                          .sendToPlayer(new OpenSuggestionWindowMessage(block.defaultBlockState().setValue(AbstractBlockHut.FACING,
-                            event.getEntity().getDirection()), event.getPos().relative(event.getFace()), stack), (ServerPlayer) player);
+                        new OpenSuggestionWindowMessage(
+                            block.defaultBlockState().setValue(AbstractBlockHut.FACING, event.getEntity().getDirection()),
+                            event.getPos().relative(event.getFace()),
+                            stack).sendToPlayer((ServerPlayer) player);
                     }
                     event.setCanceled(true);
                 }
@@ -672,7 +566,8 @@ public class EventHandler
     private static boolean playerRightClickInteract(@NotNull final Player player, final Level world, final BlockPos pos)
     {
         return !player.isShiftKeyDown() || player.getMainHandItem() == null || player.getMainHandItem().getItem() == null
-                 || player.getMainHandItem().getItem().doesSneakBypassUse(player.getMainHandItem(), world, pos, player);
+                 // FABRIC-PORT: NeoForge's IItemExtension#doesSneakBypassUse does not exist on Fabric (default was false).
+                 || false;
     }
 
     /**
@@ -681,7 +576,7 @@ public class EventHandler
      * @param event  the event.
      * @param player the player causing it.
      */
-    private static void handleEventCancellation(@NotNull final PlayerInteractEvent event, @NotNull final Player player)
+    private static void handleEventCancellation(@NotNull final PlayerInteractEvent.RightClickBlock event, @NotNull final Player player)
     {
         final Block heldBlock = Block.byItem(event.getItemStack().getItem());
         if (heldBlock instanceof AbstractBlockHut || heldBlock instanceof BlockScarecrow)
@@ -755,7 +650,7 @@ public class EventHandler
     /**
      * Gets called when world loads. Calls {@link ColonyManager#onWorldLoad(Level)})}
      *
-     * @param event {@link net.minecraftforge.event.level.LevelEvent.Load}
+     * @param event {@link com.ldtteam.shim.neoforge.event.level.LevelEvent.Load}
      */
     @SubscribeEvent(priority = HIGHEST)
     public static void onWorldLoad(@NotNull final LevelEvent.Load event)
@@ -786,7 +681,7 @@ public class EventHandler
     /**
      * Gets called when world unloads. Calls {@link ColonyManager#onWorldLoad(Level)}
      *
-     * @param event {@link net.minecraftforge.event.level.LevelEvent.Unload}
+     * @param event {@link com.ldtteam.shim.neoforge.event.level.LevelEvent.Unload}
      */
     @SubscribeEvent
     public static void onWorldUnload(@NotNull final LevelEvent.Unload event)
@@ -802,6 +697,22 @@ public class EventHandler
      *
      * @param event the event to handle
      */
+    /**
+     * Deactivate a rally banner when it is dropped.
+     * FABRIC-PORT: replaces NeoForge's IItemExtension#onDroppedByPlayer hook.
+     *
+     * @param event the toss event.
+     */
+    @SubscribeEvent
+    public static void onItemToss(final com.ldtteam.shim.neoforge.event.entity.item.ItemTossEvent event)
+    {
+        final ItemStack stack = event.getEntity().getItem();
+        if (stack.getItem() instanceof com.minecolonies.core.items.ItemBannerRallyGuards banner)
+        {
+            banner.onDroppedByPlayer(stack, event.getPlayer());
+        }
+    }
+
     @SubscribeEvent
     public static void onCropTrample(BlockEvent.FarmlandTrampleEvent event)
     {
@@ -824,13 +735,13 @@ public class EventHandler
     public static void onEntityConverted(@NotNull final LivingConversionEvent.Pre event)
     {
         LivingEntity entity = event.getEntity();
-        if (entity instanceof ZombieVillager && event.getOutcome() == EntityType.VILLAGER)
+        if (entity instanceof ZombieVillager && event.getOutcome() == EntityTypes.VILLAGER)
         {
-            final Level world = entity.getCommandSenderWorld();
+            final Level world = entity.level();
             final IColony colony = IColonyManager.getInstance().getIColony(world, entity.blockPosition());
             if (colony != null && colony.getCommonBuildingManager().hasBuilding(ModBuildings.tavern.get().getRegistryName(), 1, false))
             {
-                if (ForgeEventFactory.canLivingConvert(entity, ModEntities.VISITOR, null))
+                if (EventHooks.canLivingConvert(entity, ModEntities.VISITOR, null))
                 {
                     final BlockPos tavernPos = colony.getServerBuildingManager().getRandomBuilding(b -> !b.getModulesByType(TavernBuildingModule.class).isEmpty());
                     if (tavernPos == null)
@@ -846,9 +757,9 @@ public class EventHandler
                         return;
                     }
                     event.setCanceled(true);
-
                     visitorData.triggerInteraction(new RecruitmentInteraction(Component.translatable(
-                      "com.minecolonies.coremod.gui.chat.recruitstorycured", visitorData.getName().split(" ")[0]), ChatPriority.IMPORTANT));
+                        "com.minecolonies.coremod.gui.chat.recruitstorycured", visitorData.getName().split(" ")[0]), ChatPriority.IMPORTANT));
+
                     visitorData.getEntity().ifPresent(e -> e.setPos(entity.getX(), entity.getY(), entity.getZ()));
                     if (!entity.isSilent())
                     {
@@ -862,9 +773,9 @@ public class EventHandler
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event)
+    public static void onServerTick(ServerTickEvent.Pre event)
     {
-        final double lastTickMs = event.getServer().tickTimes[event.getServer().getTickCount() % 100] * 1.0E-6D;
+        final double lastTickMs = event.getServer().getTickTimesNanos()[event.getServer().getTickCount() % 100] * 1.0E-6D;
         if (lastTickMs > 50)
         {
             TickRateStateMachine.slownessFactor = Mth.clamp(lastTickMs / 50, 1.0D, 5.0D);

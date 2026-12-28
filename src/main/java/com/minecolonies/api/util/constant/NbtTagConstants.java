@@ -14,8 +14,8 @@ public final class NbtTagConstants
     public static final String TAG_BUILDING_EXTENSIONS = "building_extensions";
     public static final String TAG_BUILDING_MODULES    = "building_modules";
     public static final String TAG_BUILDING            = "building";
-    public static final String TAG_BUILDINGS_CLAIM     = "buildingsClaim";
-    public static final String TAG_BUILDINGS_UNCLAIM   = "buildingUnclaim";
+    public static final String TAG_BUILDING_CLAIM      = "buildingClaim";
+    public static final String TAG_BUILDING_LIST_CLAIM = "buildingListClaim";
     public static final String TAG_CITIZENS            = "citizens";
     public static final String TAG_VISITORS            = "visitors";
     public static final String TAG_WORK                = "work";
@@ -31,6 +31,11 @@ public final class NbtTagConstants
     public static final String TAG_PRIO                = "prio";
     public static final String TAG_LAST_ONLINE         = "lastOnlineTime";
     public static final String TAG_SOUND_PROFILE       = "soundProfile";
+    public static final String TAG_CLAIM_DATA          = "colonyclaimdata";
+    public static final String TAG_CHUNK_CLAIM         = "chunkclaimdata";
+    public static final String TAG_CHUNK_POS           = "chunkpos";
+    public static final String STACK                   = "stack";
+    public static final String SLOT                    = "slot";
     public static final String TAG_CONNECTION_MANAGER  = "connectionmanager";
 
     /**
@@ -158,6 +163,11 @@ public final class NbtTagConstants
      * The tag to store the rotation of the building.
      */
     public static final String TAG_ROTATION = "rotation";
+
+    /**
+     * The tag to store the rotation and mirror of the building.
+     */
+    public static final String TAG_ROTATION_MIRROR = "rotMir";
 
     /**
      * The tag to store the md5 hash of the schematic.
@@ -468,9 +478,9 @@ public final class NbtTagConstants
     public static final String TAG_FLAG_PATTERNS = "colonyflag";
 
     /**
-     * Tag used by vanilla to store banner patterns
+     * Tag we use to store the patterns.
      */
-    public static final String TAG_BANNER_PATTERNS = "Patterns";
+    public static final String TAG_BANNER_PATTERNS = "cbpatterns";
 
     /**
      * Tag used by vanilla to store a single pattern in banner pattern-color pairs

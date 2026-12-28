@@ -8,13 +8,15 @@ import com.minecolonies.core.colony.events.raid.HordeRaidEvent;
 import com.minecolonies.core.entity.mobs.raider.norsemen.EntityNorsemenArcherRaider;
 import com.minecolonies.core.entity.mobs.raider.norsemen.EntityNorsemenChiefRaider;
 import com.minecolonies.core.entity.mobs.raider.norsemen.EntityShieldmaidenRaider;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.entity.ModEntities.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.RAID_NORSEMEN;
@@ -27,7 +29,7 @@ public class NorsemenRaidEvent extends HordeRaidEvent
     /**
      * This raids event id, registry entries use res locations as ids.
      */
-    public static final ResourceLocation NORSEMEN_RAID_EVENT_TYPE_ID = new ResourceLocation(Constants.MOD_ID, "norsemen_raid");
+    public static final Identifier NORSEMEN_RAID_EVENT_TYPE_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "norsemen_raid");
 
     public NorsemenRaidEvent(IColony colony)
     {
@@ -35,7 +37,7 @@ public class NorsemenRaidEvent extends HordeRaidEvent
     }
 
     @Override
-    public ResourceLocation getEventTypeID()
+    public Identifier getEventTypeID()
     {
         return NORSEMEN_RAID_EVENT_TYPE_ID;
     }
@@ -121,11 +123,11 @@ public class NorsemenRaidEvent extends HordeRaidEvent
      * @param compound NBTcompound with saved values
      * @return the raid event.
      */
-    public static NorsemenRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound)
+    public static NorsemenRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         NorsemenRaidEvent
           event = new NorsemenRaidEvent(colony);
-        event.deserializeNBT(compound);
+        event.deserializeNBT(provider, compound);
         return event;
     }
 
@@ -150,6 +152,6 @@ public class NorsemenRaidEvent extends HordeRaidEvent
     @Override
     protected MutableComponent getDisplayName()
     {
-        return Component.translatable(RAID_NORSEMEN);
+        return Component.translatableEscape(RAID_NORSEMEN);
     }
 }

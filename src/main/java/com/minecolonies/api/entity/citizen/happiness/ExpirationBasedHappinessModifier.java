@@ -2,7 +2,9 @@ package com.minecolonies.api.entity.citizen.happiness;
 
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 
@@ -77,17 +79,17 @@ public final class ExpirationBasedHappinessModifier extends AbstractHappinessMod
     }
 
     @Override
-    public void read(final CompoundTag compoundNBT, final boolean persist)
+    public void read(@NotNull final HolderLookup.Provider provider, final CompoundTag compoundNBT, final boolean persist)
     {
-        super.read(compoundNBT, persist);
-        this.days = compoundNBT.getInt(TAG_DAY);
-        this.period = compoundNBT.getInt(TAG_PERIOD);
+        super.read(provider, compoundNBT, persist);
+        this.days = compoundNBT.getIntOr(TAG_DAY, 0);
+        this.period = compoundNBT.getIntOr(TAG_PERIOD, 0);
     }
 
     @Override
-    public void write(final CompoundTag compoundNBT, final boolean persist)
+    public void write(@NotNull final HolderLookup.Provider provider, final CompoundTag compoundNBT, final boolean persist)
     {
-        super.write(compoundNBT, persist);
+        super.write(provider, compoundNBT, persist);
         compoundNBT.putString(NbtTagConstants.TAG_MODIFIER_TYPE, HappinessRegistry.EXPIRATION_MODIFIER.toString());
         compoundNBT.putInt(TAG_DAY, days);
         compoundNBT.putInt(TAG_PERIOD, period);

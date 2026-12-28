@@ -41,7 +41,7 @@ public class PathJobMoveToLocation extends AbstractPathJob implements IDestinati
         super(world, start, end, new PathResult<PathJobMoveToLocation>(), entity);
 
         maxNodes += range;
-        this.destination = new BlockPos(end);
+        this.destination = end.immutable();
 
         extraNodes = 4;
     }
@@ -97,8 +97,8 @@ public class PathJobMoveToLocation extends AbstractPathJob implements IDestinati
 
         if (atDest)
         {
-            atDest = SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
-                == SurfaceType.WALKABLE;
+            atDest = SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                       == SurfaceType.WALKABLE;
         }
 
         return atDest;

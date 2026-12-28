@@ -10,8 +10,12 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.entity.ai.statemachine.AITarget;
 import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
-import com.minecolonies.api.util.*;
-import com.minecolonies.core.Network;
+import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.util.InventoryUtils;
+import com.minecolonies.api.util.StatsUtil;
+
+import com.minecolonies.api.util.Tuple;
+import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingHospital;
 import com.minecolonies.core.colony.interactionhandling.StandardInteraction;
 import com.minecolonies.core.colony.jobs.JobHealer;
@@ -24,13 +28,14 @@ import com.minecolonies.core.network.messages.client.StreamParticleEffectMessage
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState.*;
-import static com.minecolonies.api.util.constant.StatisticsConstants.NUM_DISEASES_TREATED;
 import static com.minecolonies.api.util.constant.TranslationConstants.PATIENT_FULL_INVENTORY;
+import static com.minecolonies.api.util.constant.StatisticsConstants.DISEASES_TREATED;
+import static com.minecolonies.api.util.constant.StatisticsConstants.NUM_DISEASES_TREATED;
+
 
 /**
  * Healer AI class.
@@ -148,8 +153,7 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
 
                 if (citizen.getInventoryCitizen().hasSpace())
                 {
-                    if (hasCureInInventory(disease, worker.getInventoryCitizen()) ||
-                          hasCureInInventory(disease, building.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseGet(null)))
+                    if (hasCureInInventory(disease, worker.getInventoryCitizen()) || hasCureInInventory(disease, building.getItemHandlerCap()))
                     {
                         this.currentPatient = patient;
                         return CURE;
@@ -159,10 +163,9 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
                     final ImmutableList<IRequest<? extends Stack>> completed = building.getCompletedRequestsOfType(worker.getCitizenData(), TypeToken.of(Stack.class));
                     for (final ItemStorage cure : disease.cureItems())
                     {
-                        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), Disease.hasCureItem(cure)))
+                        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Disease.hasCureItem(cure)))
                         {
-                            if (InventoryUtils.getItemCount(building.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseGet(null),
-                              Disease.hasCureItem(cure)) >= cure.getAmount())
+                            if (InventoryUtils.getCountFromBuilding(building, Disease.hasCureItem(cure)) >= cure.getAmount())
                             {
                                 needsCurrently = new Tuple<>(Disease.hasCureItem(cure), cure.getAmount());
                                 return GATHERING_REQUIRED_MATERIALS;
@@ -194,7 +197,7 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
                 }
                 else
                 {
-                    data.triggerInteraction(new StandardInteraction(Component.translatable(PATIENT_FULL_INVENTORY), ChatPriority.BLOCKING));
+                    data.triggerInteraction(new StandardInteraction(Component.translatableEscape(PATIENT_FULL_INVENTORY), ChatPriority.BLOCKING));
                 }
             }
 
@@ -271,8 +274,8 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
 
         for (final ItemStorage cure : disease.cureItems())
         {
-            if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), Disease.hasCureItem(cure))
-                  && !InventoryUtils.hasItem(building.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseGet(null), Disease.hasCureItem(cure)))
+            if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Disease.hasCureItem(cure))
+                  && InventoryUtils.getCountFromBuilding(building, Disease.hasCureItem(cure)) <= 0)
             {
                 boolean hasRequest = false;
                 for (final IRequest<? extends Stack> request : list)
@@ -339,11 +342,11 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
 
         if (!hasCureInInventory(disease, worker.getInventoryCitizen()))
         {
-            if (hasCureInInventory(disease, building.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseGet(null)))
+            if (hasCureInInventory(disease, building.getItemHandlerCap()))
             {
                 for (final ItemStorage cure : disease.cureItems())
                 {
-                    if (InventoryUtils.getItemCount(worker.getInventoryCitizen(), Disease.hasCureItem(cure)) < cure.getAmount())
+                    if (InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), Disease.hasCureItem(cure)) < cure.getAmount())
                     {
                         needsCurrently = new Tuple<>(Disease.hasCureItem(cure), 1);
                         return GATHERING_REQUIRED_MATERIALS;
@@ -358,15 +361,19 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
         {
             for (final ItemStorage cure : disease.cureItems())
             {
-                if (InventoryUtils.getItemCount(citizen.getInventoryCitizen(), Disease.hasCureItem(cure)) < cure.getAmount())
+                if (InventoryUtils.getItemCountInItemHandler(citizen.getInventoryCitizen(), Disease.hasCureItem(cure)) < cure.getAmount())
                 {
                     if (!citizen.getInventoryCitizen().hasSpace())
                     {
-                        data.triggerInteraction(new StandardInteraction(Component.translatable(PATIENT_FULL_INVENTORY), ChatPriority.BLOCKING));
+                        data.triggerInteraction(new StandardInteraction(Component.translatableEscape(PATIENT_FULL_INVENTORY), ChatPriority.BLOCKING));
                         currentPatient = null;
                         return DECIDE;
                     }
-                    InventoryUtils.transfer(worker.getInventoryCitizen(), citizen.getInventoryCitizen(), Disease.hasCureItem(cure), cure.getAmount());
+                    InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoNextFreeSlotInItemHandler(
+                      worker.getInventoryCitizen(),
+                      Disease.hasCureItem(cure),
+                      cure.getAmount(), citizen.getInventoryCitizen()
+                    );
                 }
             }
         }
@@ -407,19 +414,11 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
         progressTicks++;
         if (progressTicks < MAX_PROGRESS_TICKS)
         {
-            Network.getNetwork().sendToTrackingEntity(
-              new StreamParticleEffectMessage(
-                worker.position().add(0, 2, 0),
-                citizen.position(),
-                ParticleTypes.HEART,
-                progressTicks % MAX_PROGRESS_TICKS,
-                MAX_PROGRESS_TICKS), worker);
+            new StreamParticleEffectMessage(worker.position().add(0, 2, 0), citizen.position(), ParticleTypes.HEART, progressTicks % MAX_PROGRESS_TICKS, MAX_PROGRESS_TICKS)
+                .sendToTrackingEntity(worker);
 
-            Network.getNetwork().sendToTrackingEntity(
-              new CircleParticleEffectMessage(
-                worker.position().add(0, 2, 0),
-                ParticleTypes.HEART,
-                progressTicks), worker);
+            new CircleParticleEffectMessage(worker.position().add(0, 2, 0), ParticleTypes.HEART, progressTicks)
+                .sendToTrackingEntity(worker);
 
             return getState();
         }
@@ -442,12 +441,6 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
     {
         if (playerToHeal == null)
         {
-            return DECIDE;
-        }
-
-        if (playerToHeal.blockPosition().distSqr(building.getPosition()) > 50 * 50)
-        {
-            playerToHeal = null;
             return DECIDE;
         }
 
@@ -486,11 +479,8 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
             return getState();
         }
 
-        Network.getNetwork().sendToTrackingEntity(
-          new CircleParticleEffectMessage(
-            remotePatient.getEntity().get().position(),
-            ParticleTypes.HEART,
-            1), worker);
+        new CircleParticleEffectMessage(remotePatient.getEntity().get().position(), ParticleTypes.HEART, 1)
+            .sendToTrackingEntity(worker);
 
         citizen.heal(citizen.getMaxHealth() - citizen.getHealth() - 5 - building.getBuildingLevel());
         citizen.markDirty(10);
@@ -522,7 +512,7 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
     {
         for (final ItemStorage cure : disease.cureItems())
         {
-            if (InventoryUtils.getItemCount(handler, Disease.hasCureItem(cure)) < cure.getAmount())
+            if (InventoryUtils.getItemCountInItemHandler(handler, Disease.hasCureItem(cure)) < cure.getAmount())
             {
                 return false;
             }

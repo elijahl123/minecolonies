@@ -9,15 +9,17 @@ import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.MathUtils;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.ItemListModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -104,26 +106,24 @@ public class BuildingFlorist extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        final ListTag compostBinTagList = compound.getList(TAG_PLANTGROUND, Tag.TAG_COMPOUND);
+        super.deserializeNBT(provider, compound);
+        final ListTag compostBinTagList = compound.getListOrEmpty(TAG_PLANTGROUND);
         for (int i = 0; i < compostBinTagList.size(); ++i)
         {
-            plantGround.add(NbtUtils.readBlockPos(compostBinTagList.getCompound(i).getCompound(TAG_POS)));
+            plantGround.add(NBTUtils.readBlockPos(compostBinTagList.get(i)));
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         @NotNull final ListTag compostBinTagList = new ListTag();
         for (@NotNull final BlockPos entry : plantGround)
         {
-            @NotNull final CompoundTag compostBinCompound = new CompoundTag();
-            compostBinCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            compostBinTagList.add(compostBinCompound);
+            compostBinTagList.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_PLANTGROUND, compostBinTagList);
 
@@ -176,7 +176,7 @@ public class BuildingFlorist extends AbstractBuilding
                          .collect(Collectors.toSet());
             case 2:
                 return IColonyManager.getInstance().getCompatibilityManager().getCopyOfPlantables().stream()
-                         .filter(itemStorage -> itemStorage.getItemStack().is(ItemTags.SMALL_FLOWERS))
+                         .filter(itemStorage -> itemStorage.getItemStack().is(net.minecraft.tags.BlockItemTags.SMALL_FLOWERS.item()))
                          .collect(Collectors.toSet());
             case 3:
             case 4:

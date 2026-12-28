@@ -11,9 +11,10 @@ import com.minecolonies.api.colony.jobs.registry.IJobRegistry;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,13 +24,12 @@ public final class JobDataManager implements IJobDataManager
 {
     @Nullable
     @Override
-    public IJob<?> createFrom(
-      final ICitizenData citizen, @NotNull final CompoundTag compound)
+    public IJob<?> createFrom(final ICitizenData citizen, @NotNull final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
-        String jobTypeName = compound.getString(NbtTagConstants.TAG_JOB_TYPE);
+        String jobTypeName = compound.getStringOr(NbtTagConstants.TAG_JOB_TYPE, "");
 
-        final ResourceLocation jobType =
-          compound.contains(NbtTagConstants.TAG_JOB_TYPE) ? new ResourceLocation(jobTypeName) : ModJobs.PLACEHOLDER_ID;
+        final Identifier jobType =
+          compound.contains(NbtTagConstants.TAG_JOB_TYPE) ? Identifier.parse(jobTypeName) : ModJobs.PLACEHOLDER_ID;
 
         if (jobType == null)
         {
@@ -37,21 +37,21 @@ public final class JobDataManager implements IJobDataManager
             return null;
         }
 
-        JobEntry jobEntry = IJobRegistry.getInstance().getValue(jobType);
+        Optional<JobEntry> jobEntry = IJobRegistry.getInstance().getOptional(jobType);
 
-        if (jobEntry == null)
+        if (jobEntry == null || jobEntry.isEmpty())
         {
             Log.getLogger().error(String.format("Unknown job entry for type '%s'.", jobTypeName), new Exception());
             return null;
         }
 
-        final IJob<?> job = Optional.ofNullable(jobEntry).map(r -> r.produceJob(citizen)).orElse(null);
+        final IJob<?> job = Optional.ofNullable(jobEntry.get()).map(r -> r.produceJob(citizen)).orElse(null);
 
         if (job != null)
         {
             try
             {
-                job.deserializeNBT(compound);
+                job.deserializeNBT(provider, compound);
             }
             catch (final RuntimeException ex)
             {
@@ -70,9 +70,9 @@ public final class JobDataManager implements IJobDataManager
 
     @Override
     public IJobView createViewFrom(
-      final IColonyView colony, final ICitizenDataView citizenDataView, final FriendlyByteBuf networkBuffer)
+      final IColonyView colony, final ICitizenDataView citizenDataView, final RegistryFriendlyByteBuf networkBuffer)
     {
-        final ResourceLocation jobName = new ResourceLocation(networkBuffer.readUtf(32767));
+        final Identifier jobName = Identifier.parse(networkBuffer.readUtf(32767));
         final JobEntry entry = IJobRegistry.getInstance().getValue(jobName);
 
         if (entry == null)

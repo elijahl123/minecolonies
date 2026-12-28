@@ -7,10 +7,10 @@ import com.minecolonies.api.colony.permissions.IPermissions;
 import com.minecolonies.api.colony.requestsystem.manager.IRequestManager;
 import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.workorders.IWorkOrderView;
-import com.minecolonies.api.network.IMessage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -126,13 +126,11 @@ public interface IColonyView extends IColony
     /**
      * Populate a ColonyView from the network data.
      *
-     * @param buf               {@link FriendlyByteBuf} to read from.
+     * @param buf               {@link RegistryFriendlyByteBuf} to read from.
      * @param isNewSubscription Whether this is a new subscription of not.
-     * @param world             the world it is in.
      * @return null == no response.
      */
-    @Nullable
-    IMessage handleColonyViewMessage(@NotNull FriendlyByteBuf buf, @NotNull Level world, boolean isNewSubscription);
+    void handleColonyViewMessage(@NotNull RegistryFriendlyByteBuf buf, boolean isNewSubscription);
 
     /**
      * Update permissions.
@@ -140,8 +138,7 @@ public interface IColonyView extends IColony
      * @param buf buffer containing permissions.
      * @return null == no response
      */
-    @Nullable
-    IMessage handlePermissionsViewMessage(@NotNull FriendlyByteBuf buf);
+    void handlePermissionsViewMessage(@NotNull RegistryFriendlyByteBuf buf);
 
     /**
      * Update a ColonyView's workOrders given a network data ColonyView update packet. This uses a full-replacement - workOrders do not get updated and are instead overwritten.
@@ -149,8 +146,7 @@ public interface IColonyView extends IColony
      * @param buf Network data.
      * @return null == no response.
      */
-    @Nullable
-    IMessage handleColonyViewWorkOrderMessage(FriendlyByteBuf buf);
+    void handleColonyViewWorkOrderMessage(RegistryFriendlyByteBuf buf);
 
     /**
      * Update a ColonyView's citizens given a network data ColonyView update packet. This uses a full-replacement - citizens do not get updated and are instead overwritten.
@@ -159,22 +155,21 @@ public interface IColonyView extends IColony
      * @param buf Network data.
      * @return null == no response.
      */
-    @Nullable
-    IMessage handleColonyViewCitizensMessage(int id, FriendlyByteBuf buf);
+    void handleColonyViewCitizensMessage(int id, RegistryFriendlyByteBuf buf);
 
     /**
      * Handles visitor view messages
      * @param refresh if all need to be refreshed.
      * @param visitorViewData the new data to set
      */
-    void handleColonyViewVisitorMessage(final FriendlyByteBuf visitorViewData, final boolean refresh);
+    void handleColonyViewVisitorMessage(final RegistryFriendlyByteBuf visitorViewData, final boolean refresh);
 
     /**
      * Handles animal view messages
      * @param refresh if all need to be refreshed.
      * @param animalViewData the new data to set
      */
-    void handleColonyViewAnimalMessage(final FriendlyByteBuf animalViewData, final boolean refresh);
+    void handleColonyViewAnimalMessage(final RegistryFriendlyByteBuf animalViewData, final boolean refresh);
 
     /**
      * Remove a citizen from the ColonyView.
@@ -182,8 +177,7 @@ public interface IColonyView extends IColony
      * @param citizen citizen ID.
      * @return null == no response.
      */
-    @Nullable
-    IMessage handleColonyViewRemoveCitizenMessage(int citizen);
+    void handleColonyViewRemoveCitizenMessage(int citizen);
 
     /**
      * Remove a workOrder from the ColonyView.
@@ -191,14 +185,13 @@ public interface IColonyView extends IColony
      * @param workOrderId id of the workOrder.
      * @return null == no response
      */
-    @Nullable
-    IMessage handleColonyViewRemoveWorkOrderMessage(int workOrderId);
+    void handleColonyViewRemoveWorkOrderMessage(int workOrderId);
 
     /**
      * Handle the colony view research manager updating.
      * @param compoundTag the tag to update the research manager with.
      */
-    void handleColonyViewResearchManagerUpdate(CompoundTag compoundTag);
+    void handleColonyViewResearchManagerUpdate(@NotNull final HolderLookup.Provider provider, CompoundTag compoundTag);
 
     /**
      * Update a players permissions.

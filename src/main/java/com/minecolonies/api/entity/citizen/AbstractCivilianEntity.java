@@ -9,7 +9,9 @@ import com.minecolonies.core.entity.other.SittingEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.npc.Npc;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -71,23 +73,7 @@ public abstract class AbstractCivilianEntity extends AbstractFastMinecoloniesEnt
      */
     public abstract void setCitizenId(int id);
 
-    @Override
-    public boolean checkBedExists()
-    {
-        if (tickCount % 5 == randomVariance % 5)
-        {
-            return true;
-        }
-
-        if (getSleepingPos().isPresent())
-        {
-            final BlockPos pos = getSleepingPos().get();
-            final BlockState state = level.getBlockState(getSleepingPos().get());
-            return state.getBlock().isBed(state,level,pos,this);
-        }
-
-        return false;
-    }
+    // FABRIC-PORT: LivingEntity#checkBedExists is private in 26.x (was made public via AT); vanilla's own check (AbstractBedBlock) is used now.
 
     @Override
     public void push(@NotNull final Entity entityIn)
@@ -112,7 +98,7 @@ public abstract class AbstractCivilianEntity extends AbstractFastMinecoloniesEnt
             getNavigation().stop();
             getLookControl().setLookAt(player);
 
-            playSoundAtCitizenWith(level, blockPosition(), GREETING, getCivilianData());
+            playSoundAtCitizenWith(level(), blockPosition(), GREETING, getCivilianData());
         }
     }
 
@@ -143,12 +129,6 @@ public abstract class AbstractCivilianEntity extends AbstractFastMinecoloniesEnt
         return "Enity: " + getDisplayName().getString() + " Type: [" + getClass().getSimpleName() + "] at pos: " + blockPosition() + " civilian id: " + id + " colony: " + colony;
     }
 
-    @Override
-    protected float getStandingEyeHeight(Pose pose, EntityDimensions dim)
-    {
-        return dim.height * 0.95f;
-    }
-
     /**
      * Prevent riding entities except ours.
      *
@@ -157,11 +137,11 @@ public abstract class AbstractCivilianEntity extends AbstractFastMinecoloniesEnt
      * @return true if successful.
      */
     @Override
-    public boolean startRiding(final @NotNull Entity entity, final boolean force)
+    public boolean startRiding(final @NotNull Entity entity, final boolean force, final boolean sendEventAndTriggers)
     {
         if (entity instanceof SittingEntity || entity instanceof MinecoloniesMinecart || entity instanceof ICitizenJobMount)
         {
-            return super.startRiding(entity, force);
+            return super.startRiding(entity, force, sendEventAndTriggers);
         }
         return false;
     }

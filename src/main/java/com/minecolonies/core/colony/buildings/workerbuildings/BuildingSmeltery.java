@@ -11,22 +11,25 @@ import com.minecolonies.api.crafting.*;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
 import com.minecolonies.core.colony.buildings.modules.settings.IntSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import com.minecolonies.core.colony.crafting.CustomRecipe;
-import com.minecolonies.core.util.FurnaceRecipes;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -60,7 +63,7 @@ public class BuildingSmeltery extends AbstractBuilding
     /**
      * Key for min remainder at warehouse.
      */
-    public static final ISettingKey<IntSetting> MIN = new SettingKey<>(IntSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "warehousemin"));
+    public static final ISettingKey<IntSetting> MIN = new SettingKey<>(IntSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "warehousemin"));
 
     /**
      * Instantiates a new smeltery building.
@@ -73,7 +76,7 @@ public class BuildingSmeltery extends AbstractBuilding
         super(c, l);
         keepX.put(IColonyManager.getInstance().getCompatibilityManager()::isOre, new Tuple<>(Integer.MAX_VALUE, true));
         keepX.put(stack -> !ItemStackUtils.isEmpty(stack)
-                             && (stack.getItem() instanceof SwordItem || stack.getItem() instanceof DiggerItem || stack.getItem() instanceof ArmorItem)
+                             && (com.minecolonies.core.colony.ItemCompat.isSword(stack) || com.minecolonies.core.colony.ItemCompat.isDigger(stack) || com.minecolonies.core.colony.ItemCompat.isArmor(stack))
           , new Tuple<>(STUFF_TO_KEEP, true));
     }
 
@@ -126,7 +129,7 @@ public class BuildingSmeltery extends AbstractBuilding
             {
                 if (ItemStackUtils.IS_SMELTABLE.and(compatibility::isOre).and(s -> !compatibility.isBreakableOre(s)).test(stack))
                 {
-                    final ItemStack output = FurnaceRecipes.getInstance().getSmeltingResult(stack);
+                    final ItemStack output = IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes().getSmeltingResult(stack);
                     recipes.add(createSmeltingRecipe(stack, output, Blocks.FURNACE));
                 }
             }
@@ -152,21 +155,21 @@ public class BuildingSmeltery extends AbstractBuilding
 
         @NotNull
         @Override
-        public List<ResourceLocation> getAdditionalLootTables()
+        public List<ResourceKey<LootTable>> getAdditionalLootTables()
         {
-            final List<ResourceLocation> lootTables = new ArrayList<>(super.getAdditionalLootTables());
+            final List<ResourceKey<LootTable>> lootTables = new ArrayList<>(super.getAdditionalLootTables());
 
             //noinspection ConstantConditions
-            for (final Item input : ForgeRegistries.ITEMS.tags().getTag(ModTags.breakable_ore))
+            for (final Holder<Item> input : BuiltInRegistries.ITEM.getTagOrEmpty(ModTags.breakable_ore))
             {
-                lootTables.add(getLootTable(input));
+                lootTables.add(getLootTable(input.value()));
             }
 
             return lootTables;
         }
 
         @Override
-        protected boolean isPreTaughtRecipe(final IRecipeStorage storage, final Map<ResourceLocation, CustomRecipe> crafterRecipes)
+        protected boolean isPreTaughtRecipe(final IRecipeStorage storage, final Map<Identifier, CustomRecipe> crafterRecipes)
         {
             if (storage.getPrimaryOutput().isEmpty() && storage.getLootTable() != null)
             {
@@ -184,14 +187,14 @@ public class BuildingSmeltery extends AbstractBuilding
             final ICompatibilityManager compat = IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager();
 
             //noinspection ConstantConditions
-            for (final Item input : ForgeRegistries.ITEMS.tags().getTag(ModTags.breakable_ore))
+            for (final Holder<Item> input : BuiltInRegistries.ITEM.getTagOrEmpty(ModTags.breakable_ore))
             {
-                final ItemStack inputStack = input.getDefaultInstance();
+                final ItemStack inputStack = input.value().getDefaultInstance();
                 if (compat.isBreakableOre(inputStack))
                 {
                     recipes.add(GenericRecipe.builder()
                             .withInputs(List.of(List.of(inputStack)))
-                            .withLootTable(getLootTable(input))
+                            .withLootTable(getLootTable(input.value()))
                             .build());
                 }
             }
@@ -206,15 +209,15 @@ public class BuildingSmeltery extends AbstractBuilding
 
             final ICompatibilityManager compat = IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager();
 
-            for (final Item input : ForgeRegistries.ITEMS.tags().getTag(ModTags.breakable_ore))
+            for (final Holder<Item> input : BuiltInRegistries.ITEM.getTagOrEmpty(ModTags.breakable_ore))
             {
-                final ItemStack inputStack = input.getDefaultInstance();
+                final ItemStack inputStack = input.value().getDefaultInstance();
                 if (!compat.isBreakableOre(inputStack))
                 {
                     continue;
                 }
 
-                Block b = Block.byItem(input);
+                Block b = Block.byItem(input.value());
                 List<ItemStack> drops = Block.getDrops(b.defaultBlockState(), (ServerLevel) building.getColony().getWorld(), building.getID(), null);
                 for (ItemStack drop : drops)
                 {
@@ -227,7 +230,7 @@ public class BuildingSmeltery extends AbstractBuilding
                 final RecipeStorage tempRecipe = RecipeStorage.builder()
                         .withInputs(Collections.singletonList(new ItemStorage(inputStack)))
                         .withSecondaryOutputs(drops)    // this is just a display example
-                        .withLootTable(getLootTable(input))
+                        .withLootTable(getLootTable(input.value()))
                         .build();
                 IToken<?> token = IColonyManager.getInstance().getRecipeManager().checkOrAddRecipe(tempRecipe);
                 this.addRecipeToList(token, false);
@@ -241,17 +244,17 @@ public class BuildingSmeltery extends AbstractBuilding
             int fortuneLevel = building.getBuildingLevel() - 1;
             if (fortuneLevel > 0)
             {
-                pick.enchant(Enchantments.BLOCK_FORTUNE, fortuneLevel);
+                pick.enchant(Utils.getRegistryValue(Enchantments.FORTUNE, worker.level()), fortuneLevel);
             }
             return pick;
         }
 
-        protected ResourceLocation getLootTable(Item item)
+        protected ResourceKey<LootTable> getLootTable(Item item)
         {
             if (item instanceof BlockItem)
             {
                 Block itemBlock = Block.byItem(item);
-                return itemBlock.getLootTable();
+                return itemBlock.getLootTable().orElse(null);
             }
             return null;
         }

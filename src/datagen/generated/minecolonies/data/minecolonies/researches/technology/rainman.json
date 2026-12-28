@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:salmon_bucket",
-      "quantity": 27
+      "count": 27,
+      "item": "minecraft:salmon_bucket"
     }
   ],
   "effects": [

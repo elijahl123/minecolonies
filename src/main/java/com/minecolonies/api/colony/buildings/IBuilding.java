@@ -20,16 +20,18 @@ import com.minecolonies.api.colony.requestsystem.resolver.IRequestResolverProvid
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.inventory.api.CombinedItemHandler;
+import com.minecolonies.api.items.component.BuildingId;
 import com.minecolonies.core.util.SortingUtils;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.util.Tuple;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -153,10 +155,10 @@ public interface IBuilding extends IBuildingContainer, IBuildingModuleContainer,
     /**
      * Serializes to view.
      *
-     * @param buf      FriendlyByteBuf to write to.
+     * @param buf      RegistryFriendlyByteBuf to write to.
      * @param fullSync Whether it's a full sync
      */
-    void serializeToView(@NotNull FriendlyByteBuf buf, final boolean fullSync);
+    void serializeToView(@NotNull RegistryFriendlyByteBuf buf, final boolean fullSync);
 
     /**
      * Set the custom building name of the building.
@@ -259,6 +261,16 @@ public interface IBuilding extends IBuildingContainer, IBuildingModuleContainer,
      * @return a list of objects which should be kept.
      */
     Map<Predicate<ItemStack>, Tuple<Integer, Boolean>> getRequiredItemsAndAmount();
+
+    /**
+     * Try to transfer a stack to one of the inventories of the building and force the transfer.
+     *
+     * @param stack the stack to transfer.
+     * @param world the world to do it in.
+     * @return the itemStack which has been replaced or the itemStack which could not be transfered
+     */
+    @Nullable
+    ItemStack forceTransferStack(ItemStack stack, Level world);
 
     /**
      * Create a request for a citizen.
@@ -498,12 +510,23 @@ public interface IBuilding extends IBuildingContainer, IBuildingModuleContainer,
     }
 
     /**
+     * Saves reference of this building and colony to given itemStack.
+     */
+    default void writeToItemStack(final ItemStack stack)
+    {
+        getColony().writeToItemStack(stack);
+        new BuildingId(getID()).writeToItemStack(stack);
+    }
+
+    /**
      * Gets the list of tags, and finds all locations registered there.
      * @param tagName the name of the tag to query
      * @return all the matching BlockPos, or an empty list if not found
      */
     @NotNull
     List<BlockPos> getLocationsFromTag(@NotNull final String tagName);
+
+
 
     /**
      * Checks if the building can be sorted.
@@ -516,12 +539,13 @@ public interface IBuilding extends IBuildingContainer, IBuildingModuleContainer,
 
     /**
      * Sort the inventory of this building using the given provider.
-     * The implementation of this method is usually a call to {@link SortingUtils#sort(CombinedItemHandler)}.
+     * The implementation of this method is usually a call to {@link SortingUtils#sort(HolderLookup.Provider, CombinedItemHandler)}.
+     * @param provider the provider to use for sorting.
      * @param inventoryHandler the inventory handler to sort.
      */
-    default public void sort(final CombinedItemHandler inventoryHandler)
+    default public void sort(@NotNull final HolderLookup.Provider provider, final CombinedItemHandler inventoryHandler)
     {
-        SortingUtils.sort(inventoryHandler);
+        SortingUtils.sort(provider, inventoryHandler);
     }
 
     /**

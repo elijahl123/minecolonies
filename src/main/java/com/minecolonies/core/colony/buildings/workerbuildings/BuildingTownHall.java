@@ -5,18 +5,16 @@ import com.ldtteam.blockui.views.BOWindow;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyView;
-import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.settings.ISettingKey;
 import com.minecolonies.api.colony.buildings.workerbuildings.ITownHall;
 import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView;
+import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView.MapEntry;
 import com.minecolonies.api.colony.colonyEvents.descriptions.IColonyEventDescription;
 import com.minecolonies.api.colony.colonyEvents.registry.ColonyEventDescriptionTypeRegistryEntry;
 import com.minecolonies.api.colony.permissions.PermissionEvent;
-import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.client.gui.townhall.WindowMainPage;
 import com.minecolonies.core.colony.Colony;
@@ -25,16 +23,15 @@ import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.settings.BoolSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
-import com.minecolonies.core.tileentities.TileEntityRack;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MapItem;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import org.jetbrains.annotations.NotNull;
 
@@ -66,26 +63,26 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
     /**
      * Citizen spawning.
      */
-    public static final ISettingKey<BoolSetting> MOVE_IN              = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "kidspawn"));
+    public static final ISettingKey<BoolSetting> MOVE_IN              = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "kidspawn"));
     /**
      * Enter leave messages.
      */
-    public static final ISettingKey<BoolSetting> ENTER_LEAVE_MESSAGES = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "enterleave"));
+    public static final ISettingKey<BoolSetting> ENTER_LEAVE_MESSAGES = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "enterleave"));
 
     /**
      * Automatic hiring mode.
      */
-    public static final ISettingKey<BoolSetting> AUTO_HIRING_MODE = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "autohiring"));
+    public static final ISettingKey<BoolSetting> AUTO_HIRING_MODE = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "autohiring"));
 
     /**
      * AUtomatic housing mode.
      */
-    public static final ISettingKey<BoolSetting> AUTO_HOUSING_MODE = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "autohousing"));
+    public static final ISettingKey<BoolSetting> AUTO_HOUSING_MODE = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "autohousing"));
 
     /**
      * Constructgion tape setting.
      */
-    public static final ISettingKey<BoolSetting> CONSTRUCTION_TAPE = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "tape"));
+    public static final ISettingKey<BoolSetting> CONSTRUCTION_TAPE = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "tape"));
 
     /**
      * Instantiates the building.
@@ -135,7 +132,7 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         super.serializeToView(buf, fullSync);
 
@@ -146,39 +143,35 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
             event.serialize(buf);
         }
 
-        colony.getEventDescriptionManager().serialize(buf);
+        List<IColonyEventDescription> colonyEvents = colony.getEventDescriptionManager().getEventDescriptions();
+        buf.writeInt(colonyEvents.size());
+        for (final IColonyEventDescription event : colonyEvents)
+        {
+            buf.writeUtf(event.getEventTypeId().getPath());
+            event.serialize(buf);
+        }
 
         final List<ItemStack> maps = new ArrayList<>();
-
-        for (final BlockPos pos : getContainers())
+        for (final ItemStack stack : InventoryUtils.getBuildingInventory(this))
         {
-            if (WorldUtil.isBlockLoaded(colony.getWorld(), pos))
+            if (!stack.isEmpty() && stack.getItem() == Items.FILLED_MAP)
             {
-                final BlockEntity entity = colony.getWorld().getBlockEntity(pos);
-                if (entity instanceof TileEntityRack)
-                {
-                    for (final ItemStorage storage : ((TileEntityRack) entity).getAllContent().keySet())
-                    {
-                        if (!storage.isEmpty() && storage.getItem() == Items.FILLED_MAP)
-                        {
-                            maps.add(storage.getItemStack());
-                        }
-                    }
-                }
+                maps.add(stack);
             }
         }
 
         final Level level = colony.getWorld();
 
-        final List<MapItemSavedData> mapDataList = new ArrayList<>();
+        final List<MapEntry> mapDataList = new ArrayList<>();
         for (final ItemStack stack : maps)
         {
             try
             {
+                final MapId mapId = stack.get(DataComponents.MAP_ID);
                 final MapItemSavedData mapData = MapItem.getSavedData(stack, level);
-                if (mapData != null)
+                if (mapData != null && mapData.scale == 0)
                 {
-                    mapDataList.add(mapData);
+                    mapDataList.add(new MapEntry(mapId, mapData));
                 }
             }
             catch (final Exception ex)
@@ -188,9 +181,9 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
         }
 
         buf.writeInt(mapDataList.size());
-        for (final MapItemSavedData mapData : mapDataList)
+        for (final MapEntry mapData : mapDataList)
         {
-            buf.writeNbt(mapData.save(new CompoundTag()));
+            MapEntry.STREAM_CODEC.encode(buf, mapData);
         }
     }
 
@@ -244,7 +237,7 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
         /**
          * List of mapdata.
          */
-        private List<MapItemSavedData> mapDataList = new ArrayList<>();
+        private List<MapEntry> mapDataList = new ArrayList<>();
 
         /**
          * Instantiates the view of the building.
@@ -265,7 +258,7 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
         }
 
         @Override
-        public void deserialize(@NotNull final FriendlyByteBuf buf)
+        public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
         {
             super.deserialize(buf);
 
@@ -281,7 +274,7 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
             final int colonyEventsSize = buf.readInt();
             for (int i = 0; i < colonyEventsSize; i++)
             {
-                final ResourceLocation eventTypeID = new ResourceLocation(MOD_ID, buf.readUtf());
+                final Identifier eventTypeID = Identifier.fromNamespaceAndPath(MOD_ID, buf.readUtf());
 
                 final ColonyEventDescriptionTypeRegistryEntry registryEntry = MinecoloniesAPIProxy.getInstance().getColonyEventDescriptionRegistry().getValue(eventTypeID);
                 if (registryEntry == null)
@@ -299,8 +292,7 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
             mapDataList.clear();
             for (int i = 0; i < size; i++)
             {
-                final MapItemSavedData mapData = MapItemSavedData.load(buf.readNbt());
-                mapDataList.add(mapData);
+                mapDataList.add(MapEntry.STREAM_CODEC.decode(buf));
             }
         }
 
@@ -322,11 +314,8 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
             return canPlayerUseTP;
         }
 
-        /**
-         * Getter for the mapdata.
-         * @return the original list.
-         */
-        public List<MapItemSavedData> getMapDataList()
+        @Override
+        public List<MapEntry> getMapDataList()
         {
             return mapDataList;
         }

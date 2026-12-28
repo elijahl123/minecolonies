@@ -1,71 +1,69 @@
 package com.minecolonies.core.network.messages.server.colony.building.fields;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries;
-import com.minecolonies.api.network.IMessage;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildingextensions.FarmField;
 import com.minecolonies.core.network.IRangeRestrictedPacket;
 import com.minecolonies.core.tileentities.TileEntityScarecrow;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 import java.util.Arrays;
 
+import static com.minecolonies.core.colony.buildingextensions.FarmField.DEFAULT_RANGE;
 import static com.minecolonies.core.colony.buildingextensions.FarmField.MAX_RANGE;
 
 /**
  * Message to change the farmer field plot size.
  */
-public class FarmFieldPlotResizeMessage implements IMessage, IRangeRestrictedPacket
+public class FarmFieldPlotResizeMessage extends AbstractServerPlayMessage implements IRangeRestrictedPacket
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "farm_field_plot_resize", FarmFieldPlotResizeMessage::new);
+
     /**
      * The new radius of the field plot.
      */
-    private int size;
+    private final int size;
 
     /**
      * The specified direction for the new radius.
      */
-    private Direction direction;
+    private final Direction direction;
 
     /**
      * The field position.
      */
-    private BlockPos position;
-
-    /**
-     * Forge default constructor
-     */
-    public FarmFieldPlotResizeMessage()
-    {
-        super();
-    }
+    private final BlockPos position;
 
     /**
      * @param size      the new radius of the field plot
      * @param direction the specified direction for the new radius
      * @param position  the field position.
      */
-    public FarmFieldPlotResizeMessage(int size, Direction direction, BlockPos position)
+    public FarmFieldPlotResizeMessage(final int size, final Direction direction, final BlockPos position)
     {
-        super();
+        super(TYPE);
         this.size = size;
         this.direction = direction;
         this.position = position;
     }
 
     @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player)
     {
-        if (!isInRange(ctxIn.getSender().blockPosition(), position))
+        if (!isInRange(player.blockPosition(), position))
         {
             return;
         }
 
-        final BlockEntity fieldBlock = ctxIn.getSender().level.getBlockEntity(position);
+        final BlockEntity fieldBlock = player.level().getBlockEntity(position);
         if (fieldBlock instanceof TileEntityScarecrow scarecrow)
         {
             final int currentSum = Arrays.stream(scarecrow.getFieldSize()).sum();
@@ -89,16 +87,16 @@ public class FarmFieldPlotResizeMessage implements IMessage, IRangeRestrictedPac
     }
 
     @Override
-    public void toBytes(final FriendlyByteBuf buf)
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
     {
         buf.writeInt(size);
         buf.writeInt(direction.get2DDataValue());
         buf.writeBlockPos(position);
     }
 
-    @Override
-    public void fromBytes(final FriendlyByteBuf buf)
+    protected FarmFieldPlotResizeMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         size = buf.readInt();
         direction = Direction.from2DDataValue(buf.readInt());
         position = buf.readBlockPos();

@@ -26,7 +26,6 @@ import com.minecolonies.core.util.WorkerUtil;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -255,7 +254,7 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
      */
     private boolean hasFish()
     {
-        return InventoryUtils.hasItem(getInventory(), item -> item.is(ItemTags.FISHES));
+        return InventoryUtils.hasItemInItemHandler(getInventory(), item -> item.is(ItemTags.FISHES));
     }
 
     /**
@@ -265,8 +264,8 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
      */
     private boolean hasRodButNotEquipped()
     {
-        return hasEquipmentWithLevel(ModEquipmentTypes.fishing_rod.get(), TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel())
-                 && !ItemStackUtils.isEmpty(worker.getMainHandItem())
+        return InventoryUtils.hasItemHandlerEquipmentWithLevel(getInventory(), ModEquipmentTypes.fishing_rod.get(), TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel())
+                 && worker.getMainHandItem() != null
                  && !ModEquipmentTypes.fishing_rod.get().checkIsEquipment(worker.getMainHandItem());
     }
 
@@ -415,7 +414,7 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
             {
                 if (worker.getCitizenData() != null)
                 {
-                    worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(WATER_TOO_FAR), ChatPriority.IMPORTANT));
+                    worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(WATER_TOO_FAR), ChatPriority.IMPORTANT));
                 }
             }
 
@@ -548,7 +547,7 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
      */
     private void throwRod()
     {
-        if (!world.isClientSide)
+        if (!world.isClientSide())
         {
             WorkerUtil.faceBlock(job.getWater().getA(), worker);
             world.playSound(null,
@@ -556,15 +555,16 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
               SoundEvents.FISHING_BOBBER_THROW,
               SoundSource.NEUTRAL,
               0.5F,
-              (float) (0.4D / (this.world.random.nextFloat() * 0.4D + 0.8D)));
-            this.entityFishHook = (NewBobberEntity) ModEntities.FISHHOOK.create(world);
-            this.entityFishHook.setAngler((EntityCitizen) worker,
-              EnchantmentHelper.getFishingLuckBonus(worker.getMainHandItem()),
-              (int) (5 + (getPrimarySkillLevel() / LURE_SPEED_DIVIDER) + EnchantmentHelper.getFishingSpeedBonus(worker.getMainHandItem())));
+              (float) (0.4D / (this.world.getRandom().nextFloat() * 0.4D + 0.8D)));
+
+            this.entityFishHook = new NewBobberEntity(ModEntities.FISHHOOK, worker, worker.level(),
+              EnchantmentHelper.getFishingLuckBonus((ServerLevel) worker.level(), worker.getMainHandItem(), worker),
+              (int) (5 + (getPrimarySkillLevel() / LURE_SPEED_DIVIDER) + EnchantmentHelper.getFishingTimeReduction((ServerLevel) worker.level(), worker.getMainHandItem(), worker)));
+
             world.addFreshEntity(this.entityFishHook);
         }
 
-        worker.swing(worker.getUsedItemHand());
+        worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);
     }
 
     /**
@@ -574,8 +574,8 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
      */
     private boolean isFishHookStuck()
     {
-        return (!entityFishHook.isInWater() && (entityFishHook.onGround() || entityFishHook.shouldStopFishing())) || !entityFishHook.isAlive()
-                 || entityFishHook.caughtEntity != null;
+        return (!entityFishHook.isInWater() && (entityFishHook.onGround() || entityFishHook.shouldStopFishing(worker))) || !entityFishHook.isAlive()
+                 || entityFishHook.getHookedEntity() != null;
     }
 
     /**
@@ -641,7 +641,8 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
      */
     private int getRodSlot()
     {
-        return InventoryUtils.getMatchingSlot(getInventory(), stack -> ItemStackUtils.hasEquipmentLevel(stack, ModEquipmentTypes.fishing_rod.get(), TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel()));
+        return InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(getInventory(), ModEquipmentTypes.fishing_rod.get(),
+          TOOL_LEVEL_WOOD_OR_GOLD, building.getMaxEquipmentLevel());
     }
 
     /**
@@ -678,8 +679,8 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
     {
         if (entityFishHook != null)
         {
-            worker.swing(worker.getUsedItemHand());
-            final int i = entityFishHook.getDamage();
+            worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+            final int i = entityFishHook.retrieve(worker.getMainHandItem());
             generateBonusLoot();
             CitizenItemUtils.damageItemInHand(worker, InteractionHand.MAIN_HAND, i);
             entityFishHook = null;
@@ -695,11 +696,10 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
                                      .withParameter(LootContextParams.ORIGIN, entityFishHook.position())
                                      .withParameter(LootContextParams.THIS_ENTITY, entityFishHook)
                                      .withParameter(LootContextParams.TOOL, worker.getMainHandItem())
-                                     .withParameter(LootContextParams.KILLER_ENTITY, worker)
                                      .withLuck((float) getPrimarySkillLevel())
                                      .create(LootContextParamSets.FISHING);
         final LootTable bonusLoot =
-          this.world.getServer().getLootData().getLootTable(ModLootTables.FISHERMAN_BONUS.getOrDefault(this.building.getBuildingLevel(), new ResourceLocation("")));
+          this.world.getServer().reloadableRegistries().getLootTable(ModLootTables.FISHERMAN_BONUS.get(this.building.getBuildingLevel()));
         final List<ItemStack> loot = bonusLoot.getRandomItems(context);
 
         for (final ItemStack itemstack : loot)
@@ -711,7 +711,7 @@ public class EntityAIWorkFisherman extends AbstractEntityAISkill<JobFisherman, B
             itementity.noPhysics = true;
             itementity.setDeltaMovement(d0 * 0.1D, d1 * 0.1D + Math.sqrt(Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2)) * 0.08D, d2 * 0.1D);
             this.world.addFreshEntity(itementity);
-            worker.level.addFreshEntity(new ExperienceOrb(worker.level,
+            worker.level().addFreshEntity(new ExperienceOrb(worker.level(),
               worker.getX(),
               worker.getY() + 0.5D,
               worker.getZ() + 0.5D,

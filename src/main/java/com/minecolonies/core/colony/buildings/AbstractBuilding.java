@@ -4,6 +4,7 @@ import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.google.common.reflect.TypeToken;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.minecolonies.api.MinecoloniesAPIProxy;
@@ -34,6 +35,7 @@ import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.colony.workorders.IWorkOrder;
 import com.minecolonies.api.colony.workorders.WorkOrderType;
 import com.minecolonies.api.crafting.ItemStorage;
+import com.minecolonies.api.items.component.HutBlockData;
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
 import com.minecolonies.api.util.*;
@@ -57,13 +59,14 @@ import com.minecolonies.core.util.ChunkDataHelper;
 import com.minecolonies.core.util.SchemAnalyzerUtil;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Tuple;
+import net.minecraft.resources.Identifier;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -72,11 +75,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.capabilities.ICapabilityProvider;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -84,6 +83,7 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import static com.minecolonies.api.colony.requestsystem.requestable.deliveryman.AbstractDeliverymanRequestable.MAX_BUILDING_PRIORITY;
 import static com.minecolonies.api.colony.requestsystem.requestable.deliveryman.AbstractDeliverymanRequestable.getMaxBuildingPriority;
 import static com.minecolonies.api.util.constant.BuildingConstants.CONST_DEFAULT_MAX_BUILDING_LEVEL;
 import static com.minecolonies.api.util.constant.BuildingConstants.NO_WORK_ORDER;
@@ -105,9 +105,9 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     /**
      * Breeding setting.
      */
-    public static final ISettingKey<BoolSetting> BREEDING = new SettingKey<>(BoolSetting.class, new ResourceLocation(MOD_ID, "breeding"));
+    public static final ISettingKey<BoolSetting> BREEDING = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "breeding"));
 
-    public static final ISettingKey<BoolSetting> USE_SHEARS = new SettingKey<>(BoolSetting.class, new ResourceLocation(Constants.MOD_ID, "useshears"));
+    public static final ISettingKey<BoolSetting> USE_SHEARS = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "useshears"));
 
     /**
      * Best possible standing pos score.
@@ -308,7 +308,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     {
         if (getBuildingLevel() == 0 && !hasParent())
         {
-            ChunkDataHelper.claimBuildingChunks(colony, true, getPosition(), getClaimRadius(getBuildingLevel()), getCorners());
+            ChunkDataHelper.claimBuildingChunks((Colony) colony, true, getPosition(), getClaimRadius(getBuildingLevel()), getCorners());
         }
     }
 
@@ -325,13 +325,13 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        loadRequestSystemFromNBT(compound);
+        super.deserializeNBT(provider, compound);
+        loadRequestSystemFromNBT(provider, compound);
         if (compound.contains(TAG_IS_BUILT))
         {
-            isBuilt = compound.getBoolean(TAG_IS_BUILT);
+            isBuilt = compound.getBooleanOr(TAG_IS_BUILT, false);
         }
         else if (getBuildingLevel() > 0)
         {
@@ -339,45 +339,45 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         }
         if (compound.contains(TAG_CUSTOM_NAME))
         {
-            this.customName = compound.getString(TAG_CUSTOM_NAME);
+            this.customName = compound.getStringOr(TAG_CUSTOM_NAME, "");
         }
         if (compound.contains(TAG_PRESTIGE))
         {
-            this.prestige = compound.getInt(TAG_PRESTIGE);
+            this.prestige = compound.getIntOr(TAG_PRESTIGE, 0);
         }
 
         if (compound.contains(TAG_BUILDING_MODULES))
         {
             for (IPersistentModule module : getModulesByType(IPersistentModule.class))
             {
-                if (compound.getCompound(TAG_BUILDING_MODULES).contains(module.getProducer().key))
+                if (compound.getCompoundOrEmpty(TAG_BUILDING_MODULES).contains(module.getProducer().key))
                 {
-                    module.deserializeNBT(compound.getCompound(TAG_BUILDING_MODULES).getCompound(module.getProducer().key));
+                    module.deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_BUILDING_MODULES).getCompoundOrEmpty(module.getProducer().key));
                 }
                 else
                 {
-                    module.deserializeNBT(compound);
+                    module.deserializeNBT(provider, compound);
                 }
             }
         }
         else
         {
-            getModulesByType(IPersistentModule.class).forEach(module -> module.deserializeNBT(compound));
+            getModulesByType(IPersistentModule.class).forEach(module -> module.deserializeNBT(provider, compound));
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         final ListTag list = new ListTag();
         for (final IRequestResolver<?> requestResolver : getResolvers())
         {
-            list.add(StandardFactoryController.getInstance().serialize(requestResolver.getId()));
+            list.add(StandardFactoryController.getInstance().serializeTag(provider, requestResolver.getId()));
         }
         compound.put(TAG_RESOLVER, list);
         compound.putString(TAG_BUILDING_TYPE, this.getBuildingType().getRegistryName().toString());
-        writeRequestSystemToNBT(compound);
+        writeRequestSystemToNBT(provider, compound);
         compound.putBoolean(TAG_IS_BUILT, isBuilt);
         compound.putString(TAG_CUSTOM_NAME, customName);
         compound.putInt(TAG_PRESTIGE, prestige);
@@ -386,7 +386,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         for (IPersistentModule module : getModulesByType(IPersistentModule.class))
         {
             final CompoundTag tag = new CompoundTag();
-            module.serializeNBT(tag);
+            module.serializeNBT(provider, tag);
             modules.put(module.getProducer().key, tag);
         }
 
@@ -426,7 +426,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             world.updateNeighbourForOutputSignal(this.getPosition(), block);
         }
 
-        ChunkDataHelper.claimBuildingChunks(colony, false, this.getID(), getClaimRadius(getBuildingLevel()), getCorners());
+        ChunkDataHelper.claimBuildingChunks((Colony) colony, false, this.getID(), getClaimRadius(getBuildingLevel()), getCorners());
         ConstructionTapeHelper.removeConstructionTape(getCorners(), world);
 
         getModulesByType(IBuildingEventsModule.class).forEach(IBuildingEventsModule::onDestroyed);
@@ -440,6 +440,18 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
      */
     protected void requestWorkOrder(WorkOrderType type, final BlockPos builder)
     {
+        requestWorkOrder(type, builder, null);
+    }
+
+    /**
+     * Adds work orders to the {@link Colony#getWorkManager()}.
+     *
+     * @param type      what to do with the work order
+     * @param builder   the assigned builder.
+     * @param requester the player who requested it, always informed about the result (may be null).
+     */
+    protected void requestWorkOrder(WorkOrderType type, final BlockPos builder, @Nullable final Player requester)
+    {
         for (@NotNull final WorkOrderBuilding o : colony.getWorkManager().getWorkOrdersOfType(WorkOrderBuilding.class))
         {
             if (o.getLocation().equals(getID()))
@@ -451,7 +463,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         WorkOrderBuilding workOrder = WorkOrderBuilding.create(type, this);
         if (type == WorkOrderType.REMOVE && !canDeconstruct())
         {
-            MessageUtils.format(BUILDER_CANNOT_DECONSTRUCT).sendTo(colony).forAllPlayers();
+            MessageUtils.format(BUILDER_CANNOT_DECONSTRUCT).sendTo(colony).forAllPlayersAnd(requester);
             return;
         }
 
@@ -460,27 +472,27 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
               !canBeBuiltByBuilder(workOrder.getTargetLevel()) &&
               !workOrder.canBeResolved(colony, workOrder.getTargetLevel()))
         {
-            MessageUtils.format(BUILDER_NECESSARY, Integer.toString(workOrder.getTargetLevel())).sendTo(colony).forAllPlayers();
+            MessageUtils.format(BUILDER_NECESSARY, Integer.toString(workOrder.getTargetLevel())).sendTo(colony).forAllPlayersAnd(requester);
             return;
         }
 
         if (workOrder.tooFarFromAnyBuilder(colony, workOrder.getTargetLevel()) &&
               builder.equals(BlockPos.ZERO))
         {
-            MessageUtils.format(BUILDER_TOO_FAR_AWAY).sendTo(colony).forAllPlayers();
+            MessageUtils.format(BUILDER_TOO_FAR_AWAY).sendTo(colony).forAllPlayersAnd(requester);
             return;
         }
 
-        final int min = colony.getWorld().getMinBuildHeight();
-        final int max = colony.getWorld().getMaxBuildHeight();
-        if (getCorners().getA().getY() >= max || getCorners().getB().getY() >= max)
+        final int min = colony.getWorld().getMinY();
+        final int max = colony.getWorld().getMaxY();
+        if (getCorners().getA().getY() > max || getCorners().getB().getY() > max) // getMaxY() is inclusive in 26.x
         {
-            MessageUtils.format(BUILDER_BUILDING_TOO_HIGH, max).sendTo(colony).forAllPlayers();
+            MessageUtils.format(BUILDER_BUILDING_TOO_HIGH, max).sendTo(colony).forAllPlayersAnd(requester);
             return;
         }
         else if (getPosition().getY() <= min)
         {
-            MessageUtils.format(BUILDER_BUILDING_TOO_LOW, min).sendTo(colony).forAllPlayers();
+            MessageUtils.format(BUILDER_BUILDING_TOO_LOW, min).sendTo(colony).forAllPlayersAnd(requester);
             return;
         }
 
@@ -494,7 +506,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             }
             else
             {
-                MessageUtils.format(BUILDER_NECESSARY, Integer.toString(workOrder.getTargetLevel())).sendTo(colony).forAllPlayers();
+                MessageUtils.format(BUILDER_NECESSARY, Integer.toString(workOrder.getTargetLevel())).sendTo(colony).forAllPlayersAnd(requester);
                 return;
             }
         }
@@ -510,7 +522,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
                 workOrder.getLocation().getX(),
                 workOrder.getLocation().getY(),
                 workOrder.getLocation().getZ())
-              .sendTo(colony).forAllPlayers();
+              .sendTo(colony).forAllPlayersAnd(requester);
         }
         markDirty();
     }
@@ -670,10 +682,10 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     /**
      * Serializes to view.
      *
-     * @param buf FriendlyByteBuf to write to.
+     * @param buf RegistryFriendlyByteBuf to write to.
      */
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         buf.writeUtf(this.getBuildingType().getRegistryName().toString());
         buf.writeInt(getBuildingLevel());
@@ -686,20 +698,27 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         buf.writeUtf(this.customName);
         buf.writeInt(this.prestige);
 
-        buf.writeInt(getRotation());
-        buf.writeBoolean(isMirrored());
+        if (getRotationMirror() == null)
+        {
+            Log.getLogger().error(String.format("Building %s is supposed to have rotation mirror!", this.getBuildingType().getRegistryName().toString()));
+            buf.writeByte(RotationMirror.NONE.ordinal());
+        }
+        else
+        {
+            buf.writeByte(getRotationMirror().ordinal());
+        }
         buf.writeInt(getClaimRadius(getBuildingLevel()));
 
         final CompoundTag requestSystemCompound = new CompoundTag();
-        writeRequestSystemToNBT(requestSystemCompound);
+        writeRequestSystemToNBT(buf.registryAccess(), requestSystemCompound);
 
         final ImmutableCollection<IRequestResolver<?>> resolvers = getResolvers();
         buf.writeInt(resolvers.size());
         for (final IRequestResolver<?> resolver : resolvers)
         {
-            buf.writeNbt(StandardFactoryController.getInstance().serialize(resolver.getId()));
+            buf.writeNbt(StandardFactoryController.getInstance().serializeTag(buf.registryAccess(), resolver.getId()));
         }
-        buf.writeNbt(StandardFactoryController.getInstance().serialize(getId()));
+        buf.writeNbt(StandardFactoryController.getInstance().serializeTag(buf.registryAccess(), getId()));
         buf.writeInt(containerList.size());
         for (BlockPos blockPos : containerList)
         {
@@ -783,7 +802,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     @Override
     public void requestUpgrade(final Player player, final BlockPos builder)
     {
-        final ResourceLocation hutResearch = colony.getResearchManager().getResearchEffectIdFrom(this.getBuildingType().getBuildingBlock());
+        final Identifier hutResearch = colony.getResearchManager().getResearchEffectIdFrom(this.getBuildingType().getBuildingBlock());
 
         if (MinecoloniesAPIProxy.getInstance().getGlobalResearchTree().hasResearchEffect(hutResearch) &&
               colony.getResearchManager().getResearchEffects().getEffectStrength(hutResearch) < 1)
@@ -802,11 +821,11 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
 
         if (getBuildingLevel() == 0 && (parentBuilding == null || parentBuilding.getBuildingLevel() > 0))
         {
-            requestWorkOrder(WorkOrderType.BUILD, builder);
+            requestWorkOrder(WorkOrderType.BUILD, builder, player);
         }
         else if (getBuildingLevel() < getMaxBuildingLevel() && (parentBuilding == null || getBuildingLevel() < parentBuilding.getBuildingLevel() || parentBuilding.getBuildingLevel() >= parentBuilding.getMaxBuildingLevel()))
         {
-            requestWorkOrder(WorkOrderType.UPGRADE, builder);
+            requestWorkOrder(WorkOrderType.UPGRADE, builder, player);
         }
         else
         {
@@ -823,7 +842,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         }
         else
         {
-            requestWorkOrder(WorkOrderType.REMOVE, builder);
+            requestWorkOrder(WorkOrderType.REMOVE, builder, player);
         }
     }
 
@@ -837,11 +856,9 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         }
 
         final ItemStack stack = new ItemStack(colony.getWorld().getBlockState(getPosition()).getBlock(), 1);
-        final CompoundTag compoundNBT = new CompoundTag();
-        compoundNBT.putInt(TAG_COLONY_ID, this.getColony().getID());
-        compoundNBT.putInt(TAG_OTHER_LEVEL, this.getBuildingLevel());
-        stack.setTag(compoundNBT);
-        if (InventoryUtils.insert(new PlayerMainInvWrapper(player.getInventory()), stack).isEmpty())
+        colony.writeToItemStack(stack);
+        new HutBlockData(this.getBuildingLevel(), false).writeToItemStack(stack);
+        if (InventoryUtils.addItemStackToProvider(IItemHandlerCapProvider.wrap(player, false), stack))
         {
             this.destroy();
             colony.getWorld().destroyBlock(this.getPosition(), false);
@@ -939,10 +956,9 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     @Override
     public void onUpgradeComplete(@Nullable final Blueprint blueprint, final int newLevel)
     {
-        cachedRotation = -1;
         if (!hasParent())
         {
-            ChunkDataHelper.claimBuildingChunks(colony, true, this.getID(), this.getClaimRadius(newLevel), getCorners());
+            ChunkDataHelper.claimBuildingChunks((Colony) colony, true, this.getID(), this.getClaimRadius(newLevel), getCorners());
         }
         recheckGuardBuildingNear = true;
 
@@ -980,7 +996,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
     {
         if (getBuildingLevel() > 0)
         {
-            final int new_prestige = SchemAnalyzerUtil.analyzeSchematic(blueprint).costScore;
+            final int new_prestige = SchemAnalyzerUtil.analyzeSchematic(blueprint, colony.getWorld().registryAccess()).costScore;
             if (new_prestige != prestige)
             {
                 prestige = new_prestige;
@@ -1002,7 +1018,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
 
         try
         {
-            final Blueprint blueprint = StructurePacks.getBlueprint(getStructurePack(), getBlueprintPath());
+            final Blueprint blueprint = StructurePacks.getBlueprint(getStructurePack(), getBlueprintPath(), te.getLevel().registryAccess());
             if (blueprint == null)
             {
                 setCorners(getPosition(), getPosition());
@@ -1012,8 +1028,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
               = ColonyUtils.calculateCorners(this.getPosition(),
               colony.getWorld(),
               blueprint,
-              getRotation(),
-              isMirrored());
+              getRotationMirror());
             this.setCorners(corners.getA(), corners.getB());
 
             if (te != null)
@@ -1173,8 +1188,11 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         final BlockEntity entity = colony.getWorld().getBlockEntity(getID());
         if (entity != null)
         {
-            final LazyOptional<IItemHandler> handler = entity.getCapability(ForgeCapabilities.ITEM_HANDLER, null);
-            handler.ifPresent(handlers::add);
+            final IItemHandler handler = getItemHandlerCap();
+            if (handler != null)
+            {
+                handlers.add(handler);
+            }
         }
 
         return ImmutableList.copyOf(handlers);
@@ -1221,6 +1239,45 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         return true;
     }
 
+    /**
+     * Try to transfer a stack to one of the inventories of the building and force the transfer.
+     *
+     * @param stack the stack to transfer.
+     * @param world the world to do it in.
+     * @return the itemStack which has been replaced or the itemStack which could not be transfered
+     */
+    @Override
+    @Nullable
+    public ItemStack forceTransferStack(final ItemStack stack, final Level world)
+    {
+        if (getTileEntity() == null)
+        {
+            for (final BlockPos pos : containerList)
+            {
+                final BlockEntity tempTileEntity = world.getBlockEntity(pos);
+                final IItemHandlerCapProvider wrapped = IItemHandlerCapProvider.wrap(tempTileEntity);
+                if (tempTileEntity instanceof ChestBlockEntity && !InventoryUtils.isProviderFull(wrapped))
+                {
+                    return forceItemStackToProvider(wrapped, stack);
+                }
+            }
+        }
+        else
+        {
+            return forceItemStackToProvider(getTileEntity(), stack);
+        }
+        return stack;
+    }
+
+    @Nullable
+    private ItemStack forceItemStackToProvider(@NotNull final IItemHandlerCapProvider provider, @NotNull final ItemStack itemStack)
+    {
+        final List<ItemStorage> localAlreadyKept = new ArrayList<>();
+        return InventoryUtils.forceItemStackToProvider(provider,
+          itemStack,
+          (ItemStack stack) -> EntityAIWorkDeliveryman.workerRequiresItem(this, stack, localAlreadyKept) != stack.getCount());
+    }
+
     //------------------------- Ending Required Tools/Item handling -------------------------//
 
     //------------------------- !START! RequestSystem handling for minecolonies buildings -------------------------//
@@ -1252,10 +1309,10 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         return false;
     }
 
-    protected void writeRequestSystemToNBT(final CompoundTag compound)
+    protected void writeRequestSystemToNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        compound.put(TAG_REQUESTOR_ID, StandardFactoryController.getInstance().serialize(requester));
-        compound.put(TAG_RS_BUILDING_DATASTORE, StandardFactoryController.getInstance().serialize(rsDataStoreToken));
+        compound.put(TAG_REQUESTOR_ID, StandardFactoryController.getInstance().serializeTag(provider, requester));
+        compound.put(TAG_RS_BUILDING_DATASTORE, StandardFactoryController.getInstance().serializeTag(provider, rsDataStoreToken));
     }
 
     protected void setupRsDataStore()
@@ -1269,11 +1326,11 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
           .getId();
     }
 
-    private void loadRequestSystemFromNBT(final CompoundTag compound)
+    private void loadRequestSystemFromNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         if (compound.contains(TAG_REQUESTOR_ID))
         {
-            this.requester = StandardFactoryController.getInstance().deserialize(compound.getCompound(TAG_REQUESTOR_ID));
+            this.requester = StandardFactoryController.getInstance().deserializeTag(provider, compound.getCompoundOrEmpty(TAG_REQUESTOR_ID));
         }
         else
         {
@@ -1282,7 +1339,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
 
         if (compound.contains(TAG_RS_BUILDING_DATASTORE))
         {
-            this.rsDataStoreToken = StandardFactoryController.getInstance().deserialize(compound.getCompound(TAG_RS_BUILDING_DATASTORE));
+            this.rsDataStoreToken = StandardFactoryController.getInstance().deserializeTag(provider, compound.getCompoundOrEmpty(TAG_RS_BUILDING_DATASTORE));
         }
         else
         {
@@ -1338,13 +1395,13 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         if (async)
         {
             citizenData.getJob().getAsyncRequests().add(requestToken);
-            citizenData.triggerInteraction(new RequestBasedInteraction(Component.translatable(RequestSystemTranslationConstants.REQUEST_RESOLVER_ASYNC,
-                request.getLongDisplayString()), ChatPriority.PENDING, Component.translatable(RequestSystemTranslationConstants.REQUEST_RESOLVER_ASYNC), request.getId()));
+            citizenData.triggerInteraction(new RequestBasedInteraction(Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_RESOLVER_ASYNC,
+                request.getLongDisplayString()), ChatPriority.PENDING, Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_RESOLVER_ASYNC), request.getId()));
         }
         else
         {
-            citizenData.triggerInteraction(new RequestBasedInteraction(Component.translatable(RequestSystemTranslationConstants.REQUEST_RESOLVER_NORMAL,
-                request.getLongDisplayString()), ChatPriority.BLOCKING, Component.translatable(RequestSystemTranslationConstants.REQUEST_RESOLVER_NORMAL), request.getId()));
+            citizenData.triggerInteraction(new RequestBasedInteraction(Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_RESOLVER_NORMAL,
+                request.getLongDisplayString()), ChatPriority.BLOCKING, Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_RESOLVER_NORMAL), request.getId()));
         }
 
         markDirty();
@@ -1554,7 +1611,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
 
         final List<IRequest<?>> requests = new ArrayList<>(tokens.size());
 
-        for (final IToken<?> token : tokens)
+        for (final IToken<?> token : new ArrayList<>(tokens))
         {
             final IRequest<?> request = colony.getRequestManager().getRequestForToken(token);
             if (request != null)
@@ -1997,7 +2054,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         final int citizenId = getCitizensByRequest().get(request.getId());
         if (citizenId == -1)
         {
-            return Component.translatable(getBuildingDisplayName());
+            return Component.translatableEscape(getBuildingDisplayName());
         }
 
         final ICitizenData citizenData = colony.getCitizenManager().getCivilian(citizenId);
@@ -2006,7 +2063,7 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             return Component.literal(citizenData.getName());
         }
 
-        final MutableComponent jobName = Component.translatable(citizenData.getJob().getJobRegistryEntry().getTranslationKey().toLowerCase());
+        final MutableComponent jobName = Component.translatableEscape(citizenData.getJob().getJobRegistryEntry().getTranslationKey().toLowerCase());
         return jobName.append(Component.literal(" " + citizenData.getName()));
     }
 
@@ -2018,8 +2075,8 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             return Optional.empty();
         }
 
-        final Integer citizenID = getCitizensByRequest().get(token);
-        if (citizenID == null || citizenID == -1 || colony.getCitizenManager().getCivilian(citizenID) == null)
+        final int citizenID = getCitizensByRequest().get(token);
+        if (citizenID == -1 || colony.getCitizenManager().getCivilian(citizenID) == null)
         {
             return Optional.empty();
         }

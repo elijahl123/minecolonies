@@ -13,6 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -121,7 +122,7 @@ public class MessageUtils
      */
     public static MessageBuilder format(final String key, final Object... args)
     {
-        return format(Component.translatable(key, args));
+        return format(Component.translatableEscape(key, args));
     }
 
     /**
@@ -230,7 +231,7 @@ public class MessageUtils
          */
         public MessageBuilder append(final String key, final Object... args)
         {
-            return append(Component.translatable(key, args));
+            return append(Component.translatableEscape(key, args));
         }
 
         /**
@@ -282,7 +283,7 @@ public class MessageUtils
         {
             for (Player player : players)
             {
-                player.displayClientMessage(create(), false);
+                player.sendSystemMessage(create());
             }
         }
 
@@ -297,7 +298,7 @@ public class MessageUtils
             {
                 if (player.distanceToSqr(pos.getX(), pos.getY(), pos.getZ()) < range * range)
                 {
-                    player.displayClientMessage(create(), false);
+                    player.sendSystemMessage(create());
                 }
             }
         }
@@ -379,6 +380,22 @@ public class MessageUtils
         }
 
         /**
+         * Sends the message to all players inside the colony, and to the given player if they would not receive it otherwise
+         * (e.g. the player who triggered the action has no message permission or is not subscribed to the colony).
+         *
+         * @param requester the player who caused the message, may be null.
+         */
+        public void forAllPlayersAnd(@Nullable final Player requester)
+        {
+            final List<Player> players = new ArrayList<>(colony.getMessagePlayerEntities());
+            if (requester != null && !players.contains(requester))
+            {
+                players.add(requester);
+            }
+            sendInternal(players);
+        }
+
+        /**
          * Sends the message to all colony manager.
          */
         public void forManagers()
@@ -401,7 +418,7 @@ public class MessageUtils
                     fullComponent = Component.literal("[" + colony.getName() + "] ").append(rootComponent);
                 }
 
-                player.displayClientMessage(fullComponent, false);
+                player.sendSystemMessage(fullComponent);
             }
         }
     }

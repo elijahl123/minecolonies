@@ -7,11 +7,10 @@ import com.google.gson.JsonObject;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MathUtils;
 import com.minecolonies.api.util.constant.ColonyConstants;
-import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import com.minecolonies.core.datalistener.util.RegistryAwareJsonReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.item.Item;
@@ -22,12 +21,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 
-import static com.minecolonies.core.generation.DataGeneratorConstants.COLONY_RECRUITMENT_ITEMS_DIR;
+
 
 /**
  * Loads and listens to recruitment costs data.
  */
-public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
+public class RecruitmentItemsListener extends RegistryAwareJsonReloadListener
 {
     /**
      * Base recruitment level.
@@ -56,23 +55,23 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
     public static final String KEY_RARITY = "rarity";
 
     /**
-     * The current map of recruitment costs.
+     * The current list of recruitment costs.
      */
     private static Map<Integer, List<RecruitCost>> RECRUIT_COSTS = new HashMap<>();
 
     /**
      *  Map of recruitLevel to boot tier.
      */
-    private static final Map<Integer, ItemStack> RARITY_TO_BOOT_MAP = Map.ofEntries(
-        Map.entry(1, new ItemStack(Items.LEATHER_BOOTS)),
-        Map.entry(2, new ItemStack(Items.LEATHER_BOOTS)),
-        Map.entry(3, new ItemStack(Items.GOLDEN_BOOTS)),
-        Map.entry(4, new ItemStack(Items.GOLDEN_BOOTS)),
-        Map.entry(5, new ItemStack(Items.IRON_BOOTS)),
-        Map.entry(6, new ItemStack(Items.IRON_BOOTS)),
-        Map.entry(7, new ItemStack(Items.DIAMOND_BOOTS)),
-        Map.entry(8, new ItemStack(Items.DIAMOND_BOOTS)),
-        Map.entry(9, new ItemStack(Items.NETHERITE_BOOTS))
+    private static final Map<Integer, Item> RARITY_TO_BOOT_MAP = Map.ofEntries(
+        Map.entry(1, Items.LEATHER_BOOTS),
+        Map.entry(2, Items.LEATHER_BOOTS),
+        Map.entry(3, Items.GOLDEN_BOOTS),
+        Map.entry(4, Items.GOLDEN_BOOTS),
+        Map.entry(5, Items.IRON_BOOTS),
+        Map.entry(6, Items.IRON_BOOTS),
+        Map.entry(7, Items.DIAMOND_BOOTS),
+        Map.entry(8, Items.DIAMOND_BOOTS),
+        Map.entry(9, Items.NETHERITE_BOOTS)
     );
 
     /**
@@ -80,13 +79,12 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
      */
     public RecruitmentItemsListener()
     {
-        super(GSON, COLONY_RECRUITMENT_ITEMS_DIR);
+        super("colony/recruitment_items");
     }
 
     /**
      * Get a random recruit cost using the input random source.
      *
-     * @param buildingLevel the building level.
      * @return a random recruit cost.
      */
     @Nullable
@@ -108,7 +106,10 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
     }
 
     @Override
-    protected void apply(final @NotNull Map<ResourceLocation, JsonElement> jsonElementMap, final @NotNull ResourceManager resourceManager, final @NotNull ProfilerFiller profiler)
+    protected void apply(
+        final @NotNull Map<Identifier, JsonElement> jsonElementMap,
+        final @NotNull ResourceManager resourceManager,
+        final @NotNull ProfilerFiller profiler)
     {
         final Map<Integer, List<RecruitCost>> recruitCosts = new HashMap<>();
 
@@ -118,7 +119,7 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
             return;
         }
 
-        for (final Map.Entry<ResourceLocation, JsonElement> entry : jsonElementMap.entrySet())
+        for (final Map.Entry<Identifier, JsonElement> entry : jsonElementMap.entrySet())
         {
             if (!entry.getValue().isJsonObject())
             {
@@ -126,7 +127,7 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
             }
 
             final JsonObject object = entry.getValue().getAsJsonObject();
-            final Item item = BuiltInRegistries.ITEM.get(new ResourceLocation(GsonHelper.getAsString(object, KEY_ITEM)));
+            final Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(GsonHelper.getAsString(object, KEY_ITEM)));
             final int rarity = GsonHelper.getAsInt(object, KEY_RARITY);
 
             if (item == Items.AIR)
@@ -144,7 +145,7 @@ public class RecruitmentItemsListener extends SimpleJsonResourceReloadListener
             final int count = BASE_ITEM_COUNT * (MAX_RARITY + 1 - rarity);
             final int recruitLevel = BASE_RECRUIT_LEVEL + rarity * rarity / 2;
             recruitCosts.putIfAbsent(rarity, new ArrayList<>());
-            recruitCosts.get(rarity).add(new RecruitCost(new ItemStack(item, count), recruitLevel, RARITY_TO_BOOT_MAP.get(rarity)));
+            recruitCosts.get(rarity).add(new RecruitCost(new ItemStack(item, count), recruitLevel, new ItemStack(RARITY_TO_BOOT_MAP.get(rarity))));
         }
 
         for (int i = 1; i <= MAX_RARITY; i++)

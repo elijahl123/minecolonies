@@ -311,12 +311,12 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
             }
         }
 
-        final MutableComponent message = Component.translatable(
+        final MutableComponent message = Component.translatableEscape(
                 wo.getWorkOrderType().getCompletionMessageID(),
                 wo.getDisplayName(),
                 BlockPosUtil.calcDirection(building.getColony().getCenter(), position).getLongText())
             .withStyle(style -> style
-                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                .withHoverEvent(new HoverEvent.ShowText(
                     Component.translatable("message.positiondist",
                         position.getX(),
                         position.getY(),
@@ -326,7 +326,7 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
 
         if (showManualSuffix)
         {
-            message.append(Component.translatable(COM_MINECOLONIES_COREMOD_ENTITY_BUILDER_MANUAL_SUFFIX));
+            message.append(Component.translatableEscape(COM_MINECOLONIES_COREMOD_ENTITY_BUILDER_MANUAL_SUFFIX));
         }
 
         MessageUtils.forCitizen(worker, message).sendTo(worker.getCitizenColonyHandler().getColonyOrRegister().getImportantMessageEntityPlayers());

@@ -2,34 +2,30 @@ package com.minecolonies.core.client.gui;
 
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.client.gui.townhall.AbstractWindowTownHall;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.model.object.banner.BannerFlagModel;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.renderer.MultiBufferSource;
-import com.mojang.blaze3d.platform.Lighting;
-import net.minecraft.client.resources.model.ModelBakery;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.blockentity.BannerRenderer;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.entity.BannerPattern;
-import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import net.minecraft.util.Mth;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.block.entity.BannerPatterns;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -39,13 +35,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.translation.BaseGameTranslationConstants.BASE_GUI_DONE;
-import static net.minecraft.client.gui.components.Button.DEFAULT_NARRATION;
 
 /**
  * A custom rendered Screen (i.e. not blockui) that renders a picker for the banners,
  * similar to a loom. The resulting banner cannot be extracted.
  */
-@OnlyIn(Dist.CLIENT)
+@net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class WindowBannerPicker extends Screen
 {
     /** The Y position of the layers */
@@ -98,7 +93,7 @@ public class WindowBannerPicker extends Screen
     private final List<Holder<BannerPattern>> patterns;
 
     /** The final list of patterns and colors of the flag */
-    private final List<Pair<Holder<BannerPattern>, DyeColor>> layers;
+    private final List<BannerPatternLayers.Layer> layers;
 
     /** The colony this flag refers to */
     private final IColonyView colony;
@@ -107,7 +102,7 @@ public class WindowBannerPicker extends Screen
     private final AbstractWindowTownHall window;
 
     /** The assigned renderer for the banner models */
-    private final ModelPart modelRender;
+    private final BannerFlagModel modelRender;
 
     /**
      * Local reference of feature unlocked flag.
@@ -137,7 +132,7 @@ public class WindowBannerPicker extends Screen
 
         this.colony = colony;
         this.window = hallWindow;
-        this.modelRender = Minecraft.getInstance().getEntityModels().bakeLayer(ModelLayers.BANNER).getChild("flag");
+        this.modelRender = new BannerFlagModel(Minecraft.getInstance().getEntityModels().bakeLayer(ModelLayers.STANDING_BANNER_FLAG));
 
         /* Get all patterns, then remove excluded and item-required patterns */
         List<Holder<BannerPattern>> exclusion = new ArrayList<>();
@@ -145,26 +140,23 @@ public class WindowBannerPicker extends Screen
         {
             for (final ResourceKey key : EXCLUSION[i])
             {
-                exclusion.add((Holder<BannerPattern>) BuiltInRegistries.BANNER_PATTERN.getHolder(key).get());
+                exclusion.add(Utils.getRegistryValue(key, colony.getWorld()));
             }
         }
 
-        this.patterns = BuiltInRegistries.BANNER_PATTERN.holders().collect(Collectors.toCollection(LinkedList::new));
+        this.patterns = colony.getWorld().registryAccess().lookupOrThrow(Registries.BANNER_PATTERN).listElements().map(h -> (Holder<BannerPattern>) h).collect(Collectors.toCollection(LinkedList::new));
         this.patterns.removeAll(exclusion);
         this.isFeatureUnlocked = isFeatureUnlocked;
 
         // Fetch the patterns as a List and not ListNBT
-        this.layers = BannerBlockEntity.createPatterns(DyeColor.WHITE, colony.getColonyFlag());
+        this.layers = new ArrayList<>(colony.getColonyFlag().layers());
         // Remove the extra base layer created by the above function
-        if (this.layers.size() > 1)
-            this.layers.remove(0);
     }
 
     @Override
     protected void init()
     {
         int paletteX = center(this.width, PATTERN_COLUMNS, PATTERN_WIDTH, 0, 0) - 70;
-
         this.colors = new ColorPalette(paletteX, this.height/2, 2, this::addRenderableWidget);
         colors.onchange = color -> setLayer(null, color);
 
@@ -189,13 +181,14 @@ public class WindowBannerPicker extends Screen
                 center(this.width, 6, SIDE, 7, 0), GUI_Y,
                 SIDE, SIDE,
                 Component.literal(ChatFormatting.RED + "X"),
-                pressed -> layers.remove(activeLayer), DEFAULT_NARRATION)
+                pressed -> layers.remove(activeLayer), supplier -> supplier.get())
         {
             @Override
-            public void render(final GuiGraphics stack, int mouseX, int mouseY, float partialTicks)
+            protected void extractContents(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
             {
                 this.active = activeLayer < layers.size() && activeLayer != 0; // TODO: port this last vital condition
-                super.render(stack, mouseX, mouseY, partialTicks);
+                this.extractDefaultSprite(stack);
+                this.extractDefaultLabel(stack.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
             }
         });
     }
@@ -213,7 +206,7 @@ public class WindowBannerPicker extends Screen
             final PatternButton button = new PatternButton(posX, posY, PATTERN_HEIGHT, patterns.get(i));
             this.addRenderableWidget(button);
 
-            if (!isFeatureUnlocked.get() && patterns.get(i).unwrapKey().get().location().getNamespace().equals(Constants.MOD_ID))
+            if (!isFeatureUnlocked.get() && patterns.get(i).unwrapKey().get().identifier().getNamespace().equals(Constants.MOD_ID))
             {
                 button.setTooltip(Tooltip.create(Component.translatable("com.minecolonies.core.gui.banner.patreon")));
                 button.blocked = true;
@@ -226,27 +219,19 @@ public class WindowBannerPicker extends Screen
      */
     protected void createCloseButtons()
     {
-        this.addRenderableWidget(new Button(
-                center(this.width, 2, 80, 1, 10),
-                this.height - 40,
-                80, SIDE,
-                Component.translatable(BASE_GUI_DONE),
+        this.addRenderableWidget(Button.builder(
+                Component.translatableEscape(BASE_GUI_DONE),
                 pressed -> {
-                    BannerPattern.Builder builder = new BannerPattern.Builder();
-                    for (Pair<Holder<BannerPattern>, DyeColor> pair : layers)
-                        builder.addPattern(pair.getFirst(), pair.getSecond());
+                    BannerPatternLayers.Builder builder = new BannerPatternLayers.Builder();
+                    for (BannerPatternLayers.Layer layer : layers)
+                        builder.add(layer);
 
-                    colony.setColonyFlag(builder.toListTag());
+                    colony.setColonyFlag(builder.build());
                     window.open();
-                }, DEFAULT_NARRATION
-        ));
-        this.addRenderableWidget(new Button(
-                center(this.width, 2, 80, 0, 10),
-                this.height - 40,
-                80, SIDE,
-                Component.translatable("gui.cancel"),
-                pressed -> window.open(), DEFAULT_NARRATION
-        ));
+                }).bounds(center(this.width, 2, 80, 1, 10), this.height - 40, 80, SIDE).build());
+        this.addRenderableWidget(Button.builder(
+                Component.translatableEscape("gui.cancel"),
+                pressed -> window.open()).bounds(center(this.width, 2, 80, 0, 10), this.height - 40, 80, SIDE).build());
     }
 
     /**
@@ -275,22 +260,21 @@ public class WindowBannerPicker extends Screen
         {
             // Drop out if only the color was selected.
             if (activeLayer == layers.size()) return;
-            else if (activeLayer == 0) pattern = BuiltInRegistries.BANNER_PATTERN.getHolderOrThrow(BannerPatterns.BASE);
-            else pattern = layers.get(activeLayer).getFirst();
+            else if (activeLayer == 0) pattern = Utils.getRegistryValue(BannerPatterns.BASE, colony.getWorld());
+            else pattern = layers.get(activeLayer).pattern();
         }
 
         if (activeLayer == layers.size())
-            layers.add(new Pair<>(pattern, color));
+            layers.add(new BannerPatternLayers.Layer(pattern, color));
         else
-            layers.set(activeLayer, new Pair<>(pattern, color));
+            layers.set(activeLayer, new BannerPatternLayers.Layer(pattern, color));
     }
 
     @Override
-    public void render(final GuiGraphics stack, int mouseX, int mouseY, float partialTicks)
+    public void extractRenderState(final GuiGraphicsExtractor stack, int mouseX, int mouseY, float partialTicks)
     {
-        this.renderBackground(stack);
-        super.render(stack, mouseX, mouseY, partialTicks);
-        drawFlag();
+        super.extractRenderState(stack, mouseX, mouseY, partialTicks);
+        drawFlag(stack);
 
         // Draw the scrollbar
         int scrollRows = (int) (Math.ceil(this.patterns.size() / (float) PATTERN_COLUMNS) - PATTERN_ROWS);
@@ -307,30 +291,23 @@ public class WindowBannerPicker extends Screen
 
 
         // Render the instructions
-        stack.drawCenteredString(this.font,
-                Component.translatable("com.minecolonies.coremod.gui.flag.choose").getString(),
+        stack.centeredText(this.font,
+                Component.translatableEscape("com.minecolonies.coremod.gui.flag.choose").getString(),
                 this.width /2,
                 16,
-                0xFFFFFF /* white */
+                0xFFFFFFFF /* white */
         );
     }
 
     /**
      * Sets the large final preview of the banner for rendering
      */
-    private void drawFlag()
+    private void drawFlag(final GuiGraphicsExtractor stack)
     {
-        Lighting.setupForFlatItems();
-        double posX = (this.width + PATTERN_HEIGHT/2.0 * PATTERN_COLUMNS) / 2 + SIDE *2;
-        double posY = (this.height) / 2.0;
+        int posX = (int) ((this.width + PATTERN_HEIGHT/2.0 * PATTERN_COLUMNS) / 2 + SIDE *2);
+        int posY = (int) ((this.height) / 2.0);
 
-        PoseStack transform = new PoseStack();
-        transform.translate(posX, posY + 40, 0.0D);
-        transform.scale(40.0F, -40.0F, 1.0F);
-        transform.translate(0.5D, 0.5D, 0.5D);
-        transform.scale(1F, -1F, -1F);
-
-        renderBanner(transform, this.layers);
+        renderBanner(posX, posY - 40, posX + 40, posY + 40, this.layers, stack);
     }
 
     /**
@@ -338,62 +315,45 @@ public class WindowBannerPicker extends Screen
      * @param pattern the banner pattern to render
      * @param x the left x position of the banner
      * @param y the top y position of the banner
+     * @param stack
      */
-    private void drawBannerPattern(Holder<BannerPattern> pattern, int x, int y)
+    private void drawBannerPattern(Holder<BannerPattern> pattern, int x, int y, GuiGraphicsExtractor stack)
     {
-        Lighting.setupForFlatItems();
-
-        List<Pair<Holder<BannerPattern>, DyeColor>> list = new ArrayList<>();
-        list.add(new Pair<>(BuiltInRegistries.BANNER_PATTERN.getHolder(BannerPatterns.BASE).get(), DyeColor.GRAY));
-        if (!isFeatureUnlocked.get() && pattern.unwrapKey().get().location().getNamespace().equals(Constants.MOD_ID))
+        List<BannerPatternLayers.Layer> list = new ArrayList<>();
+        list.add(new BannerPatternLayers.Layer(Utils.getRegistryValue(BannerPatterns.BASE, colony.getWorld()), DyeColor.GRAY));
+        if (!isFeatureUnlocked.get() && pattern.unwrapKey().get().identifier().getNamespace().equals(Constants.MOD_ID))
         {
-            list.add(new Pair<>(pattern, DyeColor.BLACK));
+            list.add(new BannerPatternLayers.Layer(pattern, DyeColor.BLACK));
         }
         else
         {
-            list.add(new Pair<>(pattern, DyeColor.WHITE));
+            list.add(new BannerPatternLayers.Layer(pattern, DyeColor.WHITE));
         }
 
-
-        PoseStack transform = new PoseStack();
-        transform.pushPose();
-        transform.translate(x+2.5, y + 29, 0.0D);
-        transform.scale(10.0F, -11.0F, 1.0F);
-        transform.translate(0.5D, 0.5D, 0.5D);
-        transform.scale(1F, -1F, -1F);
-        renderBanner(transform, list);
+        renderBanner(x + 2, y + 4, x + PATTERN_WIDTH - 2, y + PATTERN_HEIGHT - 4, list, stack);
     }
 
     /**
-     * Renders the provided banner using the given transformations
-     * @param transform the transformation matrix stack to render with
+     * Renders the provided banner into the given screen rectangle
      * @param layers the pattern-color pairs that form the banner
      */
-    public void renderBanner(PoseStack transform, List<Pair<Holder<BannerPattern>, DyeColor>> layers)
+    public void renderBanner(final int x0, final int y0, final int x1, final int y1, List<BannerPatternLayers.Layer> layers, GuiGraphicsExtractor stack)
     {
-        this.modelRender.xRot= 0.0F;
-        this.modelRender.y = -32.0F;
+        final BannerPatternLayers.Builder builder = new BannerPatternLayers.Builder();
+        for (BannerPatternLayers.Layer layer : layers)
+        {
+            builder.add(layer);
+        }
 
-        MultiBufferSource.BufferSource source = this.minecraft.renderBuffers().bufferSource();
-        BannerRenderer.renderPatterns(
-                transform,
-                source, 15728880,
-                OverlayTexture.NO_OVERLAY,
-                this.modelRender,
-                ModelBakery.BANNER_BASE,
-                true,
-                layers
-        );
-        transform.popPose();
-        source.endBatch();
+        stack.bannerPattern(this.modelRender, colors.getSelected(), builder.build(), x0, y0, x1, y1);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scroll)
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY)
     {
         if (activeLayer > 0) {
             this.scrollRow = (int) Mth.clamp(
-                    this.scrollRow - scroll,
+                    this.scrollRow - scrollY,
                     0,
                     Math.ceil(this.patterns.size() / PATTERN_COLUMNS) - PATTERN_ROWS + 1 // Extra 1 so it is inclusive
             );
@@ -403,8 +363,10 @@ public class WindowBannerPicker extends Screen
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int p_231044_5_)
+    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick)
     {
+        final double mouseX = event.x();
+        final double mouseY = event.y();
         this.scrolling = false;
 
         int trackX = center(this.width, PATTERN_COLUMNS, PATTERN_WIDTH, PATTERN_COLUMNS, PATTERN_MARGIN);
@@ -413,12 +375,13 @@ public class WindowBannerPicker extends Screen
         if (mouseX > trackX + 2 && mouseX < trackX + 8 && mouseY > trackY && mouseY < trackEnd)
             this.scrolling = true;
         
-        return super.mouseClicked(mouseX, mouseY, p_231044_5_);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY)
+    public boolean mouseDragged(final MouseButtonEvent event, final double deltaX, final double deltaY)
     {
+        final double mouseY = event.y();
         if (this.scrolling && this.activeLayer > 0) {
 
             int trackStart = center(this.height, PATTERN_ROWS, PATTERN_HEIGHT, 0, PATTERN_MARGIN);
@@ -432,7 +395,7 @@ public class WindowBannerPicker extends Screen
 
             return true;
         } else {
-            return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+            return super.mouseDragged(event, deltaX, deltaY);
         }
     }
 
@@ -456,7 +419,7 @@ public class WindowBannerPicker extends Screen
                     x - (layer == 0 ? width*2 : 0), y,
                     width * (layer == 0 ? 3 : 1), height,
                     layer == 0
-                            ? Component.translatable("com.minecolonies.coremod.gui.flag.base_layer")
+                            ? Component.translatableEscape("com.minecolonies.coremod.gui.flag.base_layer")
                             : Component.literal(String.valueOf(layer)),
                     pressed -> {},
                     DEFAULT_NARRATION
@@ -465,21 +428,22 @@ public class WindowBannerPicker extends Screen
         }
 
         @Override
-        public void onPress()
+        public void onPress(final InputWithModifiers input)
         {
             activeLayer = this.layer;
 
             if (this.layer >= layers.size())
-                colors.setSelected(layers.get(0).getSecond().equals(DyeColor.BLACK) ? DyeColor.WHITE : DyeColor.BLACK);
+                colors.setSelected(layers.get(0).color().equals(DyeColor.BLACK) ? DyeColor.WHITE : DyeColor.BLACK);
             else
-                colors.setSelected(layers.get(activeLayer).getSecond());
+                colors.setSelected(layers.get(activeLayer).color());
         }
 
         @Override
-        public void render(final GuiGraphics stack, int p_render_1_, int p_render_2_, float p_render_3_)
+        protected void extractContents(final GuiGraphicsExtractor stack, int p_render_1_, int p_render_2_, float p_render_3_)
         {
             this.active = this.layer <= layers.size();
-            super.render(stack, p_render_1_, p_render_2_, p_render_3_);
+            this.extractDefaultSprite(stack);
+            this.extractDefaultLabel(stack.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
 
             if (activeLayer == this.layer)
                 stack.fill(this.getX(), this.getY(), this.getX()+this.width, this.getY()+this.height, 0x66DD99FF);
@@ -508,7 +472,7 @@ public class WindowBannerPicker extends Screen
             int tempIndex = 0;
             for (final Holder<BannerPattern> pat : WindowBannerPicker.this.patterns)
             {
-                if (pat.get().getHashname().equals(pattern.get().getHashname()))
+                if (pat.value().assetId().equals(pattern.value().assetId()))
                 {
                     this.index = tempIndex;
                     break;
@@ -518,7 +482,7 @@ public class WindowBannerPicker extends Screen
         }
 
         @Override
-        public void onPress()
+        public void onPress(final InputWithModifiers input)
         {
             if (!this.blocked)
             {
@@ -527,46 +491,47 @@ public class WindowBannerPicker extends Screen
         }
 
         @Override
-        public void render(final GuiGraphics stack, int p_render_1_, int p_render_2_, float p_render_3_)
+        protected void extractContents(final GuiGraphicsExtractor stack, int mx, int my, float p_renderButton_3_)
         {
-            this.visible = scrollRow * PATTERN_COLUMNS <= this.index && this.index < PATTERN_COLUMNS * (scrollRow + PATTERN_ROWS);
+            boolean isVisible = scrollRow * PATTERN_COLUMNS <= this.index && this.index < PATTERN_COLUMNS * (scrollRow + PATTERN_ROWS);
             this.active = activeLayer != 0;
 
-            if (!this.active || !this.visible) return;
+            if (!this.active || !this.visible || !isVisible) return;
 
             int position = Math.floorDiv(this.index - scrollRow*PATTERN_COLUMNS, PATTERN_COLUMNS);
             this.setY(center(WindowBannerPicker.this.height, PATTERN_ROWS, PATTERN_HEIGHT, position, PATTERN_MARGIN));
+            this.isHovered = mx >= this.getX() && my >= this.getY() && mx < this.getX() + this.width && my < this.getY() + this.height;
 
-            super.render(stack, p_render_1_, p_render_2_, p_render_3_);
+            this.extractDefaultSprite(stack);
+            this.extractDefaultLabel(stack.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+
+            if (isVisible)
+            {
+                if (this.blocked)
+                {
+                    stack.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xFF000000);
+                }
+                else if (this.visible)
+                {
+                    if (this.isHovered && this.active)
+                        stack.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xDDFFFFFF);
+
+                    if (activeLayer < layers.size() && layers.get(activeLayer).pattern() == this.pattern)
+                        stack.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0xFFDD88FF);
+
+                    else
+                        stack.fill(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height, 0x33888888);
+                }
+            }
 
             try
             {
-                drawBannerPattern(this.pattern, this.getX(), this.getY());
+                drawBannerPattern(this.pattern, this.getX(), this.getY(), stack);
             }
             catch (final Exception ex)
             {
-                Log.getLogger().warn(pattern.get().getHashname());
+                Log.getLogger().warn(pattern.value().translationKey());
                 Log.getLogger().error(ex);
-            }
-        }
-
-        @Override
-        public void renderWidget(final GuiGraphics stack, int p_renderButton_1_, int p_renderButton_2_, float p_renderButton_3_)
-        {
-            if (this.blocked)
-            {
-                stack.fill(this.getX(), this.getY(), this.getX()+this.width, this.getY()+this.height, 0xFF000000);
-            }
-            else if (this.visible)
-            {
-                if (this.isHovered && this.active)
-                    stack.fill(this.getX(), this.getY(), this.getX()+this.width, this.getY()+this.height, 0xDDFFFFFF);
-
-                if (activeLayer < layers.size() && layers.get(activeLayer).getFirst() == this.pattern)
-                    stack.fill(this.getX(), this.getY(), this.getX()+this.width, this.getY()+this.height, 0xFFDD88FF);
-
-                else
-                    stack.fill(this.getX(), this.getY(), this.getX()+this.width, this.getY()+this.height, 0x33888888);
             }
         }
     }

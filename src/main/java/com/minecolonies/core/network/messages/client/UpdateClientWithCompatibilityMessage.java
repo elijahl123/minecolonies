@@ -1,67 +1,55 @@
 package com.minecolonies.core.network.messages.client;
 
+import com.ldtteam.common.network.AbstractClientPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.IMinecoloniesAPI;
-import com.minecolonies.api.network.IMessage;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.constant.Constants;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.entity.player.Player;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Message to update the recipes on the client side.
  */
-public class UpdateClientWithCompatibilityMessage implements IMessage
+public class UpdateClientWithCompatibilityMessage extends AbstractClientPlayMessage
 {
-    private FriendlyByteBuf buffer;
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forClient(Constants.MOD_ID, "update_client_with_compatibility", UpdateClientWithCompatibilityMessage::new, true, false);
 
-    /**
-     * Empty public constructor.
-     */
-    public UpdateClientWithCompatibilityMessage()
-    {
-        super();
-    }
+    private final RegistryFriendlyByteBuf buffer;
 
     /**
      * Message creation.
-     *
-     * @param dummy just pass true to initialize the message for sending.
      */
-    public UpdateClientWithCompatibilityMessage(final boolean dummy)
+    public UpdateClientWithCompatibilityMessage(@NotNull RegistryAccess provider)
     {
-        super();
-
-        this.buffer = new FriendlyByteBuf(Unpooled.buffer());
+        super(TYPE);
+        this.buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.buffer()), provider);
         IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager().serialize(this.buffer);
     }
 
-    @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected UpdateClientWithCompatibilityMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
-        this.buffer = new FriendlyByteBuf(buf.retain());
+        super(buf, type);
+        this.buffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), buf.registryAccess());
     }
 
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        this.buffer.resetReaderIndex();
-        buf.writeBytes(this.buffer);
-    }
-
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.CLIENT;
+        int len = this.buffer.readableBytes();
+        buf.writeVarInt(len);
+        buf.writeBytes(this.buffer, this.buffer.readerIndex(), len);
     }
 
     @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
+    protected void onExecute(final IPayloadContext ctxIn, final Player player)
     {
         final ClientLevel world = Minecraft.getInstance().level;
         try
@@ -72,6 +60,5 @@ public class UpdateClientWithCompatibilityMessage implements IMessage
         {
             Log.getLogger().error("Failed to load compatibility manager", e);
         }
-        this.buffer.release();
     }
 }

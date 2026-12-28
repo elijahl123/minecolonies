@@ -40,7 +40,7 @@ public class CommandSetAbandoned implements IMCColonyOfficerCommand
             colony.getPermissions().addPlayer(((Player) sender).getGameProfile(), colony.getPermissions().getRankOfficer());
         }
 
-        context.getSource().sendSuccess(() -> Component.translatable(COMMAND_OWNER_CHANGE_SUCCESS, "[abandoned]", colony.getName()), true);
+        context.getSource().sendSuccess(() -> Component.translatableEscape(COMMAND_OWNER_CHANGE_SUCCESS, "[abandoned]", colony.getName()), true);
         return 1;
     }
 

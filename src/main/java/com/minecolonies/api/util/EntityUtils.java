@@ -17,7 +17,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.util.FakePlayer;
+import com.ldtteam.shim.neoforge.common.util.FakePlayer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -65,7 +65,7 @@ public final class EntityUtils
     @NotNull
     public static Player getPlayerOfFakePlayer(@NotNull final Player player, @NotNull final Level world)
     {
-        if (player instanceof FakePlayer)
+        if (FakePlayer.isFake(player))
         {
             final Player tempPlayer = world.getPlayerByUUID(player.getUUID());
             if (tempPlayer != null)
@@ -211,8 +211,8 @@ public final class EntityUtils
             }
         }
 
-        return SurfaceType.getDangerSurfaceType(world, world.getBlockState(pos.below()), pos.below()) == SurfaceType.WALKABLE
-            || SurfaceType.getDangerSurfaceType(world, world.getBlockState(pos.below(2)), pos.below(2)) == SurfaceType.WALKABLE;
+        return SurfaceType.getSurfaceType(world, world.getBlockState(pos.below()), pos.below()) == SurfaceType.WALKABLE
+         || SurfaceType.getSurfaceType(world, world.getBlockState(pos.below(2)), pos.below(2)) == SurfaceType.WALKABLE;
     }
 
     // TODO: Move out movement stuff
@@ -269,14 +269,14 @@ public final class EntityUtils
 
         if (!isLivingAtSite(entity, x, y, z, TELEPORT_RANGE))
         {
-            BlockPos spawnPoint = getSpawnPoint(entity.getCommandSenderWorld(), new BlockPos(x,y,z));
+            BlockPos spawnPoint = getSpawnPoint(entity.level(), new BlockPos(x,y,z));
 
             if (spawnPoint == null)
             {
                 spawnPoint = new BlockPos(x, y, z);
             }
 
-            entity.moveTo(
+            entity.snapTo(
               spawnPoint.getX() + MIDDLE_BLOCK_OFFSET,
               spawnPoint.getY(),
               spawnPoint.getZ() + MIDDLE_BLOCK_OFFSET,
@@ -312,7 +312,7 @@ public final class EntityUtils
      */
     public static boolean isFlying(final LivingEntity target)
     {
-        return target != null && (target.hasImpulse || !target.onGround()) && target.fallDistance <= 0.1f && target.level().isEmptyBlock(target.blockPosition().below(2));
+        return target != null && (target.needsSync || !target.onGround()) && target.fallDistance <= 0.1f && target.level().isEmptyBlock(target.blockPosition().below(2));
     }
 
     /**
@@ -328,7 +328,7 @@ public final class EntityUtils
             }
             else
             {
-                return !localEntity.level.isClientSide || localEntity instanceof Player && ((Player) localEntity).isLocalPlayer();
+                return !localEntity.level().isClientSide() || localEntity instanceof Player && ((Player) localEntity).isLocalPlayer();
             }
         });
     }

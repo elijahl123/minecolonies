@@ -10,7 +10,7 @@ import com.minecolonies.api.util.Tuple;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingLibrary;
 import com.minecolonies.core.colony.jobs.JobStudent;
 import com.minecolonies.core.datalistener.StudyItemListener;
-import com.minecolonies.core.datalistener.StudyItemListener.StudyItem;
+import com.minecolonies.core.datalistener.model.StudyItem;
 import com.minecolonies.core.entity.ai.workers.AbstractEntityAISkill;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
@@ -44,9 +44,9 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
     public static final String RENDER_META_STUDYING = "study";
 
     /**
-     * Percentage chance to gain intelligence experience when studying without a study item.
+     * One in X chance to gain experience
      */
-    public static final double BASE_SKILL_INCREASE_CHANCE = 12.5D;
+    public static final int ONE_IN_X_CHANCE = 8;
 
     /**
      * Delay for each subject study.
@@ -89,7 +89,7 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
     protected void updateRenderMetaData()
     {
         String renderMeta = getState() == IDLE ? "" : RENDER_META_WORKING;
-        if (InventoryUtils.hasItem(worker.getInventoryCitizen(), itemStack -> itemStack.getItem() == Items.BOOK || itemStack.getItem() == Items.PAPER))
+        if (InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), itemStack -> itemStack.getItem() == Items.BOOK || itemStack.getItem() == Items.PAPER))
         {
             renderMeta += RENDER_META_BOOK;
         }
@@ -121,14 +121,14 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
         }
         walkDelay = 0;
 
-        final Collection<StudyItem> studyItems = StudyItemListener.getAllStudyItems().values();
+        final Collection<StudyItem> studyItems = StudyItemListener.INSTANCE.getEntries().values();
 
         // Search for Items to use to study
         final List<StudyItem> availableItemKeys = new ArrayList<>();
         final Map<StudyItem, Integer> availableItems = new HashMap<>();
         for (final StudyItem curItem : studyItems)
         {
-            final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), (item) -> item.is(curItem.item()));
+            final int slot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(worker, (item) -> item.is(curItem.item()));
             if (slot != -1)
             {
                 availableItemKeys.add(curItem);
@@ -143,7 +143,8 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
             int amountToRequest = 1;
             for (final StudyItem studyItem : studyItems)
             {
-                if (building.hasItem(studyItem.item()))
+                final int bSlot = InventoryUtils.findFirstSlotInProviderWith(building, studyItem.item());
+                if (bSlot > -1)
                 {
                     needsCurrently = new Tuple<>(itemStack -> studyItem.item() == itemStack.getItem(), 10);
                     return GATHERING_REQUIRED_MATERIALS;
@@ -157,22 +158,22 @@ public class EntityAIStudy extends AbstractEntityAISkill<JobStudent, BuildingLib
             checkIfRequestForItemExistOrCreate(new StackList(itemsToRequest, "Study Items", amountToRequest));
 
             // Default levelup
-            data.getCitizenSkillHandler().tryLevelUpIntelligence(data.getRandom(), BASE_SKILL_INCREASE_CHANCE, data);
+            data.getCitizenSkillHandler().tryLevelUpIntelligence(data.getRandom(), ONE_IN_X_CHANCE, data);
             worker.setItemInHand(InteractionHand.MAIN_HAND, ItemStackUtils.EMPTY);
         }
         // Use random item
         else
         {
-            final StudyItem chosenItem = availableItemKeys.get(world.random.nextInt(availableItems.size()));
+            final StudyItem chosenItem = availableItemKeys.get(world.getRandom().nextInt(availableItems.size()));
             final int chosenSlot = availableItems.get(chosenItem);
 
             worker.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(chosenItem.item(), 1));
-            if (data.getCitizenSkillHandler().tryLevelUpIntelligence(data.getRandom(), chosenItem.skillIncreaseChance(), data))
+            if (data.getCitizenSkillHandler().tryLevelUpIntelligence(data.getRandom(), ONE_IN_X_CHANCE * (10D / chosenItem.skillIncreaseChance()), data))
             {
                 building.getModule(STATS_MODULE).increment(INT_LEVELED);
             }
             // Break item rand
-            if (world.random.nextInt(100) <= chosenItem.breakChance())
+            if (world.getRandom().nextInt(100) <= chosenItem.breakChance())
             {
                 data.getInventory().extractItem(chosenSlot, 1, false);
                 building.getModule(STATS_MODULE).increment(ITEM_USED + ";" + chosenItem.item().getDescriptionId());

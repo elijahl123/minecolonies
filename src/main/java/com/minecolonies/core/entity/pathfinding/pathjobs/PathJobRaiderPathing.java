@@ -73,8 +73,8 @@ public class PathJobRaiderPathing extends AbstractPathJob implements IDestinatio
         }
 
         return (BlockPosUtil.distSqr(direction, n.x, n.y, n.z) < 50 * 50) && RaidManager.isValidSpawnPoint(buildings, tempWorldPos.set(n.x, n.y, n.z))
-            && SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
-            == SurfaceType.WALKABLE;
+                 && SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                      == SurfaceType.WALKABLE;
     }
 
     @Override
@@ -93,9 +93,9 @@ public class PathJobRaiderPathing extends AbstractPathJob implements IDestinatio
             exploreInDirection(node, 0, -1, 0);
         }
 
-        if (SurfaceType.getDangerSurfaceType(cachedBlockLookup,
+        if (SurfaceType.getSurfaceType(cachedBlockLookup,
           cachedBlockLookup.getBlockState(node.x, node.y, node.z),
-            tempWorldPos.set(node.x, node.y, node.z)) == SurfaceType.WALKABLE)
+          tempWorldPos.set(node.x, node.y, node.z)) == SurfaceType.WALKABLE)
         {
             exploreInDirection(node, 0, 1, 0);
             return;
@@ -118,7 +118,7 @@ public class PathJobRaiderPathing extends AbstractPathJob implements IDestinatio
             {
                 final BlockState toPlace = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, dir.getOpposite());
                 if (BlockUtils.isAnySolid(cachedBlockLookup.getBlockState(node.x + dir.getStepX(), node.y + dir.getStepY(), node.z + dir.getStepZ()))
-                      && Blocks.LADDER.canSurvive(toPlace, world, tempWorldPos.set(node.x, node.y, node.z)))
+                      && toPlace.canSurvive(world, tempWorldPos.set(node.x, node.y, node.z)))
                 {
                     exploreInDirection(node, 0, 1, 0);
                     return;
@@ -138,8 +138,8 @@ public class PathJobRaiderPathing extends AbstractPathJob implements IDestinatio
 
         if ((parent.x - x == 0 && parent.z - z == 0)
               || (Math.abs(height - y) > 1)
-            && SurfaceType.getDangerSurfaceType(cachedBlockLookup, cachedBlockLookup.getBlockState(x, y - 1, z), tempWorldPos.set(x, y - 1, z), getPathingOptions())
-            == SurfaceType.WALKABLE)
+                   && SurfaceType.getSurfaceType(cachedBlockLookup, cachedBlockLookup.getBlockState(x, y - 1, z), tempWorldPos.set(x, y - 1, z), getPathingOptions())
+                        == SurfaceType.WALKABLE)
         {
             addCost = 3.5;
             return y;
@@ -166,8 +166,7 @@ public class PathJobRaiderPathing extends AbstractPathJob implements IDestinatio
             modifier = THROUGH_BLOCK_COST;
         }
 
-        if (SurfaceType.getDangerSurfaceType(cachedBlockLookup, cachedBlockLookup.getBlockState(x, y - 1, z), tempWorldPos.set(x, y - 1, z), getPathingOptions())
-            != SurfaceType.WALKABLE)
+        if (SurfaceType.getSurfaceType(cachedBlockLookup, cachedBlockLookup.getBlockState(x, y - 1, z), tempWorldPos.set(x, y - 1, z), getPathingOptions()) != SurfaceType.WALKABLE)
         {
             modifier = THROUGH_BLOCK_COST;
         }

@@ -4,8 +4,8 @@ import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.colonyEvents.registry.ColonyEventTypeRegistryEntry;
 import com.minecolonies.api.colony.managers.interfaces.IRaiderManager;
-import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
+import com.minecolonies.apiimp.CommonMinecoloniesAPIImpl;
 import com.minecolonies.core.commands.arguments.MultiColonyIdArgument;
 import com.minecolonies.core.commands.arguments.MultipleOptionsArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
@@ -20,11 +20,13 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.ResourceKeyArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +36,7 @@ import static com.minecolonies.core.commands.CommandArgumentNames.*;
 public class CommandRaid implements IMCOPCommand
 {
     private static final DynamicCommandExceptionType ERROR_INVALID_COLONY_EVENT_TYPE =
-        new DynamicCommandExceptionType(entry -> Component.translatable("com.minecolonies.command.raid.colony_type.invalid", entry));
+        new DynamicCommandExceptionType(entry -> Component.translatableEscape("com.minecolonies.command.raid.colony_type.invalid", entry));
 
     /**
      * Run the command with all fields including the raid type and ship set.
@@ -93,26 +95,26 @@ public class CommandRaid implements IMCOPCommand
      */
     private String getRaidType(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
-        final String raidTypeString = StringArgumentType.getString(context, RAID_TYPE_ARG);
-        final ResourceLocation raidType = new ResourceLocation(Constants.MOD_ID, raidTypeString);
+        final Identifier raidType =
+            ResourceKeyArgument.getRegistryKey(context, RAID_TYPE_ARG, CommonMinecoloniesAPIImpl.COLONY_EVENT_TYPES, ERROR_INVALID_COLONY_EVENT_TYPE).identifier();
         final ColonyEventTypeRegistryEntry colonyEventTypeRegistryEntry = IMinecoloniesAPI.getInstance().getColonyEventRegistry().getValue(raidType);
         if (colonyEventTypeRegistryEntry != null && colonyEventTypeRegistryEntry.isRaidEvent())
         {
-            return raidTypeString;
+            return raidType.getPath();
         }
-        throw ERROR_INVALID_COLONY_EVENT_TYPE.create(raidTypeString);
+        throw ERROR_INVALID_COLONY_EVENT_TYPE.create(raidType);
     }
 
     @Override
     public final LiteralArgumentBuilder<CommandSourceStack> build()
     {
         final List<String> raidTimes = List.of(RAID_NOW, RAID_TONIGHT);
-        final List<String> raidTypes = new ArrayList<>();
+        final List<Identifier> raidTypes = new ArrayList<>();
         for (final ColonyEventTypeRegistryEntry colonyEventType : IMinecoloniesAPI.getInstance().getColonyEventRegistry())
         {
             if (colonyEventType.isRaidEvent())
             {
-                raidTypes.add(colonyEventType.getRegistryName().getPath());
+                raidTypes.add(colonyEventType.getRegistryName());
             }
         }
 
@@ -122,9 +124,9 @@ public class CommandRaid implements IMCOPCommand
             IMCCommand.newArgument(RAID_AMOUNT_ARG, IntegerArgumentType.integer(1)).executes(this::onExecuteWithAmount).then(raidLocationArg);
         final RequiredArgumentBuilder<CommandSourceStack, Boolean> raidShipArg =
             IMCCommand.newArgument(SHIP_ARG, BoolArgumentType.bool()).executes(this::onExecuteWithType).then(raidAmountArg);
-        final RequiredArgumentBuilder<CommandSourceStack, String> raidTypeArg =
-            IMCCommand.newArgument(RAID_TYPE_ARG, StringArgumentType.string())
-                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(raidTypes, builder))
+        final RequiredArgumentBuilder<CommandSourceStack, ResourceKey<ColonyEventTypeRegistryEntry>> raidTypeArg =
+            IMCCommand.newArgument(RAID_TYPE_ARG, ResourceKeyArgument.key(CommonMinecoloniesAPIImpl.COLONY_EVENT_TYPES))
+                .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(raidTypes, builder))
                 .then(raidShipArg);
         final RequiredArgumentBuilder<CommandSourceStack, String> raidTimeArg = IMCCommand.newArgument(RAID_TIME_ARG, StringArgumentType.string())
             .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(raidTimes, builder))
@@ -179,11 +181,11 @@ public class CommandRaid implements IMCOPCommand
 
             if (result == IRaiderManager.RaidSpawnResult.SUCCESS)
             {
-                context.getSource().sendSuccess(() -> Component.translatable(CommandTranslationConstants.COMMAND_RAID_NOW_SUCCESS, colony.getName()), true);
+                context.getSource().sendSuccess(() -> Component.translatableEscape(CommandTranslationConstants.COMMAND_RAID_NOW_SUCCESS, colony.getName()), true);
             }
             else
             {
-                context.getSource().sendFailure(Component.translatable(CommandTranslationConstants.COMMAND_RAID_NOW_FAILURE, colony.getName(), result));
+                context.getSource().sendFailure(Component.translatableEscape(CommandTranslationConstants.COMMAND_RAID_NOW_FAILURE, colony.getName(), result));
             }
         }
         return 1;
@@ -202,7 +204,7 @@ public class CommandRaid implements IMCOPCommand
         for (final IColony colony : colonies)
         {
             colony.getRaiderManager().setRaidNextNight(raidSettings);
-            context.getSource().sendSuccess(() -> Component.translatable(CommandTranslationConstants.COMMAND_RAID_TONIGHT_SUCCESS, colony.getName()), true);
+            context.getSource().sendSuccess(() -> Component.translatableEscape(CommandTranslationConstants.COMMAND_RAID_TONIGHT_SUCCESS, colony.getName()), true);
         }
         return 1;
     }

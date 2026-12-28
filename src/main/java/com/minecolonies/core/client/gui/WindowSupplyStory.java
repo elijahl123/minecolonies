@@ -4,17 +4,17 @@ import com.ldtteam.blockui.controls.Button;
 import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.structurize.client.gui.WindowSwitchPack;
 import com.minecolonies.api.items.ModItems;
-import com.minecolonies.core.Network;
+import com.minecolonies.api.items.component.SupplyData;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.event.ColonyStoryListener;
-import com.minecolonies.core.network.messages.server.MarkStoryReadOnItemMessage;
+import com.minecolonies.core.network.messages.server.MarkStoryReadOnItem;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -25,8 +25,6 @@ import java.util.List;
 import java.util.Random;
 
 import static com.minecolonies.api.items.ISupplyItem.SUPPLY_OFFSET_DISTANCE;
-import static com.minecolonies.api.util.constant.Constants.*;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_RANDOM_KEY;
 import static com.minecolonies.api.util.constant.WindowConstants.*;
 
 /**
@@ -53,7 +51,7 @@ public class WindowSupplyStory extends AbstractWindowSkeleton
 
     public WindowSupplyStory(final BlockPos pos, final String type, final ItemStack stack, final InteractionHand hand)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowsupplystory.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowsupplystory.xml"));
         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
         if (pos == null)
         {
@@ -73,10 +71,11 @@ public class WindowSupplyStory extends AbstractWindowSkeleton
 
         List<MutableComponent> story = new ArrayList<>();
 
-        if (stack.getOrCreateTag().getString(PLACEMENT_NBT).equals(INSTANT_PLACEMENT)) // if free dungeon loot nbt tag on item.
+        final SupplyData currentComponent = SupplyData.readFromItemStack(stack);
+        if (currentComponent.instantPlacement()) // if free dungeon loot nbt tag on item.
         {
-            final Random random = new Random(stack.getTag().getLong(TAG_RANDOM_KEY));
-            final List<Holder.Reference<Biome>> biomes = mc.level.registryAccess().registryOrThrow(Registries.BIOME).holders().toList();
+            final Random random = new Random(currentComponent.randomKey());
+            final List<Holder.Reference<Biome>> biomes = mc.level.registryAccess().lookupOrThrow(Registries.BIOME).listElements().toList();
             final Holder<Biome> biome = biomes.get(random.nextInt(biomes.size()));
             if (stack.getItem() == ModItems.supplyCamp)
             {
@@ -110,7 +109,7 @@ public class WindowSupplyStory extends AbstractWindowSkeleton
      */
     private void place()
     {
-        Network.getNetwork().sendToServer(new MarkStoryReadOnItemMessage(hand));
+        new MarkStoryReadOnItem(hand).sendToServer();
         new WindowSupplies(pos, type).open();
     }
 

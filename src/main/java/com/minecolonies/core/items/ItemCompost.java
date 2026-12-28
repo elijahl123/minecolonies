@@ -14,7 +14,6 @@ import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
-import static net.minecraft.world.item.BoneMealItem.applyBonemeal;
 
 /**
  * Class used to handle the compost item.
@@ -60,7 +59,7 @@ public class ItemCompost extends AbstractItemMinecolonies
             return false;
         }
 
-        return applyBonemeal(stack, level, pos, player);
+        return net.minecraft.world.item.BoneMealItem.growCrop(stack, level, pos);
     }
 
     @Override
@@ -69,12 +68,12 @@ public class ItemCompost extends AbstractItemMinecolonies
     {
         if (applyCompost(ctx.getItemInHand(), ctx.getLevel(), ctx.getClickedPos(), ctx.getPlayer()))
         {
-            if (!ctx.getLevel().isClientSide)
+            if (!ctx.getLevel().isClientSide())
             {
                 ctx.getLevel().levelEvent(LevelEvent.PARTICLES_AND_SOUND_PLANT_GROWTH, ctx.getClickedPos(), 0);
             }
 
-            return InteractionResult.sidedSuccess(ctx.getLevel().isClientSide);
+            return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;
     }

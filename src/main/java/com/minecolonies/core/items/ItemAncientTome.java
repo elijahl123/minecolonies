@@ -2,10 +2,9 @@ package com.minecolonies.core.items;
 
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
-import com.minecolonies.api.util.constant.NbtTagConstants;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 
 import static com.minecolonies.api.util.constant.Constants.STACKSIZE;
@@ -22,32 +21,20 @@ public class ItemAncientTome extends AbstractItemMinecolonies
      */
     public ItemAncientTome(final Properties properties)
     {
-        super("ancienttome", properties.stacksTo(STACKSIZE));
+        super("ancienttome", properties.stacksTo(STACKSIZE).component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false));
     }
 
     @Override
-    public void inventoryTick(final ItemStack stack, final Level worldIn, final Entity entityIn, final int itemSlot, final boolean isSelected)
+    public void inventoryTick(final ItemStack stack, final net.minecraft.server.level.ServerLevel worldIn, final Entity entityIn, final @org.jetbrains.annotations.Nullable net.minecraft.world.entity.EquipmentSlot itemSlot)
     {
-        super.inventoryTick(stack, worldIn, entityIn, itemSlot, isSelected);
-        if (!worldIn.isClientSide)
+        super.inventoryTick(stack, worldIn, entityIn, itemSlot);
+        if (!worldIn.isClientSide())
         {
             final IColony colony = IColonyManager.getInstance().getClosestColony(worldIn, entityIn.blockPosition());
-            final CompoundTag tag = new CompoundTag();
-
             if (colony != null)
             {
-                tag.putBoolean(NbtTagConstants.TAG_RAID_WILL_HAPPEN, colony.getRaiderManager().willRaidTonight());
+                stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, colony.getRaiderManager().willRaidTonight());
             }
-            else
-            {
-                tag.putBoolean(NbtTagConstants.TAG_RAID_WILL_HAPPEN, false);
-            }
-            stack.setTag(tag);
         }
-    }
-
-    public boolean isFoil(final ItemStack stack)
-    {
-        return stack.getTag() != null && stack.getTag().getBoolean(NbtTagConstants.TAG_RAID_WILL_HAPPEN);
     }
 }

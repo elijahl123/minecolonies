@@ -1,11 +1,10 @@
 package com.minecolonies.core.placementhandlers.main;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blocks.interfaces.ILeveledBlueprintAnchorBlock;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.ISurvivalBlueprintHandler;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.ldtteam.structurize.util.PlacementSettings;
-import com.ldtteam.structurize.util.RotationMirror;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.advancements.AdvancementTriggers;
 import com.minecolonies.api.blocks.AbstractBlockHut;
@@ -16,9 +15,10 @@ import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.IRSComponent;
 import com.minecolonies.api.colony.permissions.Action;
+import com.minecolonies.api.items.component.ColonyId;
+import com.minecolonies.api.items.component.HutBlockData;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.blocks.huts.BlockHutTownHall;
 import com.minecolonies.core.entity.ai.workers.util.ConstructionTapeHelper;
 import com.minecolonies.core.event.EventHandler;
@@ -27,24 +27,21 @@ import com.minecolonies.core.network.messages.client.OpenPlantationFieldBuildWin
 import com.minecolonies.core.util.AdvancementUtils;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.common.NeoForge;
+import com.ldtteam.shim.neoforge.common.util.BlockSnapshot;
+import com.ldtteam.shim.neoforge.event.level.BlockEvent;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.Nullable;
 
-import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 
 /**
@@ -62,12 +59,12 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
     @Override
     public Component getDisplayName()
     {
-        return Component.translatable("com.minecolonies.coremod.blueprint.placement");
+        return Component.translatableEscape("com.minecolonies.coremod.blueprint.placement");
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public boolean canHandle(final Blueprint blueprint, final ClientLevel clientLevel, final Player player, final BlockPos blockPos, final PlacementSettings placementSettings)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+    public boolean canHandle(final Blueprint blueprint, final ClientLevel clientLevel, final Player player, final BlockPos blockPos, final RotationMirror rotMir)
     {
         if (IMinecoloniesAPI.getInstance().getConfig().getServer().blueprintBuildMode.get())
         {
@@ -87,7 +84,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
       final Level world,
       final Player player,
       final BlockPos blockPos,
-      final PlacementSettings placementSettings)
+      final RotationMirror rotMir)
     {
         if (blueprint == null)
         {
@@ -97,7 +94,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
             return;
         }
 
-        blueprint.setRotationMirror(RotationMirror.of(placementSettings.rotation, placementSettings.mirror == Mirror.NONE ? Mirror.NONE : Mirror.FRONT_BACK), world);
+        blueprint.setRotationMirror(rotMir, world);
         final BlockState anchor = blueprint.getBlockState(blueprint.getPrimaryBlockOffset());
 
         final IColony tempColony = IColonyManager.getInstance().getClosestColony(world, blockPos);
@@ -133,9 +130,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
 
         if (anchor.is(ModBlocks.blockPlantationField))
         {
-            Network.getNetwork()
-              .sendToPlayer(new OpenPlantationFieldBuildWindowMessage(blockPos, packName, blueprintPath, placementSettings.getRotation(), placementSettings.mirror),
-                (ServerPlayer) player);
+            new OpenPlantationFieldBuildWindowMessage(blockPos, packName, blueprintPath, rotMir).sendToPlayer((ServerPlayer) player);
         }
         if (anchor.getBlock() instanceof AbstractBlockHut<?> anchorBlock)
         {
@@ -149,7 +144,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
             final ItemStack stack = new ItemStack(anchorBlock);
             if (EventHandler.onBlockHutPlaced(world, player, anchorBlock, blockPos))
             {
-                final int slot = InventoryUtils.getMatchingSlot(new InvWrapper(player.getInventory()), anchorBlock);
+                final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(new InvWrapper(player.getInventory()), anchorBlock);
                 if (slot == -1 && !player.isCreative())
                 {
                     SoundUtils.playErrorSound(player, player.blockPosition());
@@ -157,10 +152,11 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
                 }
 
                 final ItemStack inventoryStack = slot == -1 ? stack : player.getInventory().getItem(slot);
-                final CompoundTag compound = inventoryStack.getTag();
-                if (compound != null && compound.contains(TAG_COLONY_ID) && tempColony != null && tempColony.getID() != compound.getInt(TAG_COLONY_ID))
+
+                final ColonyId colonyComponent = ColonyId.readFromItemStack(stack);
+                if (colonyComponent.hasColonyId() && tempColony != null && tempColony.getID() != colonyComponent.id())
                 {
-                    MessageUtils.format(WRONG_COLONY, compound.getInt(TAG_COLONY_ID)).sendTo(player);
+                    MessageUtils.format(WRONG_COLONY, colonyComponent.id()).sendTo(player);
                     SoundUtils.playErrorSound(player, player.blockPosition());
                     return;
                 }
@@ -172,47 +168,50 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
                   anchor,
                   player,
                   null,
-                  placementSettings.getMirror() != Mirror.NONE,
+                  rotMir,
                   packName,
                   blueprintPath);
                 try
                 {
-                    MinecraftForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(world.dimension(), world, blockPos), world.getBlockState(blockPos.below()), player));
+                    NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(world.dimension(), world, blockPos), world.getBlockState(blockPos.below()), player));
                 }
                 catch (final Exception e)
                 {
                     Log.getLogger().error("Error during EntityPlaceEvent", e);
                 }
-                InventoryUtils.extract(new InvWrapper(player.getInventory()), inventoryStack, 1);
 
                 if (tempColony == null)
                 {
                     // Townhall Placement
                     SoundUtils.playSuccessSound(player, player.blockPosition());
-                    AdvancementTriggers.PLACE_STRUCTURE.trigger((ServerPlayer) player, anchorBlock.getBlueprintName());
+                    InventoryUtils.reduceStackInItemHandler(new InvWrapper(player.getInventory()), inventoryStack, 1);
+                    AdvancementTriggers.PLACE_STRUCTURE.get().trigger((ServerPlayer) player, anchorBlock.getBlueprintName());
                     return;
                 }
 
-                AdvancementUtils.TriggerAdvancementPlayersForColony(tempColony, playerMP -> AdvancementTriggers.PLACE_STRUCTURE.trigger(playerMP, anchorBlock.getBlueprintName()));
+                AdvancementUtils.TriggerAdvancementPlayersForColony(tempColony, playerMP -> AdvancementTriggers.PLACE_STRUCTURE.get().trigger(playerMP, anchorBlock.getBlueprintName()));
 
                 int level = 0;
                 boolean finishedUpgrade = false;
-                if (compound != null)
+                final HutBlockData hutComponent = HutBlockData.readFromItemStack(inventoryStack);
+                if (hutComponent != null)
                 {
-                    if (compound.contains(TAG_OTHER_LEVEL))
+                    if (hutComponent.level() != -1)
                     {
-                        level = compound.getInt(TAG_OTHER_LEVEL);
+                        level = hutComponent.level();
                     }
-                    if (compound.contains(TAG_PASTEABLE))
+                    if (hutComponent.pastable())
                     {
                         String newBlueprintPath = blueprintPath;
                         newBlueprintPath = newBlueprintPath.substring(0, newBlueprintPath.length() - 1);
                         newBlueprintPath += level;
-                        CreativeBuildingStructureHandler.loadAndPlaceStructureWithRotation(player.level, StructurePacks.getBlueprintFuture(packName, newBlueprintPath),
-                          blockPos, placementSettings.getRotation(), placementSettings.getMirror() != Mirror.NONE ? Mirror.FRONT_BACK : Mirror.NONE, true, (ServerPlayer) player);
+                        CreativeBuildingStructureHandler.loadAndPlaceStructureWithRotation(player.level(), StructurePacks.getBlueprintFuture(packName, newBlueprintPath, world.registryAccess()),
+                          blockPos, rotMir, true, (ServerPlayer) player);
                         finishedUpgrade = true;
                     }
                 }
+
+                InventoryUtils.reduceStackInItemHandler(new InvWrapper(player.getInventory()), inventoryStack, 1);
 
                 @Nullable final IBuilding building = IColonyManager.getInstance().getBuilding(world, blockPos);
                 if (building == null)
@@ -253,7 +252,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
                         ConstructionTapeHelper.placeConstructionTape(building.getCorners(), building.getColony());
                     }
 
-                    building.setIsMirrored(placementSettings.mirror != Mirror.NONE);
+                    building.setRotationMirror(rotMir);
 
                     if (finishedUpgrade)
                     {
@@ -270,16 +269,16 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
                 int level = Utils.getBlueprintLevel(blueprint.getFileName());
                 if (level == -1)
                 {
-                    Network.getNetwork().sendToPlayer(new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath, placementSettings.getRotation(), placementSettings.mirror), (ServerPlayer) player);
+                    new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath, rotMir).sendToPlayer((ServerPlayer) player);
                 }
                 else
                 {
-                    Network.getNetwork().sendToPlayer(new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath.replace(level + ".blueprint", "1.blueprint"), placementSettings.getRotation(), placementSettings.mirror), (ServerPlayer) player);
+                    new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath.replace(level + ".blueprint", "1.blueprint"), rotMir).sendToPlayer((ServerPlayer) player);
                 }
             }
             else
             {
-                Network.getNetwork().sendToPlayer(new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath, placementSettings.getRotation(), placementSettings.mirror), (ServerPlayer) player);
+                new OpenDecoBuildWindowMessage(blockPos, packName, blueprintPath, rotMir).sendToPlayer((ServerPlayer) player);
             }
         }
 
@@ -315,7 +314,7 @@ public class SurvivalHandler implements ISurvivalBlueprintHandler
                 final int chunkZ = z >> 4;
                 final ChunkPos pos = new ChunkPos(chunkX, chunkZ);
 
-                if (ColonyUtils.getOwningColony(world.getChunk(pos.x, pos.z)) != colony.getID())
+                if (ColonyUtils.getOwningColony(world.getChunk(pos.x(), pos.z())) != colony.getID())
                 {
                     return false;
                 }

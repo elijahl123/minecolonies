@@ -3,23 +3,25 @@
   "crafter": "chef_crafting",
   "inputs": [
     {
-      "item": "minecolonies:cooked_rice"
+      "id": "minecolonies:cooked_rice"
     },
     {
-      "item": "minecraft:salmon"
+      "id": "minecraft:salmon"
     },
     {
-      "item": "minecolonies:garlic"
+      "id": "minecolonies:garlic"
     },
     {
-      "item": "minecraft:dried_kelp"
+      "id": "minecraft:dried_kelp"
     },
     {
-      "item": "minecolonies:onion"
+      "id": "minecolonies:onion"
     }
   ],
   "intermediate": "minecraft:air",
   "min-building-level": 4,
-  "result": "minecolonies:sushi_roll",
+  "result": {
+    "id": "minecolonies:sushi_roll"
+  },
   "show-tooltip": true
 }

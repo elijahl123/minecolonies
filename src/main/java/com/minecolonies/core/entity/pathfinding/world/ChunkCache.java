@@ -19,8 +19,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LevelLightEngine;
@@ -28,8 +28,8 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -75,18 +75,18 @@ public class ChunkCache implements LevelReader
             {
                 if (WorldUtil.isEntityChunkLoaded(world, new ChunkPos(k, l)) && worldIn.getChunkSource() instanceof ServerChunkCache serverChunkCache)
                 {
-                    final ChunkHolder holder = serverChunkCache.chunkMap.visibleChunkMap.get(ChunkPos.asLong(k, l));
+                    final ChunkHolder holder = ((com.minecolonies.fabric.mixin.api.ChunkMapInvoker) serverChunkCache.chunkMap).minecolonies$getVisibleChunkIfPresent(ChunkPos.pack(k, l));
                     if (holder != null)
                     {
-                        this.chunkArray[k - this.chunkX][l - this.chunkZ] = holder.getFullChunkFuture().getNow(ChunkHolder.UNLOADED_LEVEL_CHUNK).left().orElse(null);
+                        this.chunkArray[k - this.chunkX][l - this.chunkZ] = (LevelChunk) holder.getChunkIfPresent(ChunkStatus.FULL);
                     }
                 }
             }
         }
         this.dimType = worldIn.dimensionType();
 
-        minBuildHeight = worldIn.getMinBuildHeight();
-        maxBuildHeight = worldIn.getMaxBuildHeight();
+        minBuildHeight = worldIn.getMinY();
+        maxBuildHeight = worldIn.getMaxY() + 1;
     }
 
     /**
@@ -94,7 +94,7 @@ public class ChunkCache implements LevelReader
      *
      * @return if so.
      */
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean isEmpty()
     {
         return this.empty;
@@ -120,15 +120,31 @@ public class ChunkCache implements LevelReader
     }
 
     @Override
-    public int getMinBuildHeight()
+    public int getMinY()
     {
         return minBuildHeight;
     }
 
     @Override
-    public int getMaxBuildHeight()
+    public int getHeight()
+    {
+        return maxBuildHeight - minBuildHeight;
+    }
+
+    private int getMinBuildHeight()
+    {
+        return minBuildHeight;
+    }
+
+    private int getMaxBuildHeight()
     {
         return maxBuildHeight;
+    }
+
+    @Override
+    public net.minecraft.world.attribute.EnvironmentAttributeReader environmentAttributes()
+    {
+        return world.environmentAttributes();
     }
 
     @NotNull
@@ -297,7 +313,6 @@ public class ChunkCache implements LevelReader
         return x >= 0 && x < chunkArray.length && z >= 0 && z < chunkArray[x].length && chunkArray[x][z] != null;
     }
 
-    @Override
     public float getShade(final Direction direction, final boolean b)
     {
         return 0;

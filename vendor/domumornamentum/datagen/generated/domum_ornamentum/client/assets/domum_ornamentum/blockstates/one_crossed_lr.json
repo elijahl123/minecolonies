@@ -1,0 +1,58 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "north"
+      }
+    },
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "east"
+      }
+    },
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "south"
+      }
+    },
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "west"
+      }
+    },
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "up"
+      }
+    },
+    {
+      "apply": {
+        "fabric:type": "domum_ornamentum:materially_textured",
+        "parent": "domum_ornamentum:block/timber_frame/one_crossed_lr_spec"
+      },
+      "when": {
+        "facing": "down"
+      }
+    }
+  ]
+}

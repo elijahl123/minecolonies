@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:red_mushroom",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:red_mushroom"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:warped_fungus",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:warped_fungus"
     }
   ],
   "effects": [

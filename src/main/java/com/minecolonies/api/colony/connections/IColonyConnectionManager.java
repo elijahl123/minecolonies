@@ -4,14 +4,11 @@ import com.minecolonies.api.colony.IColony;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.common.util.INBTSerializable;
+import com.ldtteam.shim.neoforge.common.util.INBTSerializable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.TreeMap;
-
-import static com.minecolonies.api.util.constant.NbtTagConstants.*;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_STATUS;
 
 /**
  * Connection manager interface.

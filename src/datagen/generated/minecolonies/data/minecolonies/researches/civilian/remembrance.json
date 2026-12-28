@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:bone",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:bone"
     }
   ],
   "effects": [

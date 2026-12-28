@@ -2,15 +2,16 @@ package com.minecolonies.core.colony.buildings.moduleviews;
 
 import com.ldtteam.blockui.views.BOWindow;
 import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModuleView;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.client.gui.modules.building.WindowBuilderResModule;
 import com.minecolonies.core.colony.buildings.utils.BuildingBuilderResource;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
@@ -41,19 +42,19 @@ public class BuildingResourcesModuleView extends AbstractBuildingModuleView
     private int totalStages    = 1;
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         final int size = buf.readInt();
         resources.clear();
 
         for (int i = 0; i < size; i++)
         {
-            final ItemStack itemStack = buf.readItem();
+            final ItemStack itemStack = Utils.deserializeCodecMess(buf);;
             final int amountAvailable = buf.readInt();
             final int amountNeeded = buf.readInt();
             final BuildingBuilderResource resource = new BuildingBuilderResource(itemStack, amountNeeded, amountAvailable);
-            final int hashCode = itemStack.hasTag() ? itemStack.getTag().hashCode() : 0;
-            final String key = itemStack.getDescriptionId() + "-" + hashCode;
+            final int hashCode = itemStack.getComponentsPatch().hashCode();
+            final String key = itemStack.getItem().getDescriptionId() + "-" + hashCode;
             resources.put(key, resource);
         }
 
@@ -120,7 +121,7 @@ public class BuildingResourcesModuleView extends AbstractBuildingModuleView
         return totalStages;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     @Override
     public BOWindow getWindow()
     {
@@ -128,14 +129,14 @@ public class BuildingResourcesModuleView extends AbstractBuildingModuleView
     }
 
     @Override
-    public ResourceLocation getIconResourceLocation()
+    public Identifier getIconResourceLocation()
     {
-        return new ResourceLocation(Constants.MOD_ID, "textures/gui/modules/inventory.png");
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/modules/inventory.png");
     }
 
     @Override
     public Component getDesc()
     {
-        return Component.translatable("com.minecolonies.coremod.gui.workerhuts.resourcelist");
+        return Component.translatableEscape("com.minecolonies.coremod.gui.workerhuts.resourcelist");
     }
 }

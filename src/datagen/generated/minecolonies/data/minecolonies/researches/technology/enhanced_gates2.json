@@ -2,19 +2,16 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecolonies:gate_iron",
-      "quantity": 64
+      "count": 64,
+      "item": "minecolonies:gate_iron"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecolonies:ancienttome",
-      "quantity": 2
+      "count": 2,
+      "item": "minecolonies:ancienttome"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:obsidian",
-      "quantity": 32
+      "count": 32,
+      "item": "minecraft:obsidian"
     }
   ],
   "effects": [

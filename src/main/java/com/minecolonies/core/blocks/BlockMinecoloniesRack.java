@@ -14,10 +14,9 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -37,12 +36,14 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.world.InteractionHand;
 
 /**
  * Block for the shelves of the warehouse.
@@ -53,7 +54,7 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
      * Normal translation we use.
      */
     private static final Long2ObjectMap<Direction> BY_NORMAL = Arrays.stream(Direction.values()).collect(Collectors.toMap((p_235679_) -> {
-        return (new BlockPos(p_235679_.getNormal())).asLong();
+        return BlockPos.asLong(p_235679_.getStepX(), p_235679_.getStepY(), p_235679_.getStepZ());
     }, (p_235675_) -> {
         return p_235675_;
     }, (p_235670_, p_235671_) -> {
@@ -87,13 +88,13 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
     }
 
     @Override
-    public ResourceLocation getRegistryName()
+    public Identifier getRegistryName()
     {
-        return new ResourceLocation(Constants.MOD_ID, BLOCK_NAME);
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, BLOCK_NAME);
     }
 
     @Override
-    public boolean propagatesSkylightDown(final BlockState state, @NotNull final BlockGetter reader, @NotNull final BlockPos pos)
+    protected boolean propagatesSkylightDown(final BlockState state)
     {
         return true;
     }
@@ -149,23 +150,17 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
 
     @Override
     @NotNull
-    public BlockState updateShape(
-      @NotNull final BlockState state,
-      @NotNull final Direction dir,
-      final BlockState neighbourState,
-      @NotNull final LevelAccessor level,
-      @NotNull final BlockPos pos,
-      @NotNull final BlockPos neighbourPos)
+    public BlockState updateShape(final BlockState state, final net.minecraft.world.level.LevelReader level, final net.minecraft.world.level.ScheduledTickAccess scheduledTickAccess, final BlockPos pos, final Direction dir, final BlockPos neighbourPos, final BlockState neighbourState, final net.minecraft.util.RandomSource randomSource)
     {
         if (state.getBlock() != this || pos.subtract(neighbourPos).getY() != 0)
         {
-            return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+            return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
         }
 
         final BlockEntity here = level.getBlockEntity(pos);
         if (!(here instanceof TileEntityRack hereRack))
         {
-            return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+            return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
         }
 
         if (neighbourState.getBlock() != this)
@@ -176,7 +171,7 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
                 return state.setValue(VARIANT, hereRack.isEmpty() ? RackType.EMPTY : RackType.FULL);
             }
 
-            return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+            return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
         }
 
 
@@ -188,12 +183,12 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
 
             if (!(neighbour instanceof TileEntityRack neighborRack))
             {
-                return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+                return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
             }
 
             boolean isEmpty = hereRack.isEmpty() && neighborRack.isEmpty();
 
-            level.setBlock(neighbourPos,
+            if (level instanceof net.minecraft.world.level.LevelAccessor levelAccessor) levelAccessor.setBlock(neighbourPos,
               neighbourState.setValue(FACING, BY_NORMAL.get(neighbourPos.subtract(pos).asLong()).getOpposite()).setValue(VARIANT, RackType.NO_RENDER),
               1);
             return state.setValue(VARIANT, isEmpty ? RackType.EMPTY_DOUBLE : RackType.FULL_DOUBLE)
@@ -214,11 +209,73 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
             }
         }
 
-        return super.updateShape(state, dir, neighbourState, level, pos, neighbourPos);
+        return super.updateShape(state, level, scheduledTickAccess, pos, dir, neighbourPos, neighbourState, randomSource);
+    }
+
+    /**
+     * Whether a double rack state is properly paired with the state in front of it (the position its FACING points at): the partner is a
+     * double rack facing back, and exactly one of the two is the invisible half.
+     *
+     * @param state   the double rack state.
+     * @param partner the state at {@code pos.relative(state FACING)}, or null if unknown.
+     * @return true if the two form a valid double rack.
+     */
+    public static boolean isValidPair(final BlockState state, @Nullable final BlockState partner)
+    {
+        if (partner == null || !(state.getBlock() instanceof BlockMinecoloniesRack) || partner.getBlock() != state.getBlock())
+        {
+            return false;
+        }
+        final RackType here = state.getValue(VARIANT);
+        final RackType there = partner.getValue(VARIANT);
+        return here.isDoubleVariant() && there.isDoubleVariant()
+                 && partner.getValue(FACING) == state.getValue(FACING).getOpposite()
+                 && (here == RackType.NO_RENDER) != (there == RackType.NO_RENDER);
+    }
+
+    /**
+     * Turns double racks at and around the given position that are not properly paired back into single racks (e.g. an invisible half
+     * whose partner is a single rack, which happens with racks built from blueprints that store broken pairs). Adjacent single racks then
+     * connect again through {@link #updateShape}.
+     *
+     * @param level the level (server side).
+     * @param pos   the rack position.
+     */
+    public static void repairConnection(final Level level, final BlockPos pos)
+    {
+        final BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof BlockMinecoloniesRack))
+        {
+            return;
+        }
+
+        if (state.getValue(VARIANT).isDoubleVariant() && !isValidPair(state, level.getBlockState(pos.relative(state.getValue(FACING)))))
+        {
+            setSingle(level, pos, state);
+        }
+
+        // Double racks next to this one that point at it but don't pair with it.
+        for (final Direction dir : Direction.Plane.HORIZONTAL)
+        {
+            final BlockPos otherPos = pos.relative(dir);
+            final BlockState other = level.getBlockState(otherPos);
+            if (other.getBlock() instanceof BlockMinecoloniesRack && other.getValue(VARIANT).isDoubleVariant() && other.getValue(FACING) == dir.getOpposite()
+                  && !isValidPair(other, level.getBlockState(pos)))
+            {
+                setSingle(level, otherPos, other);
+            }
+        }
+    }
+
+    private static void setSingle(final Level level, final BlockPos pos, final BlockState state)
+    {
+        final boolean empty = !(level.getBlockEntity(pos) instanceof TileEntityRack rack) || rack.isEmpty();
+        level.setBlock(pos, state.setValue(VARIANT, empty ? RackType.EMPTY : RackType.FULL), Block.UPDATE_ALL);
     }
 
     @Override
-    public InteractionResult use(
+    public InteractionResult useItemOn(
+      final ItemStack p_316304_,
       final BlockState state,
       final Level worldIn,
       final BlockPos pos,
@@ -233,10 +290,11 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
               && tileEntity instanceof TileEntityRack)
         {
             final TileEntityRack rack = (TileEntityRack) tileEntity;
-            if (!worldIn.isClientSide)
+            if (!worldIn.isClientSide())
             {
-                NetworkHooks.openScreen((ServerPlayer) player,
-                  rack,
+                // Fix broken pairs already in the world before opening, so the menu matches what is drawn.
+                repairConnection(worldIn, pos);
+                com.ldtteam.shim.neoforge.common.extensions.IMenuTypeExtension.openMenu((ServerPlayer) player, rack,
                   buf -> buf.writeBlockPos(rack.getBlockPos()).writeBlockPos(rack.getOtherChest() == null ? BlockPos.ZERO : rack.getOtherChest().getBlockPos()));
             }
             return InteractionResult.SUCCESS;
@@ -265,36 +323,17 @@ public class BlockMinecoloniesRack extends AbstractBlockMinecoloniesRack<BlockMi
         return drops;
     }
 
-    @Override
-    public void onRemove(BlockState state, @NotNull Level worldIn, @NotNull BlockPos pos, BlockState newState, boolean isMoving)
-    {
-        if (state.getBlock() != newState.getBlock())
-        {
-            BlockEntity tileEntity = worldIn.getBlockEntity(pos);
-            if (tileEntity instanceof TileEntityRack)
-            {
-                TileEntityRack tileEntityRack = (TileEntityRack) tileEntity;
-                InventoryUtils.dropItemHandler(tileEntityRack.getInventory(),
-                  worldIn,
-                  tileEntityRack.getBlockPos().getX(),
-                  tileEntityRack.getBlockPos().getY(),
-                  tileEntityRack.getBlockPos().getZ());
-                worldIn.updateNeighbourForOutputSignal(pos, this);
-            }
-
-            super.onRemove(state, worldIn, pos, newState, isMoving);
-        }
-    }
-
-    @Override
-    public @NotNull Block getBlock()
-    {
-        return this;
-    }
+    // FABRIC-PORT: removal side effects (inventory drop / connection cleanup) moved to the block entity's preRemoveSideEffects.
 
     @Override
     public @NotNull Collection<IMateriallyTexturedBlockComponent> getComponents()
     {
         return Collections.emptyList();
+    }
+
+    @Override
+    public void buildRecipes(final RecipeOutput recipeOutput)
+    {
+        // noop, for DO blocks only
     }
 }

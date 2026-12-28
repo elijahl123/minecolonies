@@ -2,16 +2,15 @@ package com.minecolonies.core.blocks;
 
 import com.minecolonies.api.blocks.AbstractBlockMinecolonies;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.client.VanillaParticleMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.ParticleUtils;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -34,10 +33,6 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.FarmlandWaterManager;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.IPlantable;
-import net.minecraftforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -54,7 +49,7 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
     public static final    IntegerProperty MOISTURE     = BlockStateProperties.MOISTURE;
     protected final VoxelShape shape;
 
-    private final ResourceLocation    blockId;
+    private final Identifier    blockId;
 
     /**
      * If should behave waterlogged.
@@ -63,9 +58,9 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
 
     public MinecoloniesFarmland(@NotNull final String blockName, final boolean waterLogged, final double height)
     {
-        super(BlockBehaviour.Properties.of().mapColor(MapColor.DIRT).randomTicks().strength(0.6F).sound(SoundType.GRAVEL).isViewBlocking((s,g,p) -> true).isSuffocating((s,g,p) -> true));
+        super(BlockBehaviour.Properties.of().mapColor(MapColor.DIRT).randomTicks().strength(0.6F).sound(SoundType.GRAVEL).isViewBlocking((s,g,p,a) -> true).isSuffocating((s,g,p) -> true));
         this.registerDefaultState(this.stateDefinition.any().setValue(MOISTURE, 0));
-        this.blockId = new ResourceLocation(Constants.MOD_ID, blockName);
+        this.blockId = Identifier.fromNamespaceAndPath(Constants.MOD_ID, blockName);
         this.registerDefaultState(this.stateDefinition.any().setValue(WATERLOGGED, Boolean.valueOf(waterLogged)));
 
         this.shape = Block.box(0.0, 0.0, 0.0, 16.0, height, 16.0);
@@ -74,18 +69,18 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
 
     @NotNull
     @Override
-    public BlockState updateShape(@NotNull BlockState state, @NotNull Direction direction, @NotNull BlockState newState, @NotNull LevelAccessor level, @NotNull BlockPos pos, @NotNull BlockPos neighborPos)
+    public BlockState updateShape(final BlockState state, final net.minecraft.world.level.LevelReader level, final net.minecraft.world.level.ScheduledTickAccess scheduledTickAccess, final BlockPos pos, final Direction direction, final BlockPos neighborPos, final BlockState newState, final net.minecraft.util.RandomSource randomSource)
     {
         if (direction == Direction.UP && !state.canSurvive(level, pos))
         {
-            level.scheduleTick(pos, this, 1);
+            scheduledTickAccess.scheduleTick(pos, this, 1);
         }
         if (state.getValue(WATERLOGGED) && waterLogged)
         {
-            level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+            scheduledTickAccess.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         }
 
-        return super.updateShape(state, direction, newState, level, pos, neighborPos);
+        return super.updateShape(state, level, scheduledTickAccess, pos, direction, neighborPos, newState, randomSource);
     }
 
     @Override
@@ -155,24 +150,31 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
         if (aboveState.getBlock() instanceof MinecoloniesCropBlock cropBlock && rng.nextInt(100) <= growthChance)
         {
             cropBlock.attemptGrow(aboveState, level, pos.above());
-            Network.getNetwork().sendToPosition(new VanillaParticleMessage(pos.getX() + 0.5F, pos.getY() - 0.5F, pos.getZ() + 0.5F, ParticleTypes.HAPPY_VILLAGER),  new PacketDistributor.TargetPoint(pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE, level.dimension()));
+            new VanillaParticleMessage(pos.getX() + 0.5F, pos.getY() - 0.5F, pos.getZ() + 0.5F, ParticleTypes.HAPPY_VILLAGER).sendToTargetPoint(level, null, pos.getX(), pos.getY(), pos.getZ(), BLOCK_BREAK_SOUND_RANGE);
         }
     }
 
     @Override
     public void animateTick(final BlockState state, final Level level, final BlockPos pos, final RandomSource rng)
     {
-        if (level.isRaining() && level.getBlockState(pos.above()).getBlock() instanceof MinecoloniesCropBlock)
+        if (level.isRaining() && rng.nextInt(100) < 25 && level.getBlockState(pos.above()).getBlock() instanceof MinecoloniesCropBlock)
         {
-            BoneMealItem.addGrowthParticles(level, pos, 1);
+            ParticleUtils.spawnParticleInBlock(level, pos, 1, ParticleTypes.HAPPY_VILLAGER);
+
         }
         super.animateTick(state, level, pos, rng);
     }
 
     @Override
-    public void fallOn(Level level, @NotNull BlockState state, @NotNull BlockPos pos, @NotNull Entity entity, float light)
+    public void fallOn(Level level, @NotNull BlockState state, @NotNull BlockPos pos, @NotNull Entity entity, double light)
     {
-        if (!level.isClientSide && ForgeHooks.onFarmlandTrample(level, pos, Blocks.DIRT.defaultBlockState(), light, entity))
+        // Vanilla FarmlandBlock trample check plus the trample event (NeoForge CommonHooks.onFarmlandTrample).
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel && level.getRandom().nextFloat() < light - 0.5 && entity instanceof net.minecraft.world.entity.LivingEntity
+              && (entity instanceof net.minecraft.world.entity.player.Player player
+                    ? !level.getServer().isUnderSpawnProtection(serverLevel, pos, player)
+                    : serverLevel.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING))
+              && entity.getBbWidth() * entity.getBbWidth() * entity.getBbHeight() > 0.512F
+              && com.ldtteam.shim.neoforge.common.CommonHooks.onFarmlandTrample(level, pos, state, light, entity))
         {
             turnToDirt(entity, state, level, pos);
         }
@@ -191,7 +193,7 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
     {
         BlockState plant = p_279219_.getBlockState(p_279209_.above());
         BlockState state = p_279219_.getBlockState(p_279209_);
-        return plant.getBlock() instanceof IPlantable && state.canSustainPlant(p_279219_, p_279209_, Direction.UP, (IPlantable) plant.getBlock());
+        return plant.is(net.minecraft.tags.BlockTags.MAINTAINS_FARMLAND) || plant.getBlock() instanceof net.minecraft.world.level.block.CropBlock;
     }
 
     private static boolean isNearWater(LevelReader level, BlockPos thisPos)
@@ -205,7 +207,7 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
                 for (int y = thisPos.getY() - 1; y <= thisPos.getY(); y++)
                 {
                     blockPos.set(x,y,z);
-                    if (state.canBeHydrated(level, thisPos, level.getFluidState(blockPos), blockPos))
+                    if (level.getFluidState(blockPos).is(net.minecraft.tags.FluidTags.WATER))
                     {
                         return true;
                     }
@@ -213,7 +215,8 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
             }
         }
 
-        return FarmlandWaterManager.hasBlockWaterTicket(level, thisPos);
+        // NeoForge FarmlandWaterManager tickets do not exist on Fabric.
+        return false;
     }
 
     @Override
@@ -223,7 +226,7 @@ public class MinecoloniesFarmland extends AbstractBlockMinecolonies<Minecolonies
     }
 
     @Override
-    public ResourceLocation getRegistryName()
+    public Identifier getRegistryName()
     {
         return blockId;
     }

@@ -8,6 +8,7 @@ import com.minecolonies.api.colony.buildings.modules.settings.ISettingsModuleVie
 import com.minecolonies.api.colony.buildings.registry.BuildingEntry;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.buildings.workerbuildings.ITownHallView;
+import com.minecolonies.api.colony.claim.ChunkClaimData;
 import com.minecolonies.api.colony.connections.IColonyConnectionManager;
 import com.minecolonies.api.colony.managers.interfaces.*;
 import com.minecolonies.api.colony.managers.interfaces.views.IRegisteredStructureManagerView;
@@ -19,14 +20,12 @@ import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.workorders.IWorkManager;
 import com.minecolonies.api.colony.workorders.IWorkOrderView;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
-import com.minecolonies.api.network.IMessage;
 import com.minecolonies.api.quests.IQuestManager;
 import com.minecolonies.api.research.IResearchManager;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.ColonyUtils;
 import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.core.client.render.worldevent.ColonyBlueprintRenderer;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.SettingsModule;
@@ -43,32 +42,35 @@ import com.minecolonies.core.network.messages.PermissionsMessage;
 import com.minecolonies.core.network.messages.server.colony.ColonyFlagChangeMessage;
 import com.minecolonies.core.network.messages.server.colony.TownHallRenameMessage;
 import com.minecolonies.core.quests.QuestManager;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BannerPattern;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.block.entity.BannerPatterns;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
+import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
-
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_BANNER_PATTERNS;
 
 /**
  * Client side representation of the Colony.
@@ -92,13 +94,14 @@ public final class ColonyView implements IColonyView
 
     //  Citizenry
     @NotNull
-    private final Map<Integer, ICitizenDataView> citizens = new HashMap<>();
-    private final Map<Integer, IVisitorViewData> visitors = new HashMap<>();
-    private       String                         name     = "Unknown";
-    private       ResourceKey<Level>             dimensionId;
+    private final Map<Integer, ICitizenDataView> citizens   = new HashMap<>();
+    private       Map<Integer, IVisitorViewData> visitors    = new HashMap<>();
+    private       String                         name        = "Unknown";
+    private       ResourceKey<Level>                            dimensionId;
+
     //  Colony Animals
     private final Map<Integer, IAnimalDataView>  animals = new HashMap<>();
-
+    
     /**
      * Colony team color.
      */
@@ -107,9 +110,8 @@ public final class ColonyView implements IColonyView
     /**
      * The colony flag (set to plain white as default)
      */
-    private ListTag colonyFlag = new BannerPattern.Builder()
-        .addPattern(BannerPatterns.BASE, DyeColor.WHITE)
-        .toListTag();
+    private BannerPatternLayers colonyFlag;
+
 
     private BlockPos center = BlockPos.ZERO;
 
@@ -166,7 +168,7 @@ public final class ColonyView implements IColonyView
     /**
      * The world.
      */
-    private Level world;
+    private final ResourceKey<Level> world;
 
     /**
      * The last use time of the mercenaries.
@@ -228,7 +230,7 @@ public final class ColonyView implements IColonyView
      * Client side connection manager.
      */
     private final IColonyConnectionManager connectionManager = new ColonyConnectionManager(this);
-
+    
     /**
      * Client side structure manager.
      */
@@ -249,9 +251,10 @@ public final class ColonyView implements IColonyView
      *
      * @param id The current id for the colony.
      */
-    private ColonyView(final int id)
+    private ColonyView(final int id, final ResourceKey<Level> dim)
     {
         this.id = id;
+        this.world = dim;
         this.researchManager = new ResearchManager(this);
         this.questManager = new QuestManager(this);
     }
@@ -263,23 +266,23 @@ public final class ColonyView implements IColonyView
      * @return the new colony view.
      */
     @NotNull
-    public static ColonyView createFromNetwork(final int id)
+    public static ColonyView createFromNetwork(final int id, final ResourceKey<Level> dim)
     {
-        return new ColonyView(id);
+        return new ColonyView(id, dim);
     }
 
     /**
      * Populate an NBT compound for a network packet representing a ColonyView.
      *
      * @param colony            Colony to write data about.
-     * @param buf               {@link FriendlyByteBuf} to write data in.
+     * @param buf               {@link RegistryFriendlyByteBuf} to write data in.
      * @param hasNewSubscribers true if there is a new subscription.
      */
-    public static void serializeNetworkData(@NotNull Colony colony, @NotNull FriendlyByteBuf buf, boolean hasNewSubscribers)
+    public static void serializeNetworkData(@NotNull Colony colony, @NotNull RegistryFriendlyByteBuf buf, boolean hasNewSubscribers)
     {
         //  General Attributes
         buf.writeUtf(colony.getName());
-        buf.writeUtf(colony.getDimension().location().toString());
+        buf.writeUtf(colony.getDimension().identifier().toString());
         buf.writeBlockPos(colony.getCenter());
         //  Citizenry
         buf.writeInt(colony.getCitizenManager().getMaxCitizens());
@@ -292,7 +295,7 @@ public final class ColonyView implements IColonyView
         buf.writeInt(freeBlocks.size());
         for (final Block block : freeBlocks)
         {
-            buf.writeUtf(ForgeRegistries.BLOCKS.getKey(block).toString());
+            buf.writeUtf(BuiltInRegistries.BLOCK.getKey(block).toString());
         }
 
         buf.writeInt(freePos.size());
@@ -353,11 +356,7 @@ public final class ColonyView implements IColonyView
         }
 
         buf.writeInt(colony.getTeamColonyColor().ordinal());
-
-        CompoundTag flagNBT = new CompoundTag();
-        flagNBT.put(TAG_BANNER_PATTERNS, colony.getColonyFlag());
-        buf.writeNbt(flagNBT);
-
+        Utils.serializeCodecMess(BannerPatternLayers.STREAM_CODEC, buf, colony.getColonyFlag());
         buf.writeLong(colony.getMercenaryUseTime());
 
         buf.writeUtf(colony.getStructurePack());
@@ -377,13 +376,21 @@ public final class ColonyView implements IColonyView
             buf.writeInt(-1);
         }
 
+        final Long2ObjectMap<ChunkClaimData> colonyClaimData = colony.getClaimData();
+        buf.writeInt(colonyClaimData.size());
+        for (final Long2ObjectMap.Entry<ChunkClaimData> entry : colonyClaimData.long2ObjectEntrySet())
+        {
+            buf.writeLong(entry.getLongKey());
+            entry.getValue().serialize(buf);
+        }
+
         final CompoundTag graveTag = new CompoundTag();
         colony.getGraveManager().write(graveTag);
         buf.writeNbt(graveTag);     // this could be more efficient, but it should usually be short anyway
         colony.getStatisticsManager().serialize(buf, hasNewSubscribers);
         colony.getQuestManager().serialize(buf, hasNewSubscribers);
         buf.writeInt(colony.getDay());
-        buf.writeNbt(colony.getTravellingManager().serializeNBT());
+        buf.writeNbt(colony.getTravellingManager().serializeNBT(buf.registryAccess()));
         colony.getConnectionManager().serializeToView(buf);
         colony.getSettings().serializeToView(buf);
     }
@@ -472,13 +479,13 @@ public final class ColonyView implements IColonyView
     }
 
     @Override
-    public CompoundTag write(final CompoundTag colonyCompound)
+    public CompoundTag write(final CompoundTag colonyCompound, final HolderLookup.Provider provider)
     {
         return new CompoundTag();
     }
 
     @Override
-    public void read(final CompoundTag compound)
+    public void read(final CompoundTag compound, final HolderLookup.Provider provider)
     {
         //Noop
     }
@@ -645,18 +652,19 @@ public final class ColonyView implements IColonyView
     /**
      * Populate a ColonyView from the network data.
      *
-     * @param buf               {@link FriendlyByteBuf} to read from.
+     * @param buf               {@link RegistryFriendlyByteBuf} to read from.
      * @param isNewSubscription Whether this is a new subscription of not.
      * @return null == no response.
      */
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     @Override
-    @Nullable
-    public IMessage handleColonyViewMessage(@NotNull final FriendlyByteBuf buf, @NotNull final Level world, final boolean isNewSubscription)
+    public void handleColonyViewMessage(@NotNull final RegistryFriendlyByteBuf buf, final boolean isNewSubscription)
     {
-        this.world = world;
+        this.colonyFlag = new BannerPatternLayers.Builder().add(Utils.getRegistryValue(BannerPatterns.BASE, this.getWorld()), DyeColor.WHITE).build();
+
         //  General Attributes
         name = buf.readUtf(32767);
-        dimensionId = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(buf.readUtf(32767)));
+        dimensionId = ResourceKey.create(Registries.DIMENSION, Identifier.parse(buf.readUtf(32767)));
         center = buf.readBlockPos();
         //  Citizenry
         citizenCount = buf.readInt();
@@ -676,7 +684,7 @@ public final class ColonyView implements IColonyView
         final int blockListSize = buf.readInt();
         for (int i = 0; i < blockListSize; i++)
         {
-            freeBlocks.add(ForgeRegistries.BLOCKS.getValue(new ResourceLocation((buf.readUtf(32767)))));
+            freeBlocks.add(BuiltInRegistries.BLOCK.getValue(Identifier.parse((buf.readUtf(32767)))));
         }
 
         final int posListSize = buf.readInt();
@@ -718,15 +726,15 @@ public final class ColonyView implements IColonyView
         Collections.reverse(lastSpawnPoints);
 
         this.teamColonyColor = ChatFormatting.values()[buf.readInt()];
-        this.colonyFlag = buf.readNbt().getList(TAG_BANNER_PATTERNS, Constants.TAG_COMPOUND);
-
+        this.colonyFlag =  Utils.deserializeCodecMess(BannerPatternLayers.STREAM_CODEC, buf);
         this.mercenaryLastUseTime = buf.readLong();
 
         this.style = buf.readUtf(32767);
         if (isNewSubscription
-            && StructurePacks.hasPack(this.style)
-            && RenderingCache.getOrCreateBlueprintPreviewData("blueprint").getBlueprint() == null
-            && this.isCoordInColony(world, Minecraft.getInstance().player.blockPosition())
+              && StructurePacks.hasPack(this.style)
+              && RenderingCache.getOrCreateBlueprintPreviewData("blueprint").getBlueprint() == null
+              && Minecraft.getInstance().player != null
+              && this.isCoordInColony(getWorld(), Minecraft.getInstance().player.blockPosition())
         )
         {
             StructurePacks.selectedPack = StructurePacks.getStructurePack(this.style);
@@ -745,15 +753,29 @@ public final class ColonyView implements IColonyView
             }
         }
 
+        final Long2ObjectMap<ChunkClaimData> colonyClaimData = new Long2ObjectOpenHashMap<>();
+        int size = buf.readInt();
+        for (int i = 0; i < size; i++)
+        {
+            final ChunkClaimData chunkClaimData = new ChunkClaimData();
+            final long pos = buf.readLong();
+            chunkClaimData.deSerialize(buf);
+            colonyClaimData.put(pos, chunkClaimData);
+        }
+
+        if (Minecraft.getInstance().getSingleplayerServer() == null)
+        {
+            IColonyManager.getInstance().addClaimData(this, colonyClaimData);
+        }
+
         this.graveManager.read(buf.readNbt());
         this.statisticManager.deserialize(buf);
         this.questManager.deserialize(buf);
         this.day = buf.readInt();
-        this.travellingManager.deserializeNBT(buf.readNbt());
+        this.travellingManager.deserializeNBT(buf.registryAccess(), buf.readNbt());
         this.connectionManager.deserializeFromView(buf);
         this.registeredStructureManagerView.deserializeFromView(isNewSubscription, buf);
         this.settingsModule.deserialize(buf);
-        return null;
     }
 
     /**
@@ -763,11 +785,9 @@ public final class ColonyView implements IColonyView
      * @return null == no response
      */
     @Override
-    @Nullable
-    public IMessage handlePermissionsViewMessage(@NotNull final FriendlyByteBuf buf)
+    public void handlePermissionsViewMessage(@NotNull final RegistryFriendlyByteBuf buf)
     {
         permissions.deserialize(buf);
-        return null;
     }
 
     /**
@@ -777,8 +797,7 @@ public final class ColonyView implements IColonyView
      * @return null == no response.
      */
     @Override
-    @Nullable
-    public IMessage handleColonyViewWorkOrderMessage(final FriendlyByteBuf buf)
+    public void handleColonyViewWorkOrderMessage(final RegistryFriendlyByteBuf buf)
     {
         boolean claimsChanged = false;
 
@@ -802,8 +821,6 @@ public final class ColonyView implements IColonyView
             workOrderCachedCount = workOrders.size();
             ColonyBlueprintRenderer.invalidateCache();
         }
-
-        return null;
     }
 
     /**
@@ -814,20 +831,17 @@ public final class ColonyView implements IColonyView
      * @return null == no response.
      */
     @Override
-    @Nullable
-    public IMessage handleColonyViewCitizensMessage(final int id, final FriendlyByteBuf buf)
+    public void handleColonyViewCitizensMessage(final int id, final RegistryFriendlyByteBuf buf)
     {
         final ICitizenDataView citizen = ICitizenDataManager.getInstance().createFromNetworkData(id, buf, this);
         if (citizen != null)
         {
             citizens.put(citizen.getId(), citizen);
         }
-
-        return null;
     }
 
     @Override
-    public void handleColonyViewVisitorMessage(final FriendlyByteBuf visitorBuf, final boolean refresh)
+    public void handleColonyViewVisitorMessage(final RegistryFriendlyByteBuf visitorBuf, final boolean refresh)
     {
         final Map<Integer, IVisitorViewData> visitorCache = new HashMap<>(visitors);
 
@@ -861,7 +875,7 @@ public final class ColonyView implements IColonyView
      * @param refresh if all need to be refreshed
      */
     @Override
-    public void handleColonyViewAnimalMessage(final FriendlyByteBuf animalBuf, final boolean refresh)
+    public void handleColonyViewAnimalMessage(final RegistryFriendlyByteBuf animalBuf, final boolean refresh)
     {
         final Map<Integer, IAnimalDataView> animalCache = new HashMap<>(animals);
 
@@ -895,11 +909,9 @@ public final class ColonyView implements IColonyView
      * @return null == no response.
      */
     @Override
-    @Nullable
-    public IMessage handleColonyViewRemoveCitizenMessage(final int citizen)
+    public void handleColonyViewRemoveCitizenMessage(final int citizen)
     {
         citizens.remove(citizen);
-        return null;
     }
 
     /**
@@ -909,17 +921,15 @@ public final class ColonyView implements IColonyView
      * @return null == no response
      */
     @Override
-    @Nullable
-    public IMessage handleColonyViewRemoveWorkOrderMessage(final int workOrderId)
+    public void handleColonyViewRemoveWorkOrderMessage(final int workOrderId)
     {
         workOrders.remove(workOrderId);
-        return null;
     }
 
     @Override
-    public void handleColonyViewResearchManagerUpdate(final CompoundTag compoundTag)
+    public void handleColonyViewResearchManagerUpdate(@NotNull final HolderLookup.Provider provider, final CompoundTag compoundTag)
     {
-        this.researchManager.readFromNBT(compoundTag);
+        this.researchManager.readFromNBT(provider, compoundTag);
     }
 
     /**
@@ -930,7 +940,7 @@ public final class ColonyView implements IColonyView
     @Override
     public void addPlayer(final String player)
     {
-        Network.getNetwork().sendToServer(new PermissionsMessage.AddPlayer(this, player));
+        new PermissionsMessage.AddPlayer(this, player).sendToServer();
     }
 
     /**
@@ -941,7 +951,7 @@ public final class ColonyView implements IColonyView
     @Override
     public void removePlayer(final UUID player)
     {
-        Network.getNetwork().sendToServer(new PermissionsMessage.RemovePlayer(this, player));
+        new PermissionsMessage.RemovePlayer(this, player).sendToServer();
     }
 
     /**
@@ -984,7 +994,7 @@ public final class ColonyView implements IColonyView
      * @return the ListNBT of flag (banner) patterns
      */
     @Override
-    public ListTag getColonyFlag() {return colonyFlag;}
+    public BannerPatternLayers getColonyFlag() { return colonyFlag; }
 
     /**
      * Sets the name of the view.
@@ -995,7 +1005,7 @@ public final class ColonyView implements IColonyView
     public void setName(final String name)
     {
         this.name = name;
-        Network.getNetwork().sendToServer(new TownHallRenameMessage(this, name));
+        new TownHallRenameMessage(this, name).sendToServer();
     }
 
     @NotNull
@@ -1041,10 +1051,16 @@ public final class ColonyView implements IColonyView
         return lastContactInHours;
     }
 
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     @Override
     public Level getWorld()
     {
-        return world;
+        final Level level = Minecraft.getInstance().level;
+        if (level == null || !level.dimension().equals(world))
+        {
+            throw new IllegalStateException("Cannot get colony view level");
+        }
+        return level;
     }
 
     @NotNull
@@ -1101,7 +1117,7 @@ public final class ColonyView implements IColonyView
     }
 
     @Override
-    public void onWorldLoad(@NotNull final Level w)
+    public void onWorldLoad(final ServerLevel w)
     {
 
     }
@@ -1113,7 +1129,7 @@ public final class ColonyView implements IColonyView
     }
 
     @Override
-    public void onServerTick(@NotNull final TickEvent.ServerTickEvent event)
+    public void onServerTick(@NotNull final ServerTickEvent.Pre event)
     {
 
     }
@@ -1126,7 +1142,7 @@ public final class ColonyView implements IColonyView
     }
 
     @Override
-    public void onWorldTick(@NotNull final TickEvent.LevelTickEvent event)
+    public void onWorldTick(@NotNull final LevelTickEvent.Pre event)
     {
 
     }
@@ -1185,10 +1201,10 @@ public final class ColonyView implements IColonyView
     }
 
     @Override
-    public void setColonyFlag(ListTag colonyFlag)
+    public void setColonyFlag(BannerPatternLayers colonyFlag)
     {
         this.colonyFlag = colonyFlag;
-        Network.getNetwork().sendToServer(new ColonyFlagChangeMessage(this, colonyFlag));
+        new ColonyFlagChangeMessage(this, colonyFlag).sendToServer();
     }
 
     @NotNull
@@ -1313,7 +1329,7 @@ public final class ColonyView implements IColonyView
     @Override
     public void usedMercenaries()
     {
-        mercenaryLastUseTime = world.getGameTime();
+        mercenaryLastUseTime = getWorld().getGameTime();
     }
 
     @Override

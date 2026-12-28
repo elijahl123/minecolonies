@@ -26,7 +26,7 @@ import com.minecolonies.core.util.WorkerUtil;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -40,8 +40,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.IPlantable;
-import net.minecraftforge.common.Tags;
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -136,7 +135,7 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
      * Searching icon
      */
     private final static VisibleCitizenStatus SEARCH =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/lumberjack_search.png"), "com.minecolonies.gui.visiblestatus.lumberjack_search");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/lumberjack_search.png"), "com.minecolonies.gui.visiblestatus.lumberjack_search");
 
     /**
      * Xp bonus per finished tree
@@ -330,7 +329,7 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
             if (getItemsForPickUp() == null)
             {
                 // search for interesting items in our restriction zone, if we ran out of trees
-                searchForItems(new AABB(building.getStartRestriction(), building.getEndRestriction())
+                searchForItems(AABB.encapsulatingFullBlocks(building.getStartRestriction(), building.getEndRestriction())
                                  .inflate(RANGE_HORIZONTAL_PICKUP, RANGE_VERTICAL_PICKUP, RANGE_HORIZONTAL_PICKUP));
             }
 
@@ -834,7 +833,7 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
             {
                 Compatibility.plantDynamicSapling(world, location, stack);
                 getInventory().extractItem(saplingSlot, 1, false);
-                worker.swing(worker.getUsedItemHand());
+                worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);
                 timeWaited = 0;
                 incrementActionsDoneAndDecSaturation();
                 setDelay(TIMEOUT_DELAY);
@@ -845,16 +844,16 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
                 final Block block = ((BlockItem) stack.getItem()).getBlock();
                 placeSaplings(saplingSlot, stack, block);
 
-                final SoundType soundType = block.getSoundType(world.getBlockState(location), world, location, worker);
+                final SoundType soundType = world.getBlockState(location).getSoundType();
                 world.playSound(null,
                   this.worker.blockPosition(),
                   soundType.getPlaceSound(),
-                  SoundSource.BLOCKS, 
-                  (soundType.getVolume() + 1.0F) * 0.5F,
-                  soundType.getPitch() * 0.8F);
+                  SoundSource.BLOCKS,
+                  soundType.getVolume(),
+                  soundType.getPitch());
             }
 
-            worker.swing(worker.getUsedItemHand());
+            worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         }
 
         if (timeWaited >= MAX_WAITING_TIME / 2 && !checkedInHut && walkToBuilding())
@@ -931,13 +930,12 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
                 }
             }
 
-            if (!(block instanceof IPlantable && block.canSustainPlant(world.getBlockState(pos.below()), world, pos.below(), Direction.UP, (IPlantable) block))
-                  || Objects.equals(world.getBlockState(pos), block.defaultBlockState()))
+            if (!block.defaultBlockState().canSurvive(world, pos) || Objects.equals(world.getBlockState(pos), block.defaultBlockState()))
             {
                 job.getTree().removeStump(pos);
                 continue;
             }
-
+            
             if (world.setBlockAndUpdate(pos, block.defaultBlockState()) && !ItemStackUtils.isEmpty(getInventory().getStackInSlot(saplingSlot)))
             {
                 getInventory().extractItem(saplingSlot, 1, false);
@@ -1020,6 +1018,6 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
      */
     private boolean hasLogs()
     {
-        return InventoryUtils.hasItem(getInventory(), this::isStackLog);
+        return InventoryUtils.hasItemInItemHandler(getInventory(), this::isStackLog);
     }
 }

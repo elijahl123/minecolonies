@@ -68,11 +68,5 @@ public interface ICitizen
      *
      * @return colony
      */
-    IColony getColony();
-
-    /**
-     * Get height dif.
-     * @return the height dif (around 1).
-     */
-    double getHeightModifier();
+    public IColony getColony();
 }

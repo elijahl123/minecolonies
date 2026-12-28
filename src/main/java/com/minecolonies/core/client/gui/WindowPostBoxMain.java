@@ -14,7 +14,6 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.RequestTreeWindowModule;
 import com.minecolonies.core.client.gui.modules.TabsWindowModule;
 import com.minecolonies.core.colony.buildings.workerbuildings.PostBox;
@@ -23,14 +22,18 @@ import com.minecolonies.core.network.messages.server.colony.building.postbox.Pos
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.world.item.Items;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.ItemStack;
 import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.WindowConstants.*;
 import static com.minecolonies.api.util.constant.translation.GuiTranslationConstants.LABEL_MAIN_TAB_NAME;
@@ -99,7 +102,7 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
      */
     public WindowPostBoxMain(final PostBox.View postBoxView)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowpostboxrequest.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowpostboxrequest.xml"));
         this.postBoxView = postBoxView;
         this.requestTreeWindowModule = registerLayoutModule(PostBoxRequestTreeWindowModule::new, postBoxView, 261, 44);
         registerPostboxTabs(this, postBoxView);
@@ -156,7 +159,7 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
      */
     private void inventoryClicked()
     {
-        Network.getNetwork().sendToServer(new OpenInventoryMessage(postBoxView));
+        new OpenInventoryMessage(postBoxView).sendToServer();
     }
 
     /**
@@ -183,7 +186,7 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
             }
         }
 
-        Network.getNetwork().sendToServer(new PostBoxRequestMessage(postBoxView, stack.copy(), qty, deliverAvailable));
+        new PostBoxRequestMessage(postBoxView, stack.copy(), qty, deliverAvailable).sendToServer();
         requestTreeWindowModule.refreshOpenRequests();
     }
 
@@ -213,7 +216,7 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
 
         tabsWindowModule.renderTabButton(nextTabIndex++,
             TabsWindowModule.TabImageSide.LEFT,
-            new ResourceLocation(Constants.MOD_ID, "textures/gui/modules/main.png"),
+            Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/modules/main.png"),
             Component.translatable(LABEL_MAIN_TAB_NAME),
             button -> buildingView.getWindow().open());
 
@@ -249,20 +252,73 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
      */
     private void updateResources()
     {
-        final List<ItemStack> allItems = ItemStackUtils.allItemsPlusInventory(Minecraft.getInstance().player)
-            .stream()
-            .filter(stack -> filter.isEmpty() || stack.getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US)) || stack.getHoverName()
+        final Predicate<ItemStack> filterPredicate =
+            stack -> filter.isEmpty() || stack.getItem().getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US)) || stack.getHoverName()
                 .getString()
                 .toLowerCase(Locale.US)
-                .contains(filter.toLowerCase(Locale.US)) || (stack.getItem() instanceof EnchantedBookItem && EnchantedBookItem.getEnchantments(stack)
-                .getCompound(0)
-                .getString("id")
-                .contains(filter.toLowerCase(Locale.US))))
-            .sorted(Comparator.comparingInt(s1 -> StringUtils.getLevenshteinDistance(s1.getHoverName().getString(), filter)))
-            .toList();
+                .contains(filter.toLowerCase(Locale.US)) || (stack.is(Items.ENCHANTED_BOOK) && stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY)
+                .entrySet()
+                .stream()
+                .anyMatch(f -> f.getKey().getRegisteredName().contains(filter.toLowerCase(Locale.US))));
+        allItems.clear();
+        allItems.addAll(getBlockList(filterPredicate));
+        allItems.sort(Comparator.comparingInt(s1 -> StringUtils.getLevenshteinDistance(s1.getHoverName().getString(), filter)));
+        updateResourceList();
+    }
 
-        this.allItems = allItems;
-        this.stackList.refreshElementPanes(true);
+    /**
+     * Get the list of blocks which should be added.
+     *
+     * @param filterPredicate the predicate to filter all blocks for.
+     * @return an immutable list of blocks.
+     */
+    private Collection<? extends ItemStack> getBlockList(final Predicate<ItemStack> filterPredicate)
+    {
+        final List<ItemStack> allItems = ItemStackUtils.allItemsPlusInventory(Minecraft.getInstance().player);
+
+        if (filter.isEmpty())
+        {
+            return allItems;
+        }
+        return allItems.stream().filter(filterPredicate).collect(Collectors.toList());
+    }
+
+    /**
+     * Updates the resource list in the GUI with the info we need.
+     */
+    private void updateResourceList()
+    {
+        stackList.enable();
+        stackList.show();
+        final List<ItemStack> tempRes = allItems;
+
+        //Creates a dataProvider for the unemployed stackList.
+        stackList.setDataProvider(new ScrollingList.DataProvider()
+        {
+            /**
+             * The number of rows of the list.
+             * @return the number.
+             */
+            @Override
+            public int getElementCount()
+            {
+                return tempRes.size();
+            }
+
+            /**
+             * Inserts the elements into each row.
+             * @param index the index of the row/list element.
+             * @param rowPane the parent Pane for the row, containing the elements to update.
+             */
+            @Override
+            public void updateElement(final int index, @NotNull final Pane rowPane)
+            {
+                final ItemStack resource = tempRes.get(index);
+                final Text resourceLabel = rowPane.findPaneOfTypeByID(RESOURCE_NAME, Text.class);
+                resourceLabel.setText(resource.getHoverName());
+                rowPane.findPaneOfTypeByID(RESOURCE_ICON, ItemIcon.class).setItem(resource);
+            }
+        });
     }
 
     @Override

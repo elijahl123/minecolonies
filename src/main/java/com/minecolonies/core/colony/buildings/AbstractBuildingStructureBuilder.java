@@ -20,9 +20,10 @@ import com.minecolonies.core.colony.jobs.AbstractJobStructure;
 import com.minecolonies.core.entity.ai.workers.AbstractEntityAIStructureWithWorkOrder;
 import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
@@ -102,8 +103,8 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     {
         if (inventory)
         {
-            final int hashCode = stack.hasTag() ? stack.getTag().hashCode() : 0;
-            final String key = stack.getDescriptionId() + "-" + hashCode;
+            final int hashCode = stack.getComponentsPatch().hashCode();
+            final String key = stack.getItem().getDescriptionId() + "-" + hashCode;
             if (getRequiredResources() != null && getRequiredResources().getResourceMap().containsKey(key))
             {
                 final int qtyToKeep = getRequiredResources().getResourceMap().get(key);
@@ -182,27 +183,39 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     }
 
     @Override
-    public Map<Predicate<ItemStack>, net.minecraft.util.Tuple<Integer, Boolean>> getRequiredItemsAndAmount()
+    public Map<Predicate<ItemStack>, com.minecolonies.api.util.Tuple<Integer, Boolean>> getRequiredItemsAndAmount()
     {
-        final Map<Predicate<ItemStack>, net.minecraft.util.Tuple<Integer, Boolean>> toKeep = new HashMap<>(super.getRequiredItemsAndAmount());
+        final Map<Predicate<ItemStack>, com.minecolonies.api.util.Tuple<Integer, Boolean>> toKeep = new HashMap<>(super.getRequiredItemsAndAmount());
 
         for (final BuildingBuilderResource stack : getModule(BuildingModules.BUILDING_RESOURCES).getNeededResources().values())
         {
             toKeep.put(itemstack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack.getItemStack(), itemstack),
-              new net.minecraft.util.Tuple<>(stack.getAmount(), true));
+              new com.minecolonies.api.util.Tuple<>(stack.getAmount(), true));
         }
 
         return toKeep;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public ItemStack forceTransferStack(final ItemStack stack, final Level world)
     {
-        super.deserializeNBT(compound);
+        final ItemStack itemStack = super.forceTransferStack(stack, world);
+        if (ItemStackUtils.isEmpty(itemStack))
+        {
+            this.markDirty();
+        }
+
+        return itemStack;
+    }
+
+    @Override
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
+    {
+        super.deserializeNBT(provider, compound);
         if (compound.contains(TAG_PROGRESS_POS))
         {
             progressPos = BlockPosUtil.read(compound, TAG_PROGRESS_POS);
-            progressStage = BuildingProgressStage.values()[compound.getInt(TAG_PROGRESS_STAGE)];
+            progressStage = BuildingProgressStage.values()[compound.getIntOr(TAG_PROGRESS_STAGE, 0)];
         }
 
         if (compound.contains(TAG_FLUIDS_REMOVE))
@@ -210,7 +223,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
             fluidsToRemove.clear();
             ListTag fluidsToRemove = (ListTag) compound.get(TAG_FLUIDS_REMOVE);
             fluidsToRemove.forEach(fluidsRemove -> {
-                int y = ((CompoundTag) fluidsRemove).getInt(TAG_FLUIDS_REMOVE_Y);
+                int y = ((CompoundTag) fluidsRemove).getIntOr(TAG_FLUIDS_REMOVE_Y, 0);
                 ListTag positions = (ListTag) ((CompoundTag) fluidsRemove).get(TAG_FLUIDS_REMOVE_POSITIONS);
                 final List<BlockPos> fluids = new ArrayList<BlockPos>();
                 for (int i = 0; i < positions.size(); i++)
@@ -223,14 +236,14 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
 
         if (compound.contains(TAG_WORK_ORDER))
         {
-            this.workOrderId = compound.getInt(TAG_WORK_ORDER);
+            this.workOrderId = compound.getIntOr(TAG_WORK_ORDER, 0);
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         if (progressPos != null)
         {
             BlockPosUtil.write(compound, TAG_PROGRESS_POS, progressPos);
@@ -262,7 +275,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
      * @param buf the used ByteBuffer.
      */
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         super.serializeToView(buf, fullSync);
 
@@ -299,8 +312,8 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
      */
     public boolean hasResourceInBucket(final ItemStack stack)
     {
-        final int hashCode = stack.hasTag() ? stack.getTag().hashCode() : 0;
-        final String key = stack.getDescriptionId() + "-" + hashCode;
+        final int hashCode = stack.getComponentsPatch().hashCode();
+        final String key = stack.getItem().getDescriptionId() + "-" + hashCode;
         return getRequiredResources() != null && getRequiredResources().getResourceMap().containsKey(key);
     }
 

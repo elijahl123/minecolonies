@@ -17,6 +17,56 @@ It also includes specialized buildings such as the Warehouse, House, Town Hall, 
 #### Website:
 https://www.minecolonies.com/
 
+## Fabric 26.3 port (`fabric` branch)
+
+> **Unofficial and unsupported.** This branch is an AI-assisted port of MineColonies to Fabric for Minecraft 26.3. It is not made, endorsed or supported by the MineColonies team. Please don't report its bugs to the MineColonies issue tracker or Discord.
+
+It is based on upstream MineColonies `version/1.21` (NeoForge 1.21.1). Structurize, BlockUI and Domum Ornamentum are bundled into the same jar (their sources are in [`vendor/`](vendor/SOURCES.txt)), and the NeoForge APIs MineColonies uses are re-implemented on Fabric by a compatibility layer in `src/fabric/java/com/ldtteam/shim`.
+
+### Fabric or NeoForge: which jar?
+
+This branch builds **one jar, for Fabric only**: `minecolonies-fabric-<version>.jar` for Minecraft 26.3. It does not run on NeoForge, and there is no combined Fabric + NeoForge jar. The two loaders also target different Minecraft versions here (26.3 vs. 1.21.1).
+
+| You play on | Use |
+|---|---|
+| Fabric, Minecraft 26.3 | this branch (`./gradlew build`) |
+| NeoForge, Minecraft 1.21.1 | the official MineColonies releases ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/minecolonies/files/all)) together with Structurize, BlockUI and Domum Ornamentum |
+
+Only one jar is needed on Fabric: Structurize, BlockUI and Domum Ornamentum are inside it, so don't install them separately.
+
+### Build it in one command
+
+```sh
+./gradlew build
+```
+
+(On Windows, `gradlew build` in cmd or PowerShell.) The build compiles the mod and runs the isolation checks, not the game tests (see below). The mod jar ends up in `build/libs/minecolonies-fabric-<version>.jar`. Put it in your `mods` folder with [Fabric Loader](https://fabricmc.net/use/) 0.20.1+ and [Fabric API](https://modrinth.com/mod/fabric-api) for Minecraft 26.3. The same jar works on clients and dedicated servers.
+
+Requirements: any JDK 17 or newer to start the Gradle wrapper, plus an internet connection on the first run. Minecraft 26.3 needs Java 25, and Gradle downloads a Java 25 JDK automatically if you don't have one. The first build takes several minutes because it downloads and sets up Minecraft.
+
+`src/main/resources/assets/minecolonies/lang/en_us.json` is not in git: the Gradle task `mergeTranslations` (run by every build and run task) generates it from `manual_en_us.json` and the datagen lang files, as the NeoForge build did. Without it MineColonies crashes at start, so keep the task and don't commit the file.
+
+### Development and testing
+
+- `./gradlew runClient --no-daemon` starts a development client, `./gradlew runServer --no-daemon` a dedicated server (in `run-server/`). The `--no-daemon` flag keeps the game alive if another project runs `gradlew --stop`.
+- The dev client always logs in as **Player875** (set in `build.gradle`). Offline player IDs are derived from the name, so a changing name would make you a stranger in colonies you founded earlier: no ownership and no colony chat messages.
+- Don't run `gradlew build`/`compileJava` while the dev client is open: it rewrites the classes the running game loads from and crashes it with `ClassNotFoundException`.
+- [`FABRIC_TESTING.md`](FABRIC_TESTING.md) is a step-by-step manual test plan.
+- `./gradlew runGameTest` runs the automated server game tests in `src/gametest` (a separate test mod, not part of the jar). They are not part of `./gradlew build`: run them while working on a behavior (`-Pe2eFilter=<prefix>`) or as a full run now and then. The report goes to `build/gametest-report.xml`. Add `-Pe2eWatch` to watch the same tests in a game window. `./gradlew runClientGameTest` runs the UI tests (MineColonies windows in a game window, screenshots in `build/e2e-screenshots/`). See [`docs/E2E-tests.md`](docs/E2E-tests.md).
+- `./gradlew build` also runs the isolation checks from [`docs/Isolation-rules.md`](docs/Isolation-rules.md): `checkJarIsolation` (packages and mixin config names in the jar) and `checkInjectedMembers` (members mixins add to vanilla classes).
+
+### Upgrading a 1.21.1 (NeoForge) world
+
+Back up the world first. When the world is loaded, the port moves the old colony file (`minecolonies_colony_manager.dat`) to its 26.x location, and item stacks saved in the 1.21.1 format are upgraded when they are read. Vanilla Minecraft upgrades the rest of the world. This path has been implemented but not tested with real 1.21.1 worlds yet.
+
+### Status and known limitations
+
+- **Tested so far:** a dedicated server starts, generates a world and saves; in the client: founding a colony, placing and upgrading huts with the build tool, blueprint previews, citizen windows and requests, building windows, and citizens working. Raids, every job and long-running colonies are not play-tested yet. Expect bugs.
+- **Not available on Fabric:** Dynamic Trees and Tinkers' Construct integrations (those mods have no Fabric versions). JEI and Journeymap integrations are compiled in but untested in-game; on dedicated servers JEI's crafter categories get their recipes from the server (vanilla and other mods' recipe types).
+- **Other differences from NeoForge:** workers ignore the NeoForge "prevent remote movement" flag on dropped items (Fabric has no equivalent), citizen equipment changes are synced by vanilla immediately instead of at most once per second, and some Structurize placeholder blocks fall back to dirt.
+- **Settings screen:** install [Mod Menu](https://modrinth.com/mod/modmenu) (optional) to get the in-game settings: MineColonies' entry in its mod list opens the settings of MineColonies and Structurize (client, common and server settings, saved to the same files in `config/` and `<world>/serverconfig/`). Server settings can be changed only in a singleplayer world; in the main menu and on a server they are shown read-only. Without Mod Menu, edit the files directly.
+- Remaining smaller gaps are marked `FABRIC-PORT TODO` in the code (`grep -rn "FABRIC-PORT TODO" src vendor`).
+
 ## For Users
 
 You can find all our versions on Curseforge:
@@ -127,6 +177,9 @@ Developers remain free to create and distribute modifications in accordance with
 officially recommend, approve, and provide compatibility support for.
 
 ## For Developers
+
+> The instructions below are for the official NeoForge version of MineColonies. For the Fabric port on this branch, see [Build it in one command](#build-it-in-one-command) above.
+
 ### Compiling MineColonies
 
 IMPORTANT: Please report any issues you have, as there might be some problems with the documentation! Also make sure you know EXACTLY what you're doing! It's not our fault if your OS crashes, becomes corrupted, etc.
@@ -134,13 +187,13 @@ IMPORTANT: Please report any issues you have, as there might be some problems wi
 #### Setup Java
 The Java JDK is used to compile MineColonies.
 
-1. Download and install the Java JDK 17.
-    * [Windows](https://adoptopenjdk.net/): Choose OpenJDK 17 (LTS) version and HotSpot JVM, then click the `latest release` button. After the download is complete, open the file, accept the license agreement, and in a custom setup make sure that `Add to Path` and `Set JAVA_HOME` are set to `Entire feature will be installed on your local hard drive`. Then choose `Install` and wait for the installation to finish.
+1. Download and install the Java JDK 21.
+    * [Windows](https://adoptopenjdk.net/): Choose OpenJDK 21 (LTS) version and HotSpot JVM, then click the `latest release` button. After the download is complete, open the file, accept the license agreement, and in a custom setup make sure that `Add to Path` and `Set JAVA_HOME` are set to `Entire feature will be installed on your local hard drive`. Then choose `Install` and wait for the installation to finish.
     * Linux: Installation methods for certain popular flavors of Linux are listed below. If your distribution is not listed, follow the instructions specific to your package manager or install it manually [here](http://www.oracle.com/technetwork/java/javase/downloads/jdk8-downloads-2133151.html).
-		* Gentoo: `emerge dev-java/openjdk-bin:17`
-		* Archlinux: `pacman -S jdk17-openjdk`
-		* Ubuntu/Debian: `apt-get install openjdk-17-jdk`
-		* Fedora: `yum install java-1.17.0-openjdk`
+		* Gentoo: `emerge dev-java/openjdk-bin:21`
+		* Archlinux: `pacman -S jdk21-openjdk`
+		* Ubuntu/Debian: `apt-get install openjdk-21-jdk`
+		* Fedora: `yum install java-1.21.0-openjdk`
 2. Open up your command line and run `javac`. If it spews out a bunch of possible options and the usage, you're good to go. If not, try the steps again.
 
 **Troubleshooting**
@@ -154,7 +207,7 @@ If the `javac` command does not work on Windows:
 * Append `;%JAVA_HOME%\bin` EXACTLY AS SHOWN and click `OK`. Make sure the location is correct; double-check to make sure.
 
 #### Setup Gradle (Optional)
-Gradle is used to execute the various build tasks when compiling MineColonies. The version of gradle specified by this project can be found in the gradle/wrapper/gradle-wapper.properties file.
+Gradle is used to execute the various build tasks when compiling MineColonies.
 
 1. Download and install Gradle.
 	* [Windows/Mac download link](http://www.gradle.org/downloads). You only need the binaries, but choose whatever flavor you want.

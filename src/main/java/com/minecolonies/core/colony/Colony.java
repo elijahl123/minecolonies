@@ -9,6 +9,8 @@ import com.minecolonies.api.colony.*;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.modules.ISettingsModule;
 import com.minecolonies.api.colony.buildings.registry.BuildingEntry;
+import com.minecolonies.api.colony.claim.ChunkClaimData;
+import com.minecolonies.api.colony.claim.IChunkClaimData;
 import com.minecolonies.api.colony.connections.IColonyConnectionManager;
 import com.minecolonies.api.colony.managers.interfaces.*;
 import com.minecolonies.api.colony.permissions.Action;
@@ -26,10 +28,8 @@ import com.minecolonies.api.eventbus.events.colony.permissions.PlayerLeavingModE
 import com.minecolonies.api.quests.IQuestManager;
 import com.minecolonies.api.research.IResearchManager;
 import com.minecolonies.api.util.*;
-import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.api.util.constant.Suppression;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.SettingsModule;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
@@ -43,13 +43,17 @@ import com.minecolonies.core.colony.workorders.WorkManager;
 import com.minecolonies.core.datalistener.CitizenNameListener;
 import com.minecolonies.core.network.messages.client.colony.ColonyViewRemoveWorkOrderMessage;
 import com.minecolonies.core.quests.QuestManager;
+import com.minecolonies.core.util.BackUpHelper;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,13 +62,13 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BannerPattern;
+import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.block.entity.BannerPatterns;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.ldtteam.shim.neoforge.common.NeoForge;
+import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
+import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -93,7 +97,7 @@ public class Colony implements IColony
     private String pack = DEFAULT_STYLE;
 
     /**
-     * Id of the colony.
+     * ID of the colony.
      */
     private final int id;
 
@@ -115,7 +119,7 @@ public class Colony implements IColony
     private boolean ticketedChunksDirty = true;
 
     /**
-     * List of chunks that have to be be force loaded.
+     * List of chunks that have to be force loaded.
      */
     private final Set<Long> pendingChunks = new HashSet<>();
 
@@ -132,27 +136,27 @@ public class Colony implements IColony
     /**
      * Work Manager of the colony (Request System).
      */
-    private final WorkManager workManager = new WorkManager(this);
+    private final WorkManager workManager;
 
     /**
      * Building manager of the colony.
      */
-    private final IRegisteredStructureManager buildingManager = new RegisteredStructureManager(this);
+    private final IRegisteredStructureManager buildingManager;
 
     /**
      * Grave manager of the colony.
      */
-    private final IGraveManager graveManager = new GraveManager(this);
+    private final IGraveManager graveManager;
 
     /**
      * Citizen manager of the colony.
      */
-    private final ICitizenManager citizenManager = new CitizenManager(this);
+    private final ICitizenManager citizenManager;
 
     /**
      * Citizen manager of the colony.
      */
-    private final IVisitorManager visitorManager = new VisitorManager(this);
+    private final IVisitorManager visitorManager;
 
     /**
      * Animal manager of the colony.
@@ -162,37 +166,52 @@ public class Colony implements IColony
     /**
      * Barbarian manager of the colony.
      */
-    private final IRaiderManager raidManager = new RaidManager(this);
+    private final IRaiderManager raidManager;
 
     /**
      * Event manager of the colony.
      */
-    private final IEventManager eventManager = new EventManager(this);
+    private final IEventManager eventManager;
 
     /**
      * Reproduction manager of the colony.
      */
-    private final IReproductionManager reproductionManager = new ReproductionManager(this);
+    private final IReproductionManager reproductionManager;
 
     /**
      * Event description manager of the colony.
      */
-    private final IEventDescriptionManager eventDescManager = new EventDescriptionManager(this);
+    private final IEventDescriptionManager eventDescManager;
 
     /**
      * The colony package manager.
      */
-    private final IColonyPackageManager packageManager = new ColonyPackageManager(this);
+    private final IColonyPackageManager packageManager;
 
     /**
      * Event manager of the colony.
      */
-    private final IStatisticsManager statisticManager = new StatisticsManager();
+    private final IStatisticsManager statisticManager;
 
     /**
      * Quest manager of the colony
      */
-    private IQuestManager questManager;
+    private final IQuestManager questManager;
+
+    /**
+     * The colony permission object.
+     */
+    private final Permissions permissions;
+
+    /**
+     * The request manager assigned to the colony.
+     */
+    private IRequestManager requestManager;
+
+    /**
+     * The request manager assigned to the colony.
+     */
+    private final IResearchManager researchManager;
 
     /**
      * Traveling manager of the colony.
@@ -220,7 +239,7 @@ public class Colony implements IColony
     private ColonyPermissionEventHandler eventHandler;
 
     /**
-     * Whether or not this colony may be auto-deleted.
+     * Whether this colony may be auto-deleted.
      */
     private boolean canColonyBeAutoDeleted = true;
 
@@ -233,33 +252,17 @@ public class Colony implements IColony
      * The world the colony currently runs on.
      */
     @Nullable
-    private Level world = null;
+    private ServerLevel world = null;
 
     /**
      * The name of the colony.
      */
-    private String name = "ERROR(Wasn't placed by player)";
+    private String name;
 
     /**
      * The center of the colony.
      */
-    private BlockPos center;
-
-    /**
-     * The colony permission object.
-     */
-    @NotNull
-    private Permissions permissions;
-
-    /**
-     * The request manager assigned to the colony.
-     */
-    private IRequestManager requestManager;
-
-    /**
-     * The request manager assigned to the colony.
-     */
-    private IResearchManager researchManager;
+    private final BlockPos center;
 
     /**
      * The NBTTag compound of the colony itself.
@@ -294,9 +297,7 @@ public class Colony implements IColony
     /**
      * The colony flag, as a list of patterns.
      */
-    private ListTag colonyFlag = new BannerPattern.Builder()
-        .addPattern(BannerPatterns.BASE, DyeColor.WHITE)
-        .toListTag();
+    private BannerPatternLayers colonyFlag;
 
     /**
      * The last time the mercenaries were used.
@@ -344,48 +345,54 @@ public class Colony implements IColony
     private int day = 0;
 
     /**
-     * Colony level settings manager.
+     * Colony claim data.
+     */
+    private final Long2ObjectMap<ChunkClaimData> claimData = new Long2ObjectOpenHashMap<>();
+
+    /**
+     * Townhall settings module.
      */
     private final SettingsModule settingsModule = (SettingsModule) BuildingEntry.produceModuleWithoutBuilding(BuildingModules.TOWNHALL_SETTINGS.key);
 
     /**
-     * Constructor for a newly created Colony.
-     *
-     * @param id The id of the colony to create.
-     * @param w  The world the colony exists in.
-     * @param c  The center of the colony (location of Town Hall).
-     */
-    @SuppressWarnings("squid:S2637")
-    Colony(final int id, @Nullable final Level w, final BlockPos c)
-    {
-        this(id, w);
-        center = c;
-        this.permissions = new Permissions(this);
-        requestManager = new StandardRequestManager(this);
-        researchManager = new ResearchManager(this);
-        questManager = new QuestManager(this);
-    }
-
-    /**
      * Base constructor.
      *
-     * @param id    The current id for the colony.
-     * @param world The world the colony exists in.
+     * @param id     The current id for the colony.
+     * @param name The name of the colony.
+     * @param world  The world the colony exists in.
+     * @param center The center of the colony (location of Town Hall).
      */
-    protected Colony(final int id, @Nullable final Level world)
+    Colony(final int id, final String name, @Nullable final ServerLevel world, final BlockPos center)
     {
-        questManager = new QuestManager(this);
         this.id = id;
+        this.name = name;
+        this.center = center;
+
+        this.workManager = new WorkManager(this);
+        this.buildingManager = new RegisteredStructureManager(this);
+        this.graveManager = new GraveManager(this);
+        this.citizenManager = new CitizenManager(this);
+        this.visitorManager = new VisitorManager(this);
+        this.raidManager = new RaidManager(this);
+        this.eventManager = new EventManager(this);
+        this.reproductionManager = new ReproductionManager(this);
+        this.eventDescManager = new EventDescriptionManager(this);
+        this.packageManager = new ColonyPackageManager(this);
+        this.statisticManager = new StatisticsManager();
+        this.questManager = new QuestManager(this);
+        this.permissions = new Permissions(this);
+        this.researchManager = new ResearchManager(this);
+
         if (world != null)
         {
+            this.colonyFlag = new BannerPatternLayers.Builder().add(Utils.getRegistryValue(BannerPatterns.BASE, world), DyeColor.WHITE).build();
             this.dimensionId = world.dimension();
             onWorldLoad(world);
         }
-        this.permissions = new Permissions(this);
-        researchManager = new ResearchManager(this);
+
         colonyStateMachine = new TickRateStateMachine<>(INACTIVE, e ->
         {
-            Log.getLogger().warn("Exception triggered in colony:{} in dimension:{} history:{}", getID(), getDimension().location(), colonyStateMachine.getHistory().getString(), e);
+            Log.getLogger().warn("Exception triggered in colony:{} in dimension:{} history:{}", getID(), getDimension().identifier(), colonyStateMachine.getHistory().getString(), e);
             colonyStateMachine.setCurrentDelay(20 * 60 * 5);
         });
         colonyStateMachine.setHistoryEnabled(true, 10);
@@ -457,10 +464,7 @@ public class Colony implements IColony
      */
     private boolean tickRequests()
     {
-        if (getRequestManager() != null)
-        {
-            getRequestManager().tick();
-        }
+        getRequestManager().tick();
         return false;
     }
 
@@ -569,7 +573,7 @@ public class Colony implements IColony
                         if (world instanceof ServerLevel)
                         {
                             final ChunkPos pos = new ChunkPos(chunkX, chunkZ);
-                            ((ServerChunkCache) world.getChunkSource()).removeRegionTicket(KEEP_LOADED_TYPE, pos, 2, pos);
+                            ((ServerChunkCache) world.getChunkSource()).removeTicketWithRadius(KEEP_LOADED_TYPE, pos, 2);
                             pendingToUnloadChunks.add(chunkPos);
                         }
                     }
@@ -593,7 +597,7 @@ public class Colony implements IColony
             {
                 ticketedChunks.add(chunkPos);
                 ticketedChunksDirty = true;
-                ((ServerChunkCache) world.getChunkSource()).addRegionTicket(KEEP_LOADED_TYPE, chunk.getPos(), 2, chunk.getPos(), true);
+                ((ServerChunkCache) world.getChunkSource()).addTicketWithRadius(KEEP_LOADED_TYPE, chunk.getPos(), 2);
             }
         }
     }
@@ -643,7 +647,6 @@ public class Colony implements IColony
             }
 
             citizenManager.updateCitizenSleep(false);
-            eventDescManager.computeNews();
         }
         else if (!isDay && WorldUtil.isDayTime(world))
         {
@@ -704,7 +707,7 @@ public class Colony implements IColony
      * @param colonyFlag the list of pattern-color pairs
      */
     @Override
-    public void setColonyFlag(ListTag colonyFlag)
+    public void setColonyFlag(BannerPatternLayers colonyFlag)
     {
         this.colonyFlag = colonyFlag;
         if (researchManager.getResearchEffects().getEffectStrength(SHIELD_USAGE) > 0)
@@ -719,21 +722,21 @@ public class Colony implements IColony
      *
      * @param compound The NBT compound containing the colony's data.
      * @param world    the world to load it for.
+     * @param provider
      * @return loaded colony.
      */
     @Nullable
-    public static Colony loadColony(@NotNull final CompoundTag compound, @Nullable final Level world)
+    public static Colony loadColony(@NotNull final CompoundTag compound, @Nullable final ServerLevel world, final HolderLookup.@NotNull Provider provider)
     {
         try
         {
-            final int id = compound.getInt(TAG_ID);
-            @NotNull final Colony c = new Colony(id, world);
-            c.name = compound.getString(TAG_NAME);
-            c.center = BlockPosUtil.read(compound, TAG_CENTER);
-            c.dimensionId = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(compound.getString(TAG_DIMENSION)));
+            final int id = compound.getIntOr(TAG_ID, 0);
+            final String name = compound.getStringOr(TAG_NAME, "");
+            final BlockPos center = BlockPosUtil.read(compound, TAG_CENTER);
+            @NotNull final Colony c = new Colony(id, name, world, center);
+            c.dimensionId = ResourceKey.create(Registries.DIMENSION, Identifier.parse(compound.getStringOr(TAG_DIMENSION, "")));
 
-            c.setRequestManager();
-            c.read(compound);
+            c.read(compound, provider);
 
             return c;
         }
@@ -745,102 +748,94 @@ public class Colony implements IColony
     }
 
     /**
-     * Sets the request manager on colony load.
-     */
-    private void setRequestManager()
-    {
-        requestManager = new StandardRequestManager(this);
-    }
-
-    /**
      * Read colony from saved data.
      *
      * @param compound compound to read from.
      */
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
-        dimensionId = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(compound.getString(TAG_DIMENSION)));
+        dimensionId = ResourceKey.create(Registries.DIMENSION, Identifier.parse(compound.getStringOr(TAG_DIMENSION, "")));
 
-        mercenaryLastUse = compound.getLong(TAG_MERCENARY_TIME);
-        additionalChildTime = compound.getInt(TAG_CHILD_TIME);
+        mercenaryLastUse = compound.getLongOr(TAG_MERCENARY_TIME, 0L);
+        additionalChildTime = compound.getIntOr(TAG_CHILD_TIME, 0);
 
         // Permissions
         permissions.loadPermissions(compound);
 
-        citizenManager.read(compound.getCompound(TAG_CITIZEN_MANAGER));
-        visitorManager.read(compound);
-        animalManager.read(compound.getCompound(TAG_ANIMAL_MANAGER));
-        buildingManager.read(compound.getCompound(TAG_BUILDING_MANAGER));
+        citizenManager.read(provider, compound.getCompoundOrEmpty(TAG_CITIZEN_MANAGER));
+        visitorManager.read(provider, compound);
+        animalManager.read(provider, compound);
+        buildingManager.read(provider, compound.getCompoundOrEmpty(TAG_BUILDING_MANAGER));
 
         // Recalculate max after citizens and buildings are loaded.
         citizenManager.afterBuildingLoad();
 
-        graveManager.read(compound.getCompound(TAG_GRAVE_MANAGER));
+        graveManager.read(compound.getCompoundOrEmpty(TAG_GRAVE_MANAGER));
 
-        eventManager.readFromNBT(compound);
+        eventManager.readFromNBT(provider, compound);
         statisticManager.readFromNBT(compound);
 
-        questManager.deserializeNBT(compound.getCompound(TAG_QUEST_MANAGER));
-        eventDescManager.deserializeNBT(compound.getCompound(NbtTagConstants.TAG_EVENT_DESC_MANAGER));
+        questManager.deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_QUEST_MANAGER));
+        eventDescManager.deserializeNBT(provider, compound.getCompoundOrEmpty(NbtTagConstants.TAG_EVENT_DESC_MANAGER));
 
         if (compound.contains(TAG_RESEARCH))
         {
-            researchManager.readFromNBT(compound.getCompound(TAG_RESEARCH));
+            researchManager.readFromNBT(provider, compound.getCompoundOrEmpty(TAG_RESEARCH));
             // now that buildings, colonists, and research are loaded, check for new autoStartResearch.
             // this is mostly for backwards compatibility with older saves, so players do not have to manually start newly added autostart researches that they've unlocked before the update.
             researchManager.checkAutoStartResearch();
         }
 
         //  Workload
-        workManager.read(compound.getCompound(TAG_WORK));
+        workManager.read(compound.getCompoundOrEmpty(TAG_WORK));
 
         wayPoints.clear();
         // Waypoints
-        final ListTag wayPointTagList = compound.getList(TAG_WAYPOINT, Tag.TAG_COMPOUND);
+        final ListTag wayPointTagList = compound.getListOrEmpty(TAG_WAYPOINT);
         for (int i = 0; i < wayPointTagList.size(); ++i)
         {
-            final CompoundTag blockAtPos = wayPointTagList.getCompound(i);
+            final CompoundTag blockAtPos = wayPointTagList.getCompoundOrEmpty(i);
             final BlockPos pos = BlockPosUtil.read(blockAtPos, TAG_WAYPOINT);
-            final BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), blockAtPos);
+            final BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, blockAtPos);
             wayPoints.put(pos, state);
         }
 
         // Free blocks
         final Set<Block> tempFreeBlocks = new HashSet<>();
-        final ListTag freeBlockTagList = compound.getList(TAG_FREE_BLOCKS, Tag.TAG_STRING);
+        final ListTag freeBlockTagList = compound.getListOrEmpty(TAG_FREE_BLOCKS);
         for (int i = 0; i < freeBlockTagList.size(); ++i)
         {
-            tempFreeBlocks.add(ForgeRegistries.BLOCKS.getValue(new ResourceLocation(freeBlockTagList.getString(i))));
+            tempFreeBlocks.add(BuiltInRegistries.BLOCK.getValue(Identifier.parse(freeBlockTagList.getStringOr(i, ""))));
         }
         freeBlocks = ImmutableSet.copyOf(tempFreeBlocks);
 
         final Set<BlockPos> tempFreePositions = new HashSet<>();
         // Free positions
-        final ListTag freePositionTagList = compound.getList(TAG_FREE_POSITIONS, Tag.TAG_COMPOUND);
+        final ListTag freePositionTagList = compound.getListOrEmpty(TAG_FREE_POSITIONS);
         for (int i = 0; i < freePositionTagList.size(); ++i)
         {
-            final CompoundTag blockTag = freePositionTagList.getCompound(i);
+            final CompoundTag blockTag = freePositionTagList.getCompoundOrEmpty(i);
             final BlockPos block = BlockPosUtil.read(blockTag, TAG_FREE_POSITIONS);
             tempFreePositions.add(block);
         }
         freePositions = ImmutableSet.copyOf(tempFreePositions);
 
-        packageManager.setLastContactInHours(compound.getInt(TAG_ABANDONED));
+        packageManager.setLastContactInHours(compound.getIntOr(TAG_ABANDONED, 0));
 
         if (compound.contains(TAG_STYLE))
         {
-            this.pack = BlueprintMapping.getStyleMapping(compound.getString(TAG_STYLE));
+            this.pack = BlueprintMapping.getStyleMapping(compound.getStringOr(TAG_STYLE, ""));
         }
         else
         {
-            this.pack = compound.getString(TAG_PACK);
+            this.pack = compound.getStringOr(TAG_PACK, "");
         }
 
         raidManager.read(compound);
 
         if (compound.contains(TAG_AUTO_DELETE))
         {
-            this.canColonyBeAutoDeleted = compound.getBoolean(TAG_AUTO_DELETE);
+            this.canColonyBeAutoDeleted = compound.getBooleanOr(TAG_AUTO_DELETE, false);
         }
         else
         {
@@ -851,45 +846,55 @@ public class Colony implements IColony
         {
             // This read can occur before the world is non-null, due to Minecraft's order of operations for capabilities.
             // As a result, setColonyColor proper must wait until onWorldLoad fires.
-            this.colonyTeamColor = ChatFormatting.values()[compound.getInt(TAG_TEAM_COLOR)];
+            this.colonyTeamColor = ChatFormatting.values()[compound.getIntOr(TAG_TEAM_COLOR, 0)];
         }
 
         if (compound.contains(TAG_FLAG_PATTERNS))
         {
-            this.setColonyFlag(compound.getList(TAG_FLAG_PATTERNS, Constants.TAG_COMPOUND));
+            this.setColonyFlag(Utils.deserializeCodecMess(BannerPatternLayers.CODEC, provider, compound.get(TAG_FLAG_PATTERNS)));
         }
 
-        this.requestManager.reset();
+        getRequestManager().reset();
         if (compound.contains(TAG_REQUESTMANAGER))
         {
-            this.requestManager.deserializeNBT(compound.getCompound(TAG_REQUESTMANAGER));
+            getRequestManager().deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_REQUESTMANAGER));
         }
-        this.lastOnlineTime = compound.getLong(TAG_LAST_ONLINE);
+        this.lastOnlineTime = compound.getLongOr(TAG_LAST_ONLINE, 0L);
         if (compound.contains(TAG_COL_TEXT))
         {
-            this.textureStyle = compound.getString(TAG_COL_TEXT);
+            this.textureStyle = compound.getStringOr(TAG_COL_TEXT, "");
         }
         if (compound.contains(TAG_COL_NAME_STYLE))
         {
-            this.nameStyle = compound.getString(TAG_COL_NAME_STYLE);
+            this.nameStyle = compound.getStringOr(TAG_COL_NAME_STYLE, "");
         }
 
         if (compound.contains(BuildingModules.TOWNHALL_SETTINGS.key) && settingsModule != null)
         {
-            settingsModule.deserializeNBT(compound.getCompound(BuildingModules.TOWNHALL_SETTINGS.key));
+            settingsModule.deserializeNBT(provider, compound.getCompoundOrEmpty(BuildingModules.TOWNHALL_SETTINGS.key));
         }
 
-        this.day = compound.getInt(COLONY_DAY);
+        @NotNull final ListTag claimTagList = compound.getListOrEmpty(TAG_CLAIM_DATA);
+        for (int i = 0; i < claimTagList.size(); i++)
+        {
+            @NotNull final CompoundTag chunkCompound = claimTagList.getCompoundOrEmpty(i);
+            final ChunkClaimData chunkClaimData = new ChunkClaimData();
+            chunkClaimData.deserializeNBT(provider, chunkCompound.getCompoundOrEmpty(TAG_CHUNK_CLAIM));
+            claimData.put(chunkCompound.getLongOr(TAG_CHUNK_POS, 0L), chunkClaimData);
+        }
+        IColonyManager.getInstance().addClaimData(this, claimData);
+
+        this.day = compound.getIntOr(COLONY_DAY, 0);
         this.colonyTag = compound;
 
         if (compound.contains(NbtTagConstants.TAG_TRAVELLING_DATA))
         {
-            this.travellingManager.deserializeNBT(compound.getCompound(NbtTagConstants.TAG_TRAVELLING_DATA));
+            this.travellingManager.deserializeNBT(provider, compound.getCompoundOrEmpty(NbtTagConstants.TAG_TRAVELLING_DATA));
         }
 
         if (compound.contains(NbtTagConstants.TAG_CONNECTION_MANAGER))
         {
-            this.connectionManager.deserializeNBT(compound.getCompound(NbtTagConstants.TAG_CONNECTION_MANAGER));
+            this.connectionManager.deserializeNBT(provider, compound.getCompoundOrEmpty(NbtTagConstants.TAG_CONNECTION_MANAGER));
         }
     }
 
@@ -908,13 +913,13 @@ public class Colony implements IColony
      *
      * @param compound compound to write to.
      */
-    public CompoundTag write(@NotNull final CompoundTag compound)
+    public CompoundTag write(@NotNull final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         compound.putInt(DATA_VERSION_TAG, DATA_VERSION);
 
         //  Core attributes
         compound.putInt(TAG_ID, id);
-        compound.putString(TAG_DIMENSION, dimensionId.location().toString());
+        compound.putString(TAG_DIMENSION, dimensionId.identifier().toString());
 
         //  Basic data
         compound.putString(TAG_NAME, name);
@@ -928,18 +933,16 @@ public class Colony implements IColony
         permissions.savePermissions(compound);
 
         final CompoundTag buildingCompound = new CompoundTag();
-        buildingManager.write(buildingCompound);
+        buildingManager.write(provider, buildingCompound);
         compound.put(TAG_BUILDING_MANAGER, buildingCompound);
 
         final CompoundTag citizenCompound = new CompoundTag();
-        citizenManager.write(citizenCompound);
+        citizenManager.write(provider, citizenCompound);
         compound.put(TAG_CITIZEN_MANAGER, citizenCompound);
 
-        visitorManager.write(compound);
-
-        final CompoundTag animalCompound = new CompoundTag();
-        animalManager.write(animalCompound);
-        compound.put(TAG_ANIMAL_MANAGER, animalCompound);
+        visitorManager.write(provider, compound);
+        
+        animalManager.write(provider, compound);
 
         final CompoundTag graveCompound = new CompoundTag();
         graveManager.write(graveCompound);
@@ -950,15 +953,15 @@ public class Colony implements IColony
         workManager.write(workManagerCompound);
         compound.put(TAG_WORK, workManagerCompound);
 
-        eventManager.writeToNBT(compound);
+        eventManager.writeToNBT(provider, compound);
         statisticManager.writeToNBT(compound);
 
-        compound.put(TAG_QUEST_MANAGER, questManager.serializeNBT());
-        compound.put(NbtTagConstants.TAG_EVENT_DESC_MANAGER, eventDescManager.serializeNBT());
+        compound.put(TAG_QUEST_MANAGER, questManager.serializeNBT(provider));
+        compound.put(NbtTagConstants.TAG_EVENT_DESC_MANAGER, eventDescManager.serializeNBT(provider));
         raidManager.write(compound);
 
         @NotNull final CompoundTag researchManagerCompound = new CompoundTag();
-        researchManager.writeToNBT(researchManagerCompound);
+        researchManager.writeToNBT(provider, researchManagerCompound);
         compound.put(TAG_RESEARCH, researchManagerCompound);
 
         // Waypoints
@@ -976,7 +979,7 @@ public class Colony implements IColony
         @NotNull final ListTag freeBlocksTagList = new ListTag();
         for (@NotNull final Block block : freeBlocks)
         {
-            freeBlocksTagList.add(StringTag.valueOf(ForgeRegistries.BLOCKS.getKey(block).toString()));
+            freeBlocksTagList.add(StringTag.valueOf(BuiltInRegistries.BLOCK.getKey(block).toString()));
         }
         compound.put(TAG_FREE_BLOCKS, freeBlocksTagList);
 
@@ -991,22 +994,32 @@ public class Colony implements IColony
         compound.put(TAG_FREE_POSITIONS, freePositionsTagList);
 
         compound.putInt(TAG_ABANDONED, packageManager.getLastContactInHours());
-        compound.put(TAG_REQUESTMANAGER, getRequestManager().serializeNBT());
+        compound.put(TAG_REQUESTMANAGER, getRequestManager().serializeNBT(provider));
         compound.putString(TAG_PACK, pack);
         compound.putBoolean(TAG_AUTO_DELETE, canColonyBeAutoDeleted);
         compound.putInt(TAG_TEAM_COLOR, colonyTeamColor.ordinal());
-        compound.put(TAG_FLAG_PATTERNS, colonyFlag);
+        compound.put(TAG_FLAG_PATTERNS, Utils.serializeCodecMess(BannerPatternLayers.CODEC, provider, colonyFlag));
         compound.putLong(TAG_LAST_ONLINE, lastOnlineTime);
         compound.putString(TAG_COL_TEXT, textureStyle);
         compound.putString(TAG_COL_NAME_STYLE, nameStyle);
         compound.putInt(COLONY_DAY, day);
 
         final CompoundTag settings = new CompoundTag();
-        settingsModule.serializeNBT(settings);
+        settingsModule.serializeNBT(provider, settings);
         compound.put(BuildingModules.TOWNHALL_SETTINGS.key, settings);
 
-        compound.put(TAG_TRAVELLING_DATA, travellingManager.serializeNBT());
-        compound.put(TAG_CONNECTION_MANAGER, connectionManager.serializeNBT());
+        compound.put(TAG_TRAVELLING_DATA, travellingManager.serializeNBT(provider));
+        compound.put(TAG_CONNECTION_MANAGER, connectionManager.serializeNBT(provider));
+
+        @NotNull final ListTag claimTagList = new ListTag();
+        for (final Long2ObjectMap.Entry<ChunkClaimData> chunkClaimData : claimData.long2ObjectEntrySet())
+        {
+            @NotNull final CompoundTag chunkCompound = new CompoundTag();
+            chunkCompound.put(TAG_CHUNK_CLAIM, chunkClaimData.getValue().serializeNBT(provider));
+            chunkCompound.putLong(TAG_CHUNK_POS, chunkClaimData.getLongKey());
+            claimTagList.add(chunkCompound);
+        }
+        compound.put(TAG_CLAIM_DATA, claimTagList);
 
         this.colonyTag = compound;
 
@@ -1042,7 +1055,7 @@ public class Colony implements IColony
      * @param w World object.
      */
     @Override
-    public void onWorldLoad(@NotNull final Level w)
+    public void onWorldLoad(@NotNull final ServerLevel w)
     {
         if (w.dimension() == dimensionId)
         {
@@ -1052,7 +1065,14 @@ public class Colony implements IColony
             {
                 eventHandler = new ColonyPermissionEventHandler(this);
                 questManager.onWorldLoad();
-                MinecraftForge.EVENT_BUS.register(eventHandler);
+                NeoForge.EVENT_BUS.register(eventHandler);
+
+                // Recovery for missing static colony claims
+                final IChunkClaimData data = claimData.get(ChunkPos.pack(getCenter()));
+                if (data == null || !data.getStaticClaimColonies().contains(getID()))
+                {
+                    BackUpHelper.reclaimChunks(this);
+                }
             }
             setColonyColor(this.colonyTeamColor);
         }
@@ -1077,14 +1097,15 @@ public class Colony implements IColony
 
         if (eventHandler != null)
         {
-            MinecraftForge.EVENT_BUS.unregister(eventHandler);
+            NeoForge.EVENT_BUS.unregister(eventHandler);
         }
         world = null;
     }
 
     @Override
-    public void onServerTick(@NotNull final TickEvent.ServerTickEvent event)
+    public void onServerTick(@NotNull final ServerTickEvent.Pre event)
     {
+
     }
 
     /**
@@ -1189,12 +1210,12 @@ public class Colony implements IColony
      * Any per-world-tick logic should be performed here. NOTE: If the Colony's world isn't loaded, it won't have a world tick. Use onServerTick for logic that should _always_
      * run.
      *
-     * @param event {@link TickEvent.LevelTickEvent}
+     * @param event {@link com.ldtteam.shim.neoforge.event.tick.LevelTickEvent}
      */
     @Override
-    public void onWorldTick(@NotNull final TickEvent.LevelTickEvent event)
+    public void onWorldTick(@NotNull final LevelTickEvent.Pre event)
     {
-        if (event.level != getWorld())
+        if (event.getLevel() != getWorld())
         {
             /*
              * If the event world is not the colony world ignore. This might happen in interactions with other mods.
@@ -1203,7 +1224,7 @@ public class Colony implements IColony
             return;
         }
 
-        if (!event.level.isClientSide && (event.level.getGameTime() + id) % 20 == 0)
+        if (!event.getLevel().isClientSide() && (event.getLevel().getGameTime() + id) % 20 == 0)
         {
             connectionManager.tick();
         }
@@ -1220,7 +1241,7 @@ public class Colony implements IColony
      */
     public static boolean shallUpdate(final Level world, final int averageTicks)
     {
-        return world.getGameTime() % (world.random.nextInt(averageTicks * 2) + 1) == 0;
+        return world.getGameTime() % (world.getRandom().nextInt(averageTicks * 2) + 1) == 0;
     }
 
     /**
@@ -1232,7 +1253,7 @@ public class Colony implements IColony
     {
         if (!wayPoints.isEmpty() && world != null)
         {
-            final int randomPos = world.random.nextInt(wayPoints.size());
+            final int randomPos = world.getRandom().nextInt(wayPoints.size());
             int count = 0;
             for (final Map.Entry<BlockPos, BlockState> entry : wayPoints.entrySet())
             {
@@ -1336,7 +1357,7 @@ public class Colony implements IColony
      * @return World the colony is in.
      */
     @Nullable
-    public Level getWorld()
+    public ServerLevel getWorld()
     {
         return world;
     }
@@ -1345,6 +1366,10 @@ public class Colony implements IColony
     @Override
     public IRequestManager getRequestManager()
     {
+        if (requestManager == null)
+        {
+            requestManager = new StandardRequestManager(this);
+        }
         return requestManager;
     }
 
@@ -1411,10 +1436,7 @@ public class Colony implements IColony
     public void removeWorkOrderInView(final int orderId)
     {
         //  Inform Subscribers of removed workOrder
-        for (final ServerPlayer player : packageManager.getCloseSubscribers())
-        {
-            Network.getNetwork().sendToPlayer(new ColonyViewRemoveWorkOrderMessage(this, orderId), player);
-        }
+        new ColonyViewRemoveWorkOrderMessage(this, orderId).sendToPlayer(packageManager.getCloseSubscribers());
     }
 
     /**
@@ -1680,7 +1702,7 @@ public class Colony implements IColony
         {
             if (this.colonyTag == null || this.isDirty)
             {
-                this.write(new CompoundTag());
+                this.write(new CompoundTag(), world.registryAccess());
             }
         }
         catch (final Exception e)
@@ -1794,7 +1816,7 @@ public class Colony implements IColony
      * @return the list of pattern-color pairs
      */
     @Override
-    public ListTag getColonyFlag()
+    public BannerPatternLayers getColonyFlag()
     {
         return colonyFlag;
     }
@@ -1981,6 +2003,24 @@ public class Colony implements IColony
     public ISettingsModule getSettings()
     {
         return settingsModule;
+    }
+
+    /**
+     * Get the claim data from the colony.
+     * @return the claim data map.
+     */
+    public Long2ObjectMap<ChunkClaimData> getClaimData()
+    {
+        return claimData;
+    }
+
+    public IChunkClaimData claimNewChunk(final ChunkPos pos)
+    {
+        final ChunkClaimData chunkClaimData = new ChunkClaimData();
+        claimData.put(pos.pack(), chunkClaimData);
+        IColonyManager.getInstance().addNewChunk(this, pos, chunkClaimData);
+        this.markDirty();
+        return chunkClaimData;
     }
 
     /**

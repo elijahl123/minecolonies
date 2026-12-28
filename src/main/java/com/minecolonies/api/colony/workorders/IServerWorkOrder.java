@@ -3,7 +3,7 @@ package com.minecolonies.api.colony.workorders;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.Suppression.UNUSED_METHOD_PARAMETERS_SHOULD_BE_REMOVED;
@@ -53,7 +53,7 @@ public interface IServerWorkOrder extends IWorkOrder
      *
      * @param buf Buffer to write to
      */
-    void serializeViewNetworkData(@NotNull FriendlyByteBuf buf);
+    void serializeViewNetworkData(@NotNull RegistryFriendlyByteBuf buf);
 
     /**
      * Executed when a work order is added.

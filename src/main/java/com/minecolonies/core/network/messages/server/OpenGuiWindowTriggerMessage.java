@@ -1,61 +1,44 @@
 package com.minecolonies.core.network.messages.server;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.advancements.AdvancementTriggers;
-import com.minecolonies.api.network.IMessage;
-import net.minecraft.resources.ResourceLocation;
+import com.minecolonies.api.util.constant.Constants;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
-import org.jetbrains.annotations.Nullable;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
-public class OpenGuiWindowTriggerMessage implements IMessage
+public class OpenGuiWindowTriggerMessage extends AbstractServerPlayMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "open_gui_window_trigger", OpenGuiWindowTriggerMessage::new);
+
     /**
      * The window's Resource
      */
-    private ResourceLocation resource;
+    private final Identifier resource;
 
-    /**
-     * Empty constructor used when registering the message.
-     */
-    public OpenGuiWindowTriggerMessage()
+    public OpenGuiWindowTriggerMessage(final Identifier resource)
     {
-        super();
-    }
-
-    public OpenGuiWindowTriggerMessage(final ResourceLocation resource)
-    {
-        super();
+        super(TYPE);
         this.resource = resource;
     }
 
     @Override
-    public void toBytes(final FriendlyByteBuf buf)
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
     {
-        buf.writeResourceLocation(this.resource);
+        buf.writeIdentifier(this.resource);
+    }
+
+    protected OpenGuiWindowTriggerMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+        this.resource = buf.readIdentifier();
     }
 
     @Override
-    public void fromBytes(final FriendlyByteBuf buf)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player)
     {
-        this.resource = buf.readResourceLocation();
-    }
-
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.SERVER;
-    }
-
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final ServerPlayer player = ctxIn.getSender();
-        if (player != null)
-        {
-            AdvancementTriggers.OPEN_GUI_WINDOW.trigger(player, this.resource);
-        }
+        AdvancementTriggers.OPEN_GUI_WINDOW.get().trigger(player, this.resource);
     }
 }

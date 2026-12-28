@@ -1,44 +1,37 @@
 package com.minecolonies.core.network.messages.client;
 
+import com.ldtteam.common.network.AbstractClientPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
-import com.minecolonies.api.network.IMessage;
-import com.minecolonies.core.Network;
+import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
-import org.jetbrains.annotations.Nullable;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
 
 /**
  * Asks the client to play a specific music
  */
-public class PlayAudioMessage implements IMessage
+public class PlayAudioMessage extends AbstractClientPlayMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forClient(Constants.MOD_ID, "play_audio", PlayAudioMessage::new);
+
     /**
      * The sound event to play.
      */
-    private ResourceLocation soundEvent;
-    private SoundSource      category;
-
-    /**
-     * Default constructor.
-     */
-    public PlayAudioMessage()
-    {
-        super();
-    }
+    private final Identifier soundEvent;
+    private final SoundSource      category;
 
     /**
      * Create a play music message with a specific sound event.
@@ -47,8 +40,7 @@ public class PlayAudioMessage implements IMessage
      */
     public PlayAudioMessage(final SoundEvent event)
     {
-        super();
-        this.soundEvent = event.getLocation();
+        this(event, SoundSource.MUSIC);
     }
 
     /**
@@ -59,43 +51,29 @@ public class PlayAudioMessage implements IMessage
      */
     public PlayAudioMessage(final SoundEvent event, final SoundSource category)
     {
-        super();
-        this.soundEvent = event.getLocation();
+        super(TYPE);
+        this.soundEvent = event.location();
         this.category = category;
     }
 
     @Override
-    public void toBytes(final FriendlyByteBuf buf)
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
     {
         buf.writeVarInt(category.ordinal());
-        buf.writeResourceLocation(soundEvent);
+        buf.writeIdentifier(soundEvent);
     }
 
-    @Override
-    public void fromBytes(final FriendlyByteBuf buf)
+    protected PlayAudioMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         this.category = SoundSource.values()[buf.readVarInt()];
-        this.soundEvent = buf.readResourceLocation();
+        this.soundEvent = buf.readIdentifier();
     }
 
-    @Nullable
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     @Override
-    public LogicalSide getExecutionSide()
+    protected void onExecute(final IPayloadContext ctxIn, final Player player)
     {
-        return LogicalSide.CLIENT;
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final Player player = Minecraft.getInstance().player;
-
-        if (player == null)
-        {
-            return;
-        }
-
         Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
           soundEvent, category,
             1.0F, 1.0F, RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, player.getX(), player.getY(), player.getZ(), true));
@@ -108,22 +86,22 @@ public class PlayAudioMessage implements IMessage
      * @param stop if all other sounds should be stopped first
      * @param messages one or more messages to send to each player.
      */
-    public static void sendToAll(IColony col, boolean important, boolean stop, PlayAudioMessage... messages)
+    public static void sendToAll(final IColony col, final boolean important, final boolean stop, final PlayAudioMessage... messages)
     {
-        List<Player> players = important
+        final List<Player> players = important
           ? col.getImportantMessageEntityPlayers()
           : col.getMessagePlayerEntities();
 
-        for (Player player : players)
+        for (final Player player : players)
         {
             if (stop)
             {
-                Network.getNetwork().sendToPlayer(new StopMusicMessage(), (ServerPlayer) player);
+                new StopMusicMessage().sendToPlayer((ServerPlayer) player);
             }
 
-            for (PlayAudioMessage pam : messages)
+            for (final PlayAudioMessage pam : messages)
             {
-                Network.getNetwork().sendToPlayer(pam, (ServerPlayer) player);
+                pam.sendToPlayer((ServerPlayer) player);
             }
         }
     }

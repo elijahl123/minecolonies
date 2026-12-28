@@ -2,14 +2,15 @@ package com.minecolonies.api.crafting;
 
 import com.google.gson.JsonObject;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.core.util.GsonHelper;
-import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
@@ -150,12 +151,19 @@ public class ItemStorage
      * 
      * @param jObject the JSON Object to parse
      */
-    public ItemStorage(@NotNull final JsonObject jObject)
+    public ItemStorage(@NotNull final HolderLookup.Provider provider, @NotNull JsonObject jObject)
     {
-        if (jObject.has(ITEM_PROP))
+        // storage amount can be larger than is valid for ItemStack.
+        this.amount = GsonHelper.getAsInt(jObject, COUNT_PROP, 1);
+        if (this.amount > 1)
         {
-            this.stack = ItemStackUtils.idToItemStack(jObject.get(ITEM_PROP).getAsString());
-            this.amount = GsonHelper.getAsInt(jObject, COUNT_PROP, 1);
+            jObject = jObject.deepCopy();
+            jObject.remove(COUNT_PROP);
+        }
+
+        if (jObject.has("id"))
+        {
+            this.stack = Utils.deserializeCodecMessFromJson(ItemStack.OPTIONAL_CODEC, provider, jObject);
             this.shouldIgnoreNBTValue = GsonHelper.getAsString(jObject, MATCHTYPE_PROP, "exact").equals(MATCH_NBTIGNORE);
             this.shouldIgnoreDamageValue = true;
         }
@@ -335,30 +343,5 @@ public class ItemStorage
     public ImmutableItemStorage toImmutable()
     {
         return new ImmutableItemStorage(this);
-    }
-
-    /**
-     * Util to summarize a bunch of itemStacks into a list of itemStorages.
-     * @param stacks the stacks to summarize.
-     * @return the summarized storages.
-     */
-    public static List<ItemStorage> summarize(@NotNull final List<ItemStack> stacks)
-    {
-        final Object2IntLinkedOpenHashMap<ItemStorage> counts = new Object2IntLinkedOpenHashMap<>();
-        for (final ItemStack stack : stacks)
-        {
-            if (!ItemStackUtils.isEmpty(stack))
-            {
-                counts.addTo(new ItemStorage(stack.copy()), stack.getCount());
-            }
-        }
-
-        final List<ItemStorage> result = new ArrayList<>(counts.size());
-        for (final Object2IntMap.Entry<ItemStorage> entry : counts.object2IntEntrySet())
-        {
-            entry.getKey().setAmount(entry.getIntValue());
-            result.add(entry.getKey());
-        }
-        return result;
     }
 }

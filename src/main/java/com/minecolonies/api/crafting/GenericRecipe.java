@@ -7,7 +7,8 @@ import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.OptionalPredicate;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -19,11 +20,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,13 +45,13 @@ public class GenericRecipe implements IGenericRecipe
     /** Generic recipe builder */
     public static class Builder
     {
-        @Nullable private ResourceLocation id;
+        @Nullable private Identifier id;
         private List<ItemStack> mainOutputs = List.of();
         private List<ItemStack> additionalOutputs = List.of();
         private List<List<ItemStack>> inputs = List.of();
         private int gridSize = 1;
         private Block intermediate = Blocks.AIR;
-        private ResourceLocation   lootTable = null;
+        @Nullable private ResourceKey<LootTable> lootTable = null;
         private EquipmentTypeEntry requiredTool = ModEquipmentTypes.none.get();
         private EntityType<?>      requiredEntity = null;
         private Supplier<List<Component>> restrictions = List::of;
@@ -78,7 +83,7 @@ public class GenericRecipe implements IGenericRecipe
          * @param id the recipe id.
          * @return this
          */
-        public Builder withRecipeId(@Nullable final ResourceLocation id)
+        public Builder withRecipeId(@Nullable final Identifier id)
         {
             this.id = id == null || id.getPath().isEmpty() ? null : id;
             return this;
@@ -188,7 +193,7 @@ public class GenericRecipe implements IGenericRecipe
          * @param lootTable the loot table id.
          * @return this
          */
-        public Builder withLootTable(@Nullable ResourceLocation lootTable)
+        public Builder withLootTable(@Nullable ResourceKey<LootTable> lootTable)
         {
             this.lootTable = lootTable;
             return this;
@@ -333,18 +338,73 @@ public class GenericRecipe implements IGenericRecipe
      * @param world the world.
      * @return the recipe, or null.
      */
-    @Nullable
-    public static IGenericRecipe of(@Nullable final Recipe<?> recipe, @NotNull final Level world)
+    /**
+     * FABRIC-PORT: replacement for the removed 1.21.1 {@code Recipe#getIngredients()} (empty optionals mark empty grid slots of shaped recipes).
+     *
+     * @param recipe the recipe.
+     * @return the ingredients.
+     */
+    @NotNull
+    public static List<Optional<Ingredient>> getRecipeIngredients(@NotNull final Recipe<?> recipe)
     {
-        if (recipe == null) return null;
+        if (recipe instanceof final ShapedRecipe shaped)
+        {
+            return shaped.getIngredients();
+        }
+        final PlacementInfo placementInfo = recipe.placementInfo();
+        if (placementInfo.isImpossibleToPlace())
+        {
+            return List.of();
+        }
+        return placementInfo.ingredients().stream().map(Optional::of).toList();
+    }
 
-        final List<List<ItemStack>> inputs = compactInputs(recipe.getIngredients().stream()
-                .map(ingredient -> Arrays.asList(ingredient.getItems()))
+    /**
+     * FABRIC-PORT: replacement for the removed 1.21.1 {@code Recipe#getResultItem(RegistryAccess)}, resolved through the recipe display.
+     *
+     * @param recipe the recipe.
+     * @param world  the world.
+     * @return the result stack (EMPTY if unknown).
+     */
+    @NotNull
+    public static ItemStack getRecipeResult(@NotNull final Recipe<?> recipe, @NotNull final Level world)
+    {
+        final List<net.minecraft.world.item.crafting.display.RecipeDisplay> displays = recipe.display();
+        if (displays.isEmpty())
+        {
+            return ItemStack.EMPTY;
+        }
+        return displays.get(0).result().resolveForFirstStack(net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(world));
+    }
+
+    /**
+     * FABRIC-PORT: replacement for the removed 1.21.1 {@code Recipe#canCraftInDimensions(2, 2)}.
+     *
+     * @param recipe the recipe.
+     * @return true if it fits a 2x2 grid.
+     */
+    public static boolean fitsIn2x2(@NotNull final Recipe<?> recipe)
+    {
+        if (recipe instanceof final ShapedRecipe shaped)
+        {
+            return shaped.getWidth() <= 2 && shaped.getHeight() <= 2;
+        }
+        return recipe.placementInfo().ingredients().size() <= 4;
+    }
+
+    @Nullable
+    public static IGenericRecipe of(@Nullable final RecipeHolder<?> holder, @NotNull final Level world)
+    {
+        if (holder == null) return null;
+
+        final Recipe<?> recipe = holder.value();
+        final List<List<ItemStack>> inputs = compactInputs(getRecipeIngredients(recipe).stream()
+                .map(ingredient -> ingredient.map(i -> Arrays.asList(ItemStackUtils.getIngredientItems(i))).orElseGet(List::of))
                 .toList());
 
         final Builder builder = builder()
-                .withRecipeId(recipe.getId())
-                .withOutput(recipe.getResultItem(world.registryAccess()))
+                .withRecipeId(holder.id().identifier())
+                .withOutput(getRecipeResult(recipe, world))
                 .withAdditionalOutputs(calculateSecondaryOutputs(recipe, world))
                 .withInputs(inputs);
 
@@ -354,7 +414,7 @@ public class GenericRecipe implements IGenericRecipe
         }
         else
         {
-            builder.withGridSize(recipe.canCraftInDimensions(2, 2) ? 2 : 3);
+            builder.withGridSize(fitsIn2x2(recipe) ? 2 : 3);
         }
 
         return builder.build();
@@ -368,13 +428,13 @@ public class GenericRecipe implements IGenericRecipe
         return storage == null ? null : builder(storage).build();
     }
 
-    @Nullable private final ResourceLocation id;
+    @Nullable private final Identifier id;
     private final List<ItemStack> mainOutputs;
     private final List<ItemStack> additionalOutputs;
     private final List<List<ItemStack>> inputs;
     private final int gridSize;
     private final Block intermediate;
-    @Nullable private final ResourceLocation   lootTable;
+    @Nullable private final ResourceKey<LootTable> lootTable;
     private final EquipmentTypeEntry requiredTool;
     @Nullable private final EntityType<?>      requiredEntity;
     private final Supplier<List<Component>> restrictions;
@@ -385,7 +445,7 @@ public class GenericRecipe implements IGenericRecipe
 
     @Override
     @Nullable
-    public ResourceLocation getRecipeId()
+    public Identifier getRecipeId()
     {
         return this.id;
     }
@@ -470,7 +530,7 @@ public class GenericRecipe implements IGenericRecipe
 
     @Nullable
     @Override
-    public ResourceLocation getLootTable() { return this.lootTable; }
+    public ResourceKey<LootTable> getLootTable() { return this.lootTable; }
 
     @NotNull
     @Override
@@ -506,7 +566,7 @@ public class GenericRecipe implements IGenericRecipe
     {
         if (recipe instanceof final CraftingRecipe craftingRecipe)
         {
-            final List<Ingredient> inputs = recipe.getIngredients();
+            final List<Optional<Ingredient>> inputs = getRecipeIngredients(recipe);
             final CraftingContainer inv = new TransientCraftingContainer(new AbstractContainerMenu(MenuType.CRAFTING, 0)
             {
                 @Override
@@ -524,15 +584,15 @@ public class GenericRecipe implements IGenericRecipe
             }, 3, 3);
             for (int slot = 0; slot < inputs.size(); ++slot)
             {
-                final ItemStack[] stacks = inputs.get(slot).getItems();
+                final ItemStack[] stacks = inputs.get(slot).map(ItemStackUtils::getIngredientItems).orElseGet(() -> new ItemStack[0]);
                 if (stacks.length > 0)
                 {
                     inv.setItem(slot, stacks[0].copy());
                 }
             }
-            if (craftingRecipe.matches(inv, world))
+            if (craftingRecipe.matches(inv.asCraftInput(), world))
             {
-                return craftingRecipe.getRemainingItems(inv).stream()
+                return craftingRecipe.getRemainingItems(inv.asCraftInput()).stream()
                         .filter(ItemStackUtils::isNotEmpty)
                         .filter(stack -> stack.getItem() != buildTool.get())  // this is filtered out of the inputs too
                         .collect(Collectors.toList());
@@ -574,18 +634,22 @@ public class GenericRecipe implements IGenericRecipe
     private static class IngredientStacks implements Comparable<IngredientStacks>
     {
         private final List<ItemStack> stacks;
-        private final Set<Item> items;
+        private final List<Item> items;
 
         public IngredientStacks(final List<ItemStack> ingredient)
         {
-            this.stacks = ingredient.stream()
-                    .filter(stack -> !stack.isEmpty())
-                    .map(ItemStack::copy)
-                    .collect(Collectors.toList());
-
-            this.items = this.stacks.stream()
-                    .map(ItemStack::getItem)
-                    .collect(Collectors.toSet());
+            this.stacks = new ArrayList<>(ingredient.size());
+            this.items = new ArrayList<>(ingredient.size());
+            for (ItemStack stack : ingredient)
+            {
+                if (!stack.isEmpty())
+                {
+                    ItemStack copy = stack.copy();
+                    this.stacks.add(copy);
+                    Item item = copy.getItem();
+                    this.items.add(item);
+                }
+            }
         }
 
         @NotNull

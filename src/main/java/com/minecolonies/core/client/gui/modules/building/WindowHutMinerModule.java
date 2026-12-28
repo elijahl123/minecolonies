@@ -6,14 +6,13 @@ import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.MinerLevelManagementModuleView;
 import com.minecolonies.core.network.messages.server.colony.building.miner.MinerRepairLevelMessage;
 import com.minecolonies.core.network.messages.server.colony.building.miner.MinerSetLevelMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
@@ -45,7 +44,7 @@ public class WindowHutMinerModule extends AbstractModuleWindow<MinerLevelManagem
      */
     public WindowHutMinerModule(final MinerLevelManagementModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutminermodule.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutminermodule.xml"));
         registerButton(BUTTON_REPAIR, this::repairClicked);
         registerButton(BUTTON_MINE_LEVEL, this::mineLevelClicked);
     }
@@ -58,7 +57,7 @@ public class WindowHutMinerModule extends AbstractModuleWindow<MinerLevelManagem
     private void repairClicked(final Button button)
     {
         final int row = levelList.getListElementIndexByPane(button);
-        Network.getNetwork().sendToServer(new MinerRepairLevelMessage(buildingView, row));
+        new MinerRepairLevelMessage(buildingView, row).sendToServer();
         MessageUtils.format(MINER_REPAIR_ENQUEUED).sendTo(Minecraft.getInstance().player);
     }
 
@@ -73,7 +72,7 @@ public class WindowHutMinerModule extends AbstractModuleWindow<MinerLevelManagem
         if (row != moduleView.current && row >= 0 && row < moduleView.levelsInfo.size())
         {
             moduleView.current = row;
-            Network.getNetwork().sendToServer(new MinerSetLevelMessage(buildingView, row));
+            new MinerSetLevelMessage(buildingView, row).sendToServer();
         }
     }
 
@@ -105,7 +104,7 @@ public class WindowHutMinerModule extends AbstractModuleWindow<MinerLevelManagem
                              .append(Component.literal(": "))
                              .append(Component.literal(String.valueOf(moduleView.levelsInfo.get(index).getB() + 1))));
                 rowPane.findPaneOfTypeByID(TEXT_NODE_COUNT, Text.class)
-                  .setText(Component.translatable(MINER_NODES).append(": ").append(String.valueOf(moduleView.levelsInfo.get(index).getA())));
+                  .setText(Component.translatableEscape(MINER_NODES).append(": ").append(String.valueOf(moduleView.levelsInfo.get(index).getA())));
             }
         });
     }

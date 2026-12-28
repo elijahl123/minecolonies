@@ -2,10 +2,10 @@ package com.minecolonies.api.research;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,7 +47,7 @@ public interface IGlobalResearch
      *
      * @return the list.
      */
-    List<IResearchCost> getCostList();
+    List<SizedIngredient> getCostList();
 
     /**
      * Start the research.
@@ -69,24 +69,24 @@ public interface IGlobalResearch
 
     /**
      * Getter of the id of the research.
-     * @return the research id, as a ResourceLocation
+     * @return the research id, as a Identifier
      */
-    ResourceLocation getId();
+    Identifier getId();
 
     /**
      * Get the id of the parent IResearch.
      *
-     * @return the parent id, as a ResourceLocation
+     * @return the parent id, as a Identifier
      */
     @Nullable
-    ResourceLocation getParent();
+    Identifier getParent();
 
     /**
      * Get the id of the branch.
      *
-     * @return the branch id, as a ResourceLocation
+     * @return the branch id, as a Identifier
      */
-    ResourceLocation getBranch();
+    Identifier getBranch();
 
     /**
      * Get the depth in the research tree.
@@ -156,13 +156,13 @@ public interface IGlobalResearch
      * Add a child to a research, without setting parentage.
      * @param child the child to add
      */
-    void addChild(final ResourceLocation child);
+    void addChild(final Identifier child);
 
     /**
-     * Add an individual cost.
-     * @param cost the individual item to add to the cost list, as a reseach cost instance.
+     * Add item costs.
+     * @param cost the items to add to the cost list.
      */
-    void addCost(final IResearchCost cost);
+    void addCost(final SizedIngredient cost);
 
     /**
      * Add an individual effect.
@@ -181,7 +181,7 @@ public interface IGlobalResearch
      *
      * @return a copy of the list of child identifiers.
      */
-    List<ResourceLocation> getChildren();
+    List<Identifier> getChildren();
 
     /**
      * Getter for the research requirement.
@@ -202,15 +202,15 @@ public interface IGlobalResearch
      * - It has the same Item
      * - It does NOT carry enchantments, custom names, etc.
      */
-    public static boolean isPlayerResearchMatch(ItemStack stack, Item cost)
+    public static boolean isPlayerResearchMatch(ItemStack stack, final SizedIngredient sizedIngredient)
     {
-        if (stack.isEmpty() || stack.getItem() != cost)
+        if (stack.isEmpty() || !sizedIngredient.ingredient().test(stack))
         {
             return false;
         }
 
         // Reject anything enchanted or custom-named
-        if (stack.isEnchanted() || stack.hasCustomHoverName())
+        if (stack.isEnchanted() || !stack.getHoverName().equals(stack.getItem().getDefaultInstance().getHoverName()))
         {
             return false;
         }
@@ -222,13 +222,8 @@ public interface IGlobalResearch
      * A stack "matches" a research ingredient if:
      * - It has the same Item (even if they are enchanted or have a custom name)
      */
-    public static boolean isUniversityResearchMatch(ItemStack stack, Item cost)
+    public static boolean isUniversityResearchMatch(ItemStack stack, final SizedIngredient sizedIngredient)
     {
-        if (stack.isEmpty() || stack.getItem() != cost)
-        {
-            return false;
-        }
-
-        return true;
+        return !stack.isEmpty() && sizedIngredient.ingredient().test(stack);
     }
 }

@@ -16,7 +16,6 @@ import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.util.*;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.CraftingWorkerBuildingModule;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingWareHouse;
@@ -37,7 +36,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import net.minecraftforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -209,7 +207,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         {
             final List<BlockPos> sitPositions = new ArrayList<>(building.getLocationsFromTag(TAG_SITTING));
             sitPositions.addAll(building.getLocationsFromTag(TAG_SIT_IN));
-            if (worker.level.isRaining())
+            if (worker.level().isRaining())
             {
                 if (!sitPositions.isEmpty())
                 {
@@ -231,7 +229,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         if (MathUtils.RANDOM.nextBoolean())
         {
             final List<BlockPos> standPositions = new ArrayList<>(building.getLocationsFromTag(TAG_STAND_IN));
-            if (worker.level.isRaining())
+            if (worker.level().isRaining())
             {
                 if (!standPositions.isEmpty())
                 {
@@ -364,7 +362,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         }
 
         currentRequest = currentTask;
-        final int currentCount = InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+        final int currentCount = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
           stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, currentRecipeStorage.getPrimaryOutput()));
         final int inProgressCount = getExtendedCount(currentRecipeStorage.getPrimaryOutput());
 
@@ -377,7 +375,8 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         final List<ItemStorage> input = currentRecipeStorage.getCleanedInput();
         for (final ItemStorage inputStorage : input)
         {
-            final ItemStack container = inputStorage.getItemStack().getCraftingRemainingItem();
+            final net.minecraft.world.item.ItemStackTemplate remainder = inputStorage.getItemStack().getItem().getCraftingRemainder();
+            final ItemStack container = remainder == null ? ItemStack.EMPTY : remainder.create();
             boolean isToolOrContainer = true;
             final int remaining;
             if (!currentRecipeStorage.getCraftingToolsAndSecondaryOutputs().isEmpty()
@@ -395,8 +394,8 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
                 isToolOrContainer = false;
             }
 
-            final int availableCount = building.getItemCount(itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, inputStorage.getItemStack(), false, true))
-                + InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+            final int availableCount = InventoryUtils.getCountFromBuilding(building, itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, inputStorage.getItemStack(), false, true))
+                + InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
                 itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, inputStorage.getItemStack(), false, true))
                 + getExtendedCount(inputStorage.getItemStack());
 
@@ -469,8 +468,9 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         for (final ItemStorage inputStorage : input)
         {
             final Predicate<ItemStack> predicate = stack -> !ItemStackUtils.isEmpty(stack) && new Stack(stack, false).matches(inputStorage.getItemStack());
-            final int invCount = InventoryUtils.getItemCount(worker.getInventoryCitizen(), predicate) + getExtendedCount(inputStorage.getItemStack());
-            final ItemStack container = inputStorage.getItemStack().getCraftingRemainingItem();
+            final int invCount = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), predicate) + getExtendedCount(inputStorage.getItemStack());
+            final net.minecraft.world.item.ItemStackTemplate remainder = inputStorage.getItemStack().getItem().getCraftingRemainder();
+            final ItemStack container = remainder == null ? ItemStack.EMPTY : remainder.create();
             final int remaining;
             if (!currentRecipeStorage.getCraftingToolsAndSecondaryOutputs().isEmpty()
                   && ItemStackUtils.compareItemStackListIgnoreStackSize(currentRecipeStorage.getCraftingToolsAndSecondaryOutputs(), inputStorage.getItemStack(), false, true))
@@ -489,7 +489,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             if (invCount + inProgressCount <= 0
                   || invCount + ((job.getCraftCounter() + progressOpsCount) * inputStorage.getAmount()) < remaining)
             {
-                if (building.hasItem(predicate))
+                if (InventoryUtils.hasItemInProvider(building, predicate))
                 {
                     needsCurrently = new Tuple<>(predicate, remaining);
                     return GATHERING_REQUIRED_MATERIALS;
@@ -530,7 +530,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         int toolSlot = -1;
         if (currentRecipeStorage.getRequiredTool() != ModEquipmentTypes.none.get())
         {
-            toolSlot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> currentRecipeStorage.getRequiredTool().checkIsEquipment(stack));
+            toolSlot = InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), stack -> currentRecipeStorage.getRequiredTool().checkIsEquipment(stack));
         }
         if (toolSlot >= 0)
         {
@@ -546,7 +546,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             worker.setItemInHand(InteractionHand.OFF_HAND, currentRecipeStorage.getPrimaryOutput().copy());
         }
         hitBlockWithToolInHand(building.getPosition());
-        Network.getNetwork().sendToTrackingEntity(new LocalizedParticleEffectMessage(worker.getMainHandItem(), building.getPosition().above()), worker);
+        new LocalizedParticleEffectMessage(worker.getMainHandItem(), building.getPosition().above()).sendToTrackingEntity(worker);
 
         currentRequest = job.getCurrentTask();
 
@@ -649,15 +649,14 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
     {
         worker.getLookControl().setLookAt(blockPos.getX(), blockPos.getY(), blockPos.getZ(), FACING_DELTA_YAW, worker.getMaxHeadXRot());
 
-        worker.swing(worker.getUsedItemHand());
+        worker.swing(worker.getUsedItemHand(), net.minecraft.world.item.component.SwingAnimation.DEFAULT);
 
         final BlockState blockState = worker.level().getBlockState(blockPos);
         final BlockPos vector = blockPos.subtract(worker.blockPosition());
         final Direction facing = BlockPosUtil.directionFromDelta(vector.getX(), vector.getY(), vector.getZ()).getOpposite();
 
-        Network.getNetwork().sendToPosition(
-          new BlockParticleEffectMessage(blockPos, blockState, facing.ordinal()),
-          new PacketDistributor.TargetPoint(blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_PARTICLE_RANGE, worker.level().dimension()));
+        new BlockParticleEffectMessage(blockPos, blockState, facing.ordinal())
+            .sendToTargetPoint((ServerLevel) worker.level(), null, blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_PARTICLE_RANGE);
 
         job.playSound(blockPos, (EntityCitizen) worker);
     }
@@ -705,7 +704,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
                     int value = output.getValue();
                     while (value > 0)
                     {
-                        final int deliveryValue = Math.min(output.getKey().getItem().getMaxStackSize(), value);
+                        final int deliveryValue = Math.min(output.getKey().getItemStack().getMaxStackSize(), value);
                         warehouse.createRequest(new Delivery(building.getLocation(),
                             warehouse.getLocation(),
                             output.getKey().getItemStack().copyWithCount(deliveryValue),
@@ -776,8 +775,8 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         {
             builder = builder
                         .withParameter(LootContextParams.DAMAGE_SOURCE, playerDamageSource)
-                        .withParameter(LootContextParams.KILLER_ENTITY, playerDamageSource.getEntity())
-                        .withParameter(LootContextParams.DIRECT_KILLER_ENTITY, playerDamageSource.getDirectEntity());
+                        .withParameter(LootContextParams.ATTACKING_ENTITY, playerDamageSource.getEntity())
+                        .withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, playerDamageSource.getDirectEntity());
         }
 
         return builder.create(RecipeStorage.recipeLootParameters);

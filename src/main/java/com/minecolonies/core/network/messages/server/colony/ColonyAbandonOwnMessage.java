@@ -1,51 +1,49 @@
 package com.minecolonies.core.network.messages.server.colony;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
-import com.minecolonies.api.network.IMessage;
 import com.minecolonies.api.util.MessageUtils;
-import net.minecraft.network.FriendlyByteBuf;
+import com.minecolonies.api.util.constant.Constants;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
-import org.jetbrains.annotations.Nullable;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 
 /**
  * Message for deleting an owned colony
  */
-public class ColonyAbandonOwnMessage implements IMessage
+public class ColonyAbandonOwnMessage extends AbstractServerPlayMessage
 {
-    @Override
-    public void toBytes(final FriendlyByteBuf buf)
-    {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "colony_abandon_own", ColonyAbandonOwnMessage::new);
 
+    @Override
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
+    {
+        // noop
+    }
+
+    protected ColonyAbandonOwnMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+    }
+
+    public ColonyAbandonOwnMessage()
+    {
+        super(TYPE);
     }
 
     @Override
-    public void fromBytes(final FriendlyByteBuf buf)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player)
     {
-
-    }
-
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.SERVER;
-    }
-
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final ServerPlayer player = ctxIn.getSender();
         if (player == null)
         {
             return;
         }
 
-        final IColony colony = IColonyManager.getInstance().getIColonyByOwner(player.level, player);
+        final IColony colony = IColonyManager.getInstance().getIColonyByOwner(player.level(), player);
         if (colony != null)
         {
             colony.getPermissions().setOwnerAbandoned();

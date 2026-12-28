@@ -1,23 +1,25 @@
 package com.minecolonies.core.network.messages.server.colony;
 
+import com.ldtteam.shim.neoforge.common.extensions.IMenuTypeExtension;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.CompatibilityUtils;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.network.IRangeRestrictedPacket;
 import com.minecolonies.core.network.messages.server.AbstractColonyServerMessage;
 import com.minecolonies.core.tileentities.TileEntityGrave;
 import com.minecolonies.core.tileentities.TileEntityRack;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkHooks;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,15 +28,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public class OpenInventoryMessage extends AbstractColonyServerMessage implements IRangeRestrictedPacket
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "open_inventory", OpenInventoryMessage::new);
+
     /***
      * The inventory name.
      */
-    private String name;
+    private final String name;
 
     /**
      * The inventory type.
      */
-    private InventoryType inventoryType;
+    private final InventoryType inventoryType;
 
     /**
      * The entities id.
@@ -42,17 +46,9 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
     private int entityID;
 
     /**
-     * The position of the blockentity.
+     * The position of the inventory block/entity.
      */
     private BlockPos tePos;
-
-    /**
-     * Empty public constructor.
-     */
-    public OpenInventoryMessage()
-    {
-        super();
-    }
 
     /**
      * Creates an open inventory message for the citizen.
@@ -61,9 +57,9 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
      * @param id     its id.
      * @param colony the colony of the network message
      */
-    public OpenInventoryMessage(IColonyView colony, @NotNull final String name, final int id)
+    public OpenInventoryMessage(final IColonyView colony, @NotNull final String name, final int id)
     {
-        super(colony);
+        super(TYPE, colony);
         inventoryType = InventoryType.INVENTORY_CITIZEN;
         this.name = name;
         this.entityID = id;
@@ -76,15 +72,15 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
      */
     public OpenInventoryMessage(final IBuildingView building)
     {
-        super(building.getColony());
+        super(TYPE, building.getColony());
         inventoryType = InventoryType.INVENTORY_CHEST;
         name = "";
         tePos = building.getID();
     }
 
-    @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected OpenInventoryMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
 
         inventoryType = InventoryType.values()[buf.readInt()];
         name = buf.readUtf(32767);
@@ -100,8 +96,9 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
     }
 
     @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
+        super.toBytes(buf);
 
         buf.writeInt(inventoryType.ordinal());
         buf.writeUtf(name);
@@ -117,13 +114,8 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
     }
 
     @Override
-    protected void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony)
     {
-        final ServerPlayer player = ctxIn.getSender();
-        if (player == null)
-        {
-            return;
-        }
         switch (inventoryType)
         {
             case INVENTORY_CITIZEN:
@@ -152,7 +144,7 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
                 citizen.getInventoryCitizen().setCustomName(name);
             }
 
-            NetworkHooks.openScreen(player, citizen, packetBuffer -> packetBuffer.writeVarInt(citizen.getCitizenColonyHandler().getColonyId()).writeVarInt(citizen.getCivilianID()));
+            IMenuTypeExtension.openMenu(player, citizen, packetBuffer -> packetBuffer.writeVarInt(citizen.getCitizenColonyHandler().getColonyId()).writeVarInt(citizen.getCivilianID()));
         }
     }
 
@@ -163,11 +155,11 @@ public class OpenInventoryMessage extends AbstractColonyServerMessage implements
             return;
         }
 
-        final BlockEntity tileEntity = BlockPosUtil.getTileEntity(player.level, tePos);
+        final BlockEntity tileEntity = BlockPosUtil.getTileEntity(player.level(), tePos);
 
         if(tileEntity instanceof TileEntityRack || tileEntity instanceof TileEntityGrave)
         {
-            NetworkHooks.openScreen(player, (MenuProvider) tileEntity, packetBuffer -> packetBuffer.writeVarInt(colony.getID()).writeBlockPos(tileEntity.getBlockPos()));
+            IMenuTypeExtension.openMenu(player, (MenuProvider) tileEntity, packetBuffer -> packetBuffer.writeVarInt(colony.getID()).writeBlockPos(tileEntity.getBlockPos()));
         }
     }
 

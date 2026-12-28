@@ -37,7 +37,7 @@ public class EntityNorsemenChiefRaider extends AbstractEntityNorsemenRaider impl
         super.initStatsFor(baseHealth, difficulty, baseDamage);
         final double chiefArmor = difficulty * CHIEF_BONUS_ARMOR + BASE_NORSE_ARMOR;
         this.getAttribute(Attributes.ARMOR).setBaseValue(chiefArmor);
-        this.getAttribute(MOB_ATTACK_DAMAGE.get()).setBaseValue(baseDamage + 1.0);
+        this.getAttribute(MOB_ATTACK_DAMAGE).setBaseValue(baseDamage + 1.0);
         this.getAttribute(Attributes.MAX_HEALTH).setBaseValue(baseHealth);
         this.setHealth(this.getMaxHealth());
     }

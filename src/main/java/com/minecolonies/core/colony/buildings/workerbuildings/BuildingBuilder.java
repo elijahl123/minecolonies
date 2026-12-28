@@ -19,11 +19,12 @@ import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import com.minecolonies.core.colony.buildings.modules.settings.StringSetting;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingBuilderView;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Tuple;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkEvent;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -39,8 +40,8 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     /**
      * Settings key for the building mode.
      */
-    public static final ISettingKey<StringSetting> MODE = new SettingKey<>(StringSetting.class, new ResourceLocation(Constants.MOD_ID, "mode"));
-    public static final ISettingKey<BuilderModeSetting> BUILDING_MODE = new SettingKey<>(BuilderModeSetting.class, new ResourceLocation(Constants.MOD_ID, "buildmode"));
+    public static final ISettingKey<StringSetting> MODE = new SettingKey<>(StringSetting.class, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "mode"));
+    public static final ISettingKey<BuilderModeSetting> BUILDING_MODE = new SettingKey<>(BuilderModeSetting.class, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "buildmode"));
 
     /**
      * Both setting options.
@@ -94,16 +95,16 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        this.purgedMobsToday = compound.getBoolean(TAG_PURGED_MOBS);
+        super.deserializeNBT(provider, compound);
+        this.purgedMobsToday = compound.getBooleanOr(TAG_PURGED_MOBS, false);
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         compound.putBoolean(TAG_PURGED_MOBS, this.purgedMobsToday);
         return compound;
     }
@@ -143,25 +144,25 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
      *
      * @param orderId the id of the work order to select.
      */
-    public void setWorkOrder(int orderId, final NetworkEvent.Context ctxIn)
+    public void setWorkOrder(int orderId, final ServerPlayer serverPlayer)
     {
         final ICitizenData citizen = getModule(BuildingModules.BUILDER_WORK).getFirstCitizen();
         if (citizen == null)
         {
-            MessageUtils.format(MESSAGE_WARNING_NO_WORKER_ASSIGNED).sendTo(ctxIn.getSender());
+            MessageUtils.format(MESSAGE_WARNING_NO_WORKER_ASSIGNED).sendTo(serverPlayer);
             return;
         }
 
         IServerWorkOrder wo = getColony().getWorkManager().getWorkOrder(orderId);
         if (!(wo instanceof IBuilderWorkOrder))
         {
-            MessageUtils.format(MESSAGE_WARNING_NOTFORBUILDER).sendTo(ctxIn.getSender());
+            MessageUtils.format(MESSAGE_WARNING_NOTFORBUILDER).sendTo(serverPlayer);
             return;
         }
 
         if (!wo.getClaimedBy().equals(BlockPos.ZERO))
         {
-            MessageUtils.format(MESSAGE_WARNING_ALREADY_CLAIMED).sendTo(ctxIn.getSender());
+            MessageUtils.format(MESSAGE_WARNING_ALREADY_CLAIMED).sendTo(serverPlayer);
             return;
         }
 
@@ -181,7 +182,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         }
         else 
         {
-            MessageUtils.format(MESSAGE_WARNING_CANNOTBUILD).sendTo(ctxIn.getSender());
+            MessageUtils.format(MESSAGE_WARNING_CANNOTBUILD).sendTo(serverPlayer);
         }
     }
 

@@ -1,0 +1,50 @@
+{
+  "type": "minecolonies_shim:add_table",
+  "conditions": [
+    {
+      "type": "minecolonies:generate_supply_loot"
+    },
+    {
+      "type": "minecraft:any_of",
+      "terms": [
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/underwater_ruin_small"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/underwater_ruin_big"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/buried_treasure"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/shipwreck_map"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/shipwreck_supply"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/shipwreck_treasure"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/village/village_fisher"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/village/village_armorer"
+        },
+        {
+          "type": "minecolonies_shim:loot_table_id",
+          "loot_table_id": "minecraft:chests/village/village_temple"
+        }
+      ]
+    }
+  ],
+  "table": "minecolonies:chests/supplyship"
+}

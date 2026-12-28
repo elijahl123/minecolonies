@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import com.ldtteam.shim.fml.loading.FMLEnvironment;
 
 import java.util.Objects;
 import java.util.Random;
@@ -287,9 +287,9 @@ public class PathingStuckHandler<NAV extends PathNavigation & IMinecoloniesNavig
         if (canTeleportGoal && desired != null && desired != BlockPos.ZERO)
         {
             final BlockPos tpPos = BlockPosUtil.findAround(world, desired, 10, 10,
-                (posworld, pos) -> SurfaceType.getDangerSurfaceType(posworld, posworld.getBlockState(pos.below()), pos.below()) == SurfaceType.WALKABLE
-                    && SurfaceType.getDangerSurfaceType(posworld, posworld.getBlockState(pos), pos) == SurfaceType.DROPABLE
-                    && SurfaceType.getDangerSurfaceType(posworld, posworld.getBlockState(pos.above()), pos.above()) == SurfaceType.DROPABLE);
+                (posworld, pos) -> SurfaceType.getSurfaceType(posworld, posworld.getBlockState(pos.below()), pos.below()) == SurfaceType.WALKABLE
+                    && SurfaceType.getSurfaceType(posworld, posworld.getBlockState(pos), pos) == SurfaceType.DROPABLE
+                    && SurfaceType.getSurfaceType(posworld, posworld.getBlockState(pos.above()), pos.above()) == SurfaceType.DROPABLE);
             if (tpPos != null)
             {
                 entity.teleportTo(tpPos.getX() + 0.5, tpPos.getY(), tpPos.getZ() + 0.5);
@@ -298,7 +298,7 @@ public class PathingStuckHandler<NAV extends PathNavigation & IMinecoloniesNavig
 
         if (takeDamageOnCompleteStuck)
         {
-            entity.hurt(world.damageSources().source(DamageSourceKeys.STUCK_DAMAGE), entity.getMaxHealth() * damagePct);
+            entity.hurtOrSimulate(world.damageSources().source(DamageSourceKeys.STUCK_DAMAGE), entity.getMaxHealth() * damagePct);
         }
 
         if (completeStuckBlockBreakRange > 0)
@@ -513,7 +513,7 @@ public class PathingStuckHandler<NAV extends PathNavigation & IMinecoloniesNavig
      */
     private void placeLadders(final NAV navigator)
     {
-        final Level world = navigator.getOurEntity().level;
+        final Level world = navigator.getOurEntity().level();
         final Mob entity = navigator.getOurEntity();
 
         BlockPos entityPos = entity.blockPosition();
@@ -591,7 +591,7 @@ public class PathingStuckHandler<NAV extends PathNavigation & IMinecoloniesNavig
 
         if (breakBlocksAhead(world, entity.blockPosition(), facing) && entity.getHealth() >= entity.getMaxHealth() / 3)
         {
-            entity.hurt(world.damageSources().source(DamageSourceKeys.STUCK_DAMAGE), (float) Math.max(0.5, entity.getHealth() / 20.0));
+            entity.hurtOrSimulate(world.damageSources().source(DamageSourceKeys.STUCK_DAMAGE), (float) Math.max(0.5, entity.getHealth() / 20.0));
         }
     }
 
@@ -610,7 +610,7 @@ public class PathingStuckHandler<NAV extends PathNavigation & IMinecoloniesNavig
             for (final Direction dir : HORIZONTAL_DIRS)
             {
                 final BlockState toPlace = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, dir.getOpposite());
-                if (BlockUtils.isAnySolid(world.getBlockState(pos.relative(dir))) && Blocks.LADDER.canSurvive(toPlace, world, pos))
+                if (BlockUtils.isAnySolid(world.getBlockState(pos.relative(dir))) && toPlace.canSurvive(world, pos))
                 {
                     world.setBlockAndUpdate(pos, toPlace);
                     break;

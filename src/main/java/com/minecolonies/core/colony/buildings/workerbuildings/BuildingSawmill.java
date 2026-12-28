@@ -9,7 +9,6 @@ import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.OptionalPredicate;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
-import com.minecolonies.core.colony.buildings.modules.AbstractDOCraftingBuildingModule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -104,7 +103,7 @@ public class BuildingSawmill extends AbstractBuilding
                         amountOfValidBlocks += stack.getCount();
                         continue;
                     }
-                    for (final TagKey<Item> tag : stack.getTags().toList())
+                    for (final TagKey<Item> tag : stack.typeHolder().tags().toList())
                     {
                         if (tag.location().getPath().contains("wood"))
                         {
@@ -120,7 +119,7 @@ public class BuildingSawmill extends AbstractBuilding
         }
     }
 
-    public static class DOCraftingModule extends AbstractDOCraftingBuildingModule
+    public static class DOCraftingModule extends AbstractCraftingBuildingModule.Domum
     {
         /**
          * Create a new module.

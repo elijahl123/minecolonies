@@ -1,0 +1,22 @@
+{
+  "model": {
+    "type": "minecraft:range_dispatch",
+    "entries": [
+      {
+        "model": {
+          "type": "domum_ornamentum:materially_textured",
+          "model": "domum_ornamentum:item/door/fancy/door_full_spec"
+        },
+        "threshold": 0.0
+      },
+      {
+        "model": {
+          "type": "domum_ornamentum:materially_textured",
+          "model": "domum_ornamentum:item/door/fancy/door_creeper_spec"
+        },
+        "threshold": 1.0
+      }
+    ],
+    "property": "domum_ornamentum:fancy_door_type"
+  }
+}

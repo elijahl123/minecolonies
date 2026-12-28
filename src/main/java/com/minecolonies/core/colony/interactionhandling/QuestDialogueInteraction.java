@@ -10,17 +10,17 @@ import com.minecolonies.api.quests.IQuestDialogueAnswer;
 import com.minecolonies.api.quests.IQuestInstance;
 import com.minecolonies.api.quests.IQuestManager;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.entity.ai.workers.AbstractEntityAIBasic;
 import com.minecolonies.core.network.messages.server.colony.InteractionResponse;
 import com.minecolonies.core.quests.objectives.DialogueObjectiveTemplateTemplate;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
@@ -39,9 +39,9 @@ public class QuestDialogueInteraction extends StandardInteraction
     /**
      * Three icon options.
      */
-    private static final ResourceLocation QUEST_START_ICON = new ResourceLocation(Constants.MOD_ID, "textures/icons/queststart.png");
-    private static final ResourceLocation QUEST_NEXT_TASK_ICON = new ResourceLocation(Constants.MOD_ID, "textures/icons/nexttask.png");
-    private static final ResourceLocation QUEST_WAITING_TASK_ICON = new ResourceLocation(Constants.MOD_ID, "textures/icons/opentask.png");
+    private static final Identifier QUEST_START_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/queststart.png");
+    private static final Identifier QUEST_NEXT_TASK_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/nexttask.png");
+    private static final Identifier QUEST_WAITING_TASK_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/opentask.png");
 
     /**
      * Currently open colony quest.
@@ -56,7 +56,7 @@ public class QuestDialogueInteraction extends StandardInteraction
     /**
      * The quest resource location.
      */
-    protected ResourceLocation questId;
+    protected Identifier questId;
 
     /**
      * Index in the quest.
@@ -78,9 +78,9 @@ public class QuestDialogueInteraction extends StandardInteraction
      */
     protected boolean finished = false;
 
-    public QuestDialogueInteraction(final Component inquiry, final IChatPriority priority, final ResourceLocation location, final int index, final ICitizenData citizenData)
+    public QuestDialogueInteraction(final Component inquiry, final IChatPriority priority, final Identifier location, final int index, final ICitizenData citizenData)
     {
-        super(inquiry, null, priority);
+        super(inquiry, Component.empty(), priority);
         this.questId = location;
         this.index = index;
         this.currentElement = ((DialogueObjectiveTemplateTemplate) IQuestManager.GLOBAL_SERVER_QUESTS.get(questId).getObjective(index)).getDialogueTree();
@@ -130,7 +130,7 @@ public class QuestDialogueInteraction extends StandardInteraction
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean onClientResponseTriggered(final int responseId, final Player player, final ICitizenDataView data, final BOWindow window)
     {
         if (colonyQuest == null)
@@ -142,14 +142,14 @@ public class QuestDialogueInteraction extends StandardInteraction
             final IQuestDialogueAnswer result = this.currentElement.getOptionResult(responseId);
             if (result instanceof IFinalQuestDialogueAnswer)
             {
-                Network.getNetwork().sendToServer(new InteractionResponse(data.getColonyId(), data.getId(), player.level.dimension(), Component.literal(questId.toString()), responseId));
+                new InteractionResponse(data.getColonyId(), data.getId(), player.level().dimension(), Component.literal(questId.toString()), responseId).sendToServer();
                 this.currentElement = this.startElement;
                 finished = true;
                 return true;
             }
             else if (result instanceof DialogueObjectiveTemplateTemplate.DialogueElement)
             {
-                Network.getNetwork().sendToServer(new InteractionResponse(data.getColonyId(), data.getId(), player.level.dimension(), Component.literal(questId.toString()), responseId));
+                new InteractionResponse(data.getColonyId(), data.getId(), player.level().dimension(), Component.literal(questId.toString()), responseId).sendToServer();
                 this.currentElement = (DialogueObjectiveTemplateTemplate.DialogueElement) result;
                 return false;
             }
@@ -201,7 +201,6 @@ public class QuestDialogueInteraction extends StandardInteraction
             for (final int participant : this.colonyQuest.getParticipants())
             {
                 localText = localText.replace("$" + index, citizen.getColony().getCitizen(participant).getName());
-                index++;
             }
         }
         if (localText.contains("$d") && colonyQuest != null && colonyQuest.getCurrentObjectiveInstance() != null)
@@ -224,9 +223,9 @@ public class QuestDialogueInteraction extends StandardInteraction
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag tag = super.serializeNBT();
+        final CompoundTag tag = super.serializeNBT(provider);
         tag.putString(TAG_QUEST_ID, questId.toString());
         tag.putInt(TAG_QUEST_INDEX, index);
         tag.putBoolean(TAG_FINISHED, finished);
@@ -234,14 +233,14 @@ public class QuestDialogueInteraction extends StandardInteraction
     }
 
     @Override
-    public void deserializeNBT(final @NotNull CompoundTag compoundNBT)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final @NotNull CompoundTag compoundNBT)
     {
-        super.deserializeNBT(compoundNBT);
-        this.questId = new ResourceLocation(compoundNBT.getString(TAG_QUEST_ID));
-        this.index = compoundNBT.getInt(TAG_QUEST_INDEX);
+        super.deserializeNBT(provider, compoundNBT);
+        this.questId = Identifier.parse(compoundNBT.getStringOr(TAG_QUEST_ID, ""));
+        this.index = compoundNBT.getIntOr(TAG_QUEST_INDEX, 0);
         this.currentElement = ((DialogueObjectiveTemplateTemplate) IQuestManager.GLOBAL_SERVER_QUESTS.get(questId).getObjective(index)).getDialogueTree();
         this.startElement = currentElement;
-        this.finished = compoundNBT.getBoolean(TAG_FINISHED);
+        this.finished = compoundNBT.getBooleanOr(TAG_FINISHED, false);
     }
 
     @Override
@@ -251,7 +250,7 @@ public class QuestDialogueInteraction extends StandardInteraction
     }
 
     @Override
-    public ResourceLocation getInteractionIcon()
+    public Identifier getInteractionIcon()
     {
         if (colonyQuest == null)
         {

@@ -2,6 +2,7 @@ package com.minecolonies.core.entity.citizen;
 
 import com.minecolonies.api.colony.jobs.IJob;
 import com.minecolonies.api.util.constant.TranslationConstants;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.*;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.*;
@@ -18,8 +19,8 @@ import java.util.Objects;
 public class CitizenCombatTracker extends CombatTracker
 {
     private static final Style         INTENTIONAL_GAME_DESIGN_STYLE =
-      Style.EMPTY.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, "https://bugs.mojang.com/browse/MCPE-28723"))
-        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("MCPE-28723")));
+      Style.EMPTY.withClickEvent(new ClickEvent.OpenUrl(java.net.URI.create("https://bugs.mojang.com/browse/MCPE-28723")))
+        .withHoverEvent(new HoverEvent.ShowText( Component.literal("MCPE-28723")));
     private final        EntityCitizen citizen;
 
     public CitizenCombatTracker(EntityCitizen citizen)
@@ -36,9 +37,9 @@ public class CitizenCombatTracker extends CombatTracker
         Component nameComponent;
         if (job != null)
         {
-            nameComponent = Component.translatable(
+            nameComponent = Component.translatableEscape(
               TranslationConstants.WORKER_DESC,
-              Component.translatable(job.getJobRegistryEntry().getTranslationKey()),
+              Component.translatableEscape(job.getJobRegistryEntry().getTranslationKey()),
               citizen.getCitizenData().getName());
         }
         else
@@ -48,15 +49,15 @@ public class CitizenCombatTracker extends CombatTracker
               citizen.getCitizenData().getName());
         }
         //CombatTracker#getDeathMessage
-        if (entries.isEmpty())
+        if (((com.minecolonies.fabric.mixin.entity.CombatTrackerAccessor) this).minecolonies$getEntries().isEmpty())
         {
-            return Component.translatable("death.attack.generic", nameComponent);
+            return Component.translatableEscape("death.attack.generic", nameComponent);
         }
         else
         {
-            DamageSource lastSource = entries.get(entries.size() - 1).source();
+            DamageSource lastSource = ((com.minecolonies.fabric.mixin.entity.CombatTrackerAccessor) this).minecolonies$getEntries().get(((com.minecolonies.fabric.mixin.entity.CombatTrackerAccessor) this).minecolonies$getEntries().size() - 1).source();
             DeathMessageType messageType = lastSource.type().deathMessageType();
-            CombatEntry fallEntry = getMostSignificantFall();
+            CombatEntry fallEntry = ((com.minecolonies.fabric.mixin.entity.CombatTrackerAccessor) this).minecolonies$getMostSignificantFall();
             if (messageType == DeathMessageType.FALL_VARIANTS && fallEntry != null)
             {
                 //CombatTracker#getFallMessage
@@ -71,9 +72,9 @@ public class CitizenCombatTracker extends CombatTracker
                     {
                         //CombatTracker#getMessageForAssistedFall
                         ItemStack stack = fallEntity instanceof LivingEntity living ? living.getMainHandItem() : ItemStack.EMPTY;
-                        return !stack.isEmpty() && stack.hasCustomHoverName()
-                                 ? Component.translatable("death.fell.assist.item", nameComponent, fallMessage, stack.getDisplayName())
-                                 : Component.translatable("death.fell.assist", nameComponent, fallMessage);
+                        return !stack.isEmpty() && stack.has(DataComponents.CUSTOM_NAME)
+                                 ? Component.translatableEscape("death.fell.assist.item", nameComponent, fallMessage, stack.getDisplayName())
+                                 : Component.translatableEscape("death.fell.assist", nameComponent, fallMessage);
                     }
                     else
                     {
@@ -81,23 +82,23 @@ public class CitizenCombatTracker extends CombatTracker
                         {
                             //CombatTracker#getMessageForAssistedFall
                             ItemStack stack = lastEntity instanceof LivingEntity livingentity ? livingentity.getMainHandItem() : ItemStack.EMPTY;
-                            return !stack.isEmpty() && stack.hasCustomHoverName() ? Component.translatable("death.fell.finish.item",
+                            return !stack.isEmpty() && stack.has(DataComponents.CUSTOM_NAME) ? Component.translatableEscape("death.fell.finish.item",
                               nameComponent,
                               lastMessage,
-                              stack.getDisplayName()) : Component.translatable("death.fell.finish", nameComponent, lastMessage);
+                              stack.getDisplayName()) : Component.translatableEscape("death.fell.finish", nameComponent, lastMessage);
                         }
-                        return Component.translatable("death.fell.killer", nameComponent);
+                        return Component.translatableEscape("death.fell.killer", nameComponent);
                     }
                 }
                 else
                 {
-                    return Component.translatable(Objects.requireNonNullElse(fallEntry.fallLocation(), FallLocation.GENERIC).languageKey(), nameComponent);
+                    return Component.translatableEscape(Objects.requireNonNullElse(fallEntry.fallLocation(), FallLocation.GENERIC).languageKey(), nameComponent);
                 }
             }
             else if (messageType == DeathMessageType.INTENTIONAL_GAME_DESIGN)
             {
                 String s = "death.attack." + lastSource.getMsgId();
-                return Component.translatable(s + ".message", nameComponent, ComponentUtils.wrapInSquareBrackets(Component.translatable(s + ".link")).withStyle(INTENTIONAL_GAME_DESIGN_STYLE));
+                return Component.translatableEscape(s + ".message", nameComponent, ComponentUtils.wrapInSquareBrackets(Component.translatableEscape(s + ".link")).withStyle(INTENTIONAL_GAME_DESIGN_STYLE));
             }
             else
             {
@@ -108,15 +109,15 @@ public class CitizenCombatTracker extends CombatTracker
                 if (directEntity == null && entity == null)
                 {
                     LivingEntity living = citizen.getKillCredit();
-                    return living != null ? Component.translatable(s + ".player", nameComponent, living.getDisplayName()) : Component.translatable(s, nameComponent);
+                    return living != null ? Component.translatableEscape(s + ".player", nameComponent, living.getDisplayName()) : Component.translatableEscape(s, nameComponent);
                 }
                 else
                 {
                     Component component = entity == null ? directEntity.getDisplayName() : entity.getDisplayName();
                     ItemStack stack = entity instanceof LivingEntity living ? living.getMainHandItem() : ItemStack.EMPTY;
-                    return !stack.isEmpty() && stack.hasCustomHoverName()
-                             ? Component.translatable(s + ".item", nameComponent, component, stack.getDisplayName())
-                             : Component.translatable(s, nameComponent, component);
+                    return !stack.isEmpty() && stack.has(DataComponents.CUSTOM_NAME)
+                             ? Component.translatableEscape(s + ".item", nameComponent, component, stack.getDisplayName())
+                             : Component.translatableEscape(s, nameComponent, component);
                 }
             }
         }

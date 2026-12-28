@@ -1,14 +1,15 @@
 package com.minecolonies.api.inventory.api;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.util.INBTSerializable;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.IItemHandlerModifiable;
+import com.ldtteam.shim.neoforge.common.util.INBTSerializable;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,7 +75,7 @@ public class CombinedItemHandler implements IItemHandlerModifiable, INBTSerializ
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag compound = new CompoundTag();
 
@@ -86,7 +87,7 @@ public class CombinedItemHandler implements IItemHandlerModifiable, INBTSerializ
             if (handlerModifiable instanceof INBTSerializable)
             {
                 final INBTSerializable<?> serializable = (INBTSerializable<?>) handlerModifiable;
-                handlerList.add(serializable.serializeNBT());
+                handlerList.add(serializable.serializeNBT(provider));
                 indexList.add(IntTag.valueOf(index));
             }
 
@@ -106,26 +107,26 @@ public class CombinedItemHandler implements IItemHandlerModifiable, INBTSerializ
 
     @SuppressWarnings(UNCHECKED)
     @Override
-    public void deserializeNBT(final CompoundTag nbt)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbt)
     {
-        final ListTag handlerList = nbt.getList(NBT_KEY_HANDLERS, Tag.TAG_COMPOUND);
-        final ListTag indexList = nbt.getList(NBT_KEY_HANDLERS_INDEXLIST, Tag.TAG_INT);
+        final ListTag handlerList = nbt.getListOrEmpty(NBT_KEY_HANDLERS);
+        final ListTag indexList = nbt.getListOrEmpty(NBT_KEY_HANDLERS_INDEXLIST);
 
         if (handlerList.size() == handlers.length)
         {
             for (int i = 0; i < handlerList.size(); i++)
             {
-                final CompoundTag handlerCompound = handlerList.getCompound(i);
-                final IItemHandlerModifiable modifiable = handlers[indexList.getInt(i)];
+                final CompoundTag handlerCompound = handlerList.getCompoundOrEmpty(i);
+                final IItemHandlerModifiable modifiable = handlers[indexList.getIntOr(i, 0)];
                 if (modifiable instanceof INBTSerializable)
                 {
                     final INBTSerializable<CompoundTag> serializable = (INBTSerializable<CompoundTag>) modifiable;
-                    serializable.deserializeNBT(handlerCompound);
+                    serializable.deserializeNBT(provider, handlerCompound);
                 }
             }
         }
 
-        setName(nbt.contains(NBT_KEY_NAME) ? nbt.getString(NBT_KEY_NAME) : null);
+        setName(nbt.contains(NBT_KEY_NAME) ? nbt.getStringOr(NBT_KEY_NAME, "") : null);
     }
 
     /**

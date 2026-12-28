@@ -17,7 +17,7 @@ import com.minecolonies.core.colony.jobs.JobPupil;
 import com.minecolonies.core.colony.jobs.JobTeacher;
 import com.minecolonies.core.entity.ai.workers.AbstractEntityAIInteract;
 import com.minecolonies.core.entity.other.SittingEntity;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.NotNull;
@@ -47,7 +47,7 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
      * Teaching icon
      */
     private final static VisibleCitizenStatus TEACHING_ICON =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/teacher_student.png"), "com.minecolonies.gui.visiblestatus.teacher_student");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/teacher_student.png"), "com.minecolonies.gui.visiblestatus.teacher_student");
 
     /**
      * The next pupil to teach.
@@ -88,8 +88,8 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
      */
     private IAIState decide()
     {
-        final int paperInBuilding = building.hasEnoughElseCount(PAPER, 1);
-        final int paperInInv = InventoryUtils.getItemCount((worker.getInventoryCitizen()), PAPER);
+        final int paperInBuilding = InventoryUtils.hasBuildingEnoughElseCount(building, PAPER, 1);
+        final int paperInInv = InventoryUtils.getItemCountInItemHandler((worker.getInventoryCitizen()), PAPER);
         if (paperInBuilding + paperInInv <= 0)
         {
             requestPaper();
@@ -104,7 +104,7 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
         final List<? extends AbstractEntityCitizen> pupils = WorldUtil.getEntitiesWithinBuilding(world,
           AbstractEntityCitizen.class,
           building,
-          cit -> cit.isBaby() && cit.vehicle != null && cit.getCitizenJobHandler().getColonyJob() instanceof JobPupil);
+          cit -> cit.isBaby() && cit.getVehicle() != null && cit.getCitizenJobHandler().getColonyJob() instanceof JobPupil);
         if (pupils.size() > 0)
         {
             pupilToTeach = pupils.get(worker.getRandom().nextInt(pupils.size()));
@@ -116,7 +116,7 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
 
     private IAIState teach()
     {
-        if (pupilToTeach == null || pupilToTeach.vehicle == null)
+        if (pupilToTeach == null || pupilToTeach.getVehicle() == null)
         {
             return START_WORKING;
         }
@@ -127,7 +127,7 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
             return getState();
         }
 
-        if (maxSittingTicks == 0 || worker.vehicle == null)
+        if (maxSittingTicks == 0 || worker.getVehicle() == null)
         {
             // Sit for 2-100 seconds, modified by Skill.Mana
             final int jobModifier = (int) (100 / Math.max(1, getSecondarySkillLevel() / 2.0));
@@ -142,17 +142,21 @@ public class EntityAIWorkTeacher extends AbstractEntityAIInteract<JobTeacher, Bu
             return getState();
         }
 
-        if (worker.vehicle != null)
+        if (worker.getVehicle() != null)
         {
             worker.stopRiding();
             worker.setPos(worker.getX(), worker.getY() + 1, worker.getZ());
         }
 
-        final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), PAPER);
-        final int pupilSlot = InventoryUtils.getMatchingSlot(pupilToTeach.getInventoryCitizen(), PAPER);
+        final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), PAPER);
+        final int pupilSlot = InventoryUtils.findFirstSlotInItemHandlerWith(pupilToTeach.getInventoryCitizen(), PAPER);
         if (slot != -1 && pupilSlot == -1)
         {
-            InventoryUtils.transfer(worker.getInventoryCitizen(), pupilToTeach.getInventoryCitizen(), PAPER, 1);
+            InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoNextFreeSlotInItemHandler(
+              worker.getInventoryCitizen(),
+              PAPER,
+              1, pupilToTeach.getInventoryCitizen()
+            );
         }
 
         // Intelligence + PrimarySkill(Knowledge) for amount gained per Teach state.

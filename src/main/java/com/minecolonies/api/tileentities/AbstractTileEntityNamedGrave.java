@@ -2,7 +2,11 @@ package com.minecolonies.api.tileentities;
 
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.Connection;
@@ -11,7 +15,8 @@ import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.core.Direction;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -24,7 +29,7 @@ public class AbstractTileEntityNamedGrave extends BlockEntity
     /**
      * The position it faces.
      */
-    public static final DirectionProperty FACING       = HorizontalDirectionalBlock.FACING;
+    public static final EnumProperty<Direction> FACING       = HorizontalDirectionalBlock.FACING;
 
     /**
      * The text displayed on the name plate
@@ -49,33 +54,24 @@ public class AbstractTileEntityNamedGrave extends BlockEntity
     }
 
     @Override
-    public void load(final CompoundTag compound)
+    protected void loadAdditional(final ValueInput input)
     {
-        super.load(compound);
+        super.loadAdditional(input);
 
         textLines.clear();
-        if (compound.contains(TAG_CONTENT))
-        {
-            final ListTag lines = compound.getList(TAG_CONTENT, TAG_STRING);
-            for (int i = 0; i < lines.size(); i++)
-            {
-                final String line = lines.getString(i);
-                textLines.add(line);
-            }
-        }
+        input.listOrEmpty(TAG_CONTENT, Codec.STRING).stream().forEach(textLines::add);
     }
 
     @Override
-    public void saveAdditional(final CompoundTag compound)
+    protected void saveAdditional(final ValueOutput output)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(output);
 
-        @NotNull final ListTag lines = new ListTag();
+        final ValueOutput.TypedOutputList<String> lines = output.list(TAG_CONTENT, Codec.STRING);
         for (@NotNull final String line : textLines)
         {
-            lines.add(StringTag.valueOf(line));
+            lines.add(line);
         }
-        compound.put(TAG_CONTENT, lines);
     }
 
     @Override
@@ -86,22 +82,12 @@ public class AbstractTileEntityNamedGrave extends BlockEntity
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderLookup.Provider provider)
     {
-        return this.saveWithId();
+        return this.saveWithoutMetadata(provider);
     }
 
-    @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
-    {
-        this.load(packet.getTag());
-    }
-
-    @Override
-    public void handleUpdateTag(final CompoundTag tag)
-    {
-        this.load(tag);
-    }
+    // FABRIC-PORT: onDataPacket/handleUpdateTag were NeoForge extensions; vanilla 26.x loads the update tag through loadAdditional.
 
     @Override
     public void setChanged()

@@ -2,9 +2,9 @@ package com.minecolonies.api.colony.colonyEvents.descriptions;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.common.util.INBTSerializable;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.common.util.INBTSerializable;
 
 /**
  * Description for an event that happened in the colony.
@@ -16,7 +16,7 @@ public interface IColonyEventDescription extends INBTSerializable<CompoundTag>
      * 
      * @return this event types registry id.
      */
-    ResourceLocation getEventTypeId();
+    Identifier getEventTypeId();
 
     /**
      * Gets the name of this event type.
@@ -50,44 +50,16 @@ public interface IColonyEventDescription extends INBTSerializable<CompoundTag>
     void setEventPos(BlockPos pos);
 
     /**
-     * Serializes this event to the given {@link FriendlyByteBuf}.
+     * Serializes this event to the given {@link RegistryFriendlyByteBuf}.
      * 
-     * @param buf the {@link FriendlyByteBuf} to serialize to.
+     * @param buf the {@link RegistryFriendlyByteBuf} to serialize to.
      */
-    void serialize(final FriendlyByteBuf buf);
+    void serialize(final RegistryFriendlyByteBuf buf);
 
     /**
-     * Deserializes this event from the given {@link FriendlyByteBuf}.
+     * Deserializes this event from the given {@link RegistryFriendlyByteBuf}.
      * 
-     * @param buf the {@link FriendlyByteBuf} to deserialize from.
+     * @param buf the {@link RegistryFriendlyByteBuf} to deserialize from.
      */
-    void deserialize(final FriendlyByteBuf buf);
-
-    /**
-     * Get the day the event occured.
-     * @return true.
-     */
-    int getDay();
-
-    /**
-     * Set the day it happened at.
-     * @param day the day.
-     */
-    void setDay(int day);
-
-    /**
-     * If the event should be included at the end of day summary.
-     * @return true if so.
-     */
-    boolean includeInSummary();
-
-    /**
-     * Get the summary translation key.
-     * @return the translation key.
-     */
-    default String getSummaryTranslationKey()
-    {
-        // Not all need it.
-        return  "";
-    }
+    void deserialize(final RegistryFriendlyByteBuf buf);
 }

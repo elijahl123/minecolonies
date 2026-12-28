@@ -14,21 +14,21 @@ import com.minecolonies.api.colony.interactionhandling.IChatPriority;
 import com.minecolonies.api.colony.interactionhandling.IInteractionResponseHandler;
 import com.minecolonies.api.colony.interactionhandling.ModInteractionResponseHandlers;
 import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent;
-import com.minecolonies.api.util.*;
+import com.minecolonies.api.util.InventoryUtils;
+import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.StatsUtil;
+import com.minecolonies.api.util.Tuple;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
-
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.StatisticsConstants.VISITORS_ABSCONDED;
 import static com.minecolonies.api.util.constant.StatisticsConstants.VISITORS_RECRUITED;
@@ -50,18 +50,18 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
     /**
      * The icon's res location which is displayed for this interaction
      */
-    private static final ResourceLocation icon = new ResourceLocation(Constants.MOD_ID, "textures/icons/recruiticon.png");
+    private static final Identifier icon = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/recruiticon.png");
 
     /**
      * The recruit answer
      */
-    private static final Tuple<Component, Component> recruitAnswer = new Tuple<>(Component.translatable("com.minecolonies.coremod.gui.chat.recruit"), null);
+    private static final Tuple<Component, Component> recruitAnswer = new Tuple<>(Component.translatableEscape("com.minecolonies.coremod.gui.chat.recruit"), Component.empty());
 
     @SuppressWarnings("unchecked")
     private static final Tuple<Component, Component>[] responses = (Tuple<Component, Component>[]) new Tuple[] {
-      new Tuple<>(Component.translatable("com.minecolonies.coremod.gui.chat.showstats"), null),
+      new Tuple<>(Component.translatableEscape("com.minecolonies.coremod.gui.chat.showstats"), Component.empty()),
       recruitAnswer,
-      new Tuple<>(Component.translatable("com.minecolonies.coremod.gui.chat.notnow"), null)};
+      new Tuple<>(Component.translatableEscape("com.minecolonies.coremod.gui.chat.notnow"), Component.empty())};
 
     /**
      * Chance for a bad visitor
@@ -77,7 +77,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
       final Component inquiry,
       final IChatPriority priority)
     {
-        super(inquiry, true, priority, d -> true, null, responses);
+        super(inquiry, true, priority, d -> true, Component.empty(), responses);
     }
 
     @Override
@@ -93,7 +93,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public void onWindowOpened(final BOWindow window, final ICitizenDataView dataView)
     {
         final ButtonImage recruitButton = window.findPaneOfTypeByID(BUTTON_RESPONSE_ID + 2, ButtonImage.class);
@@ -128,14 +128,14 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean onClientResponseTriggered(final int responseId, final Player player, final ICitizenDataView data, final BOWindow window)
     {
         final Component response = getPossibleResponses().get(responseId);
         // Validate recruitment before returning true
         if (response.equals(recruitAnswer.getA()) && data instanceof IVisitorViewData)
         {
-            if (player.isCreative() || InventoryUtils.getItemCount(new PlayerMainInvWrapper(player.getInventory()), ((IVisitorViewData) data).getRecruitCost().getItem())
+            if (player.isCreative() || InventoryUtils.getItemCountInItemHandler(new InvWrapper(player.getInventory()), ((IVisitorViewData) data).getRecruitCost().getItem())
                   >= ((IVisitorViewData) data).getRecruitCost().getCount())
             {
                 return super.onClientResponseTriggered(responseId, player, data, window);
@@ -152,16 +152,15 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
     public void onServerResponseTriggered(final int responseId, final Player player, final ICitizenData data)
     {
         final Component response = getPossibleResponses().get(responseId);
-        if (response.equals(recruitAnswer.getA()) && data instanceof IVisitorData visitorData)
+        if (response.equals(recruitAnswer.getA()) && data instanceof IVisitorData)
         {
             IColony colony = data.getColony();
             if (colony.getCitizenManager().getCurrentCitizenCount() < colony.getCitizenManager().getPotentialMaxCitizens())
             {
-                final Predicate<ItemStack> predicate = stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(visitorData.getRecruitCost(), stack, false, false);
-                if (player.isCreative() || InventoryUtils.getItemCount(new PlayerMainInvWrapper(player.getInventory()), predicate) >= visitorData.getRecruitCost().getCount())
+                if (player.isCreative() || InventoryUtils.attemptReduceStackInItemHandler(new InvWrapper(player.getInventory()),
+                  ((IVisitorData) data).getRecruitCost(),
+                  ((IVisitorData) data).getRecruitCost().getCount(), true, true))
                 {
-                    InventoryUtils.extract(new PlayerMainInvWrapper(player.getInventory()), predicate, visitorData.getRecruitCost().getCount());
-
                     // Recruits visitor as new citizen and respawns entity
                     colony.getVisitorManager().removeCivilian(data);
                     data.setHomeBuilding(null);
@@ -169,7 +168,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
 
                     final IBuilding tavern = colony.getServerBuildingManager().getFirstBuildingMatching(b -> b.getBuildingType() == ModBuildings.tavern.get());
                     
-                    if (colony.getWorld().random.nextInt(100) <= BAD_VISITOR_CHANCE)
+                    if (colony.getWorld().getRandom().nextInt(100) <= BAD_VISITOR_CHANCE)
                     {
                         StatsUtil.trackStat(tavern, VISITORS_ABSCONDED, 1);
                         colony.getStatisticsManager().increment(VISITORS_ABSCONDED, colony.getDay());
@@ -182,7 +181,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
 
                     // Create and read new citizen
                     ICitizenData newCitizen = colony.getCitizenManager().createAndRegisterCivilianData();
-                    newCitizen.deserializeNBT(data.serializeNBT());
+                    newCitizen.deserializeNBT(player.level().registryAccess(), data.serializeNBT(player.level().registryAccess()));
                     newCitizen.setParents("", "");
                     newCitizen.setLastPosition(data.getLastPosition());
 
@@ -199,9 +198,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
                         MessageUtils.format(MESSAGE_RECRUITMENT_SUCCESS, data.getName()).sendTo(colony).forAllPlayers();
                     }
 
-                    IMinecoloniesAPI.getInstance()
-                      .getEventBus()
-                      .post(new CitizenAddedModEvent(newCitizen, CitizenAddedModEvent.CitizenAddedSource.HIRED));
+                    IMinecoloniesAPI.getInstance().getEventBus().post(new CitizenAddedModEvent(newCitizen, CitizenAddedModEvent.CitizenAddedSource.HIRED));
                 }
             }
             else
@@ -212,7 +209,7 @@ public class RecruitmentInteraction extends ServerCitizenInteraction
     }
 
     @Override
-    public ResourceLocation getInteractionIcon()
+    public Identifier getInteractionIcon()
     {
         return icon;
     }

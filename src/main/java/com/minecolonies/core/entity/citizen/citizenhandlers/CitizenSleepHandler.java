@@ -97,8 +97,8 @@ public class CitizenSleepHandler implements ICitizenSleepHandler
     @Override
     public boolean trySleep(final BlockPos bedLocation)
     {
-        final BlockState state = WorldUtil.isEntityBlockLoaded(citizen.level, bedLocation) ? citizen.level.getBlockState(bedLocation) : null;
-        final boolean isBed = state != null && state.getBlock().isBed(state, citizen.level, bedLocation, citizen);
+        final BlockState state = WorldUtil.isEntityBlockLoaded(citizen.level(), bedLocation) ? citizen.level().getBlockState(bedLocation) : null;
+        final boolean isBed = state != null && state.is(net.minecraft.tags.BlockTags.BEDS);
 
         if (!isBed)
         {
@@ -118,14 +118,14 @@ public class CitizenSleepHandler implements ICitizenSleepHandler
         citizen.setSleepingPos(bedLocation);
 
         citizen.setDeltaMovement(Vec3.ZERO);
-        citizen.hasImpulse = true;
+        citizen.needsSync = true;
 
         //Remove item while citizen is asleep.
         CitizenItemUtils.removeHeldItem(citizen);
 
         setIsAsleep(true);
 
-        citizen.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(COM_MINECOLONIES_COREMOD_ENTITY_CITIZEN_SLEEPING), ChatPriority.HIDDEN));
+        citizen.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(COM_MINECOLONIES_COREMOD_ENTITY_CITIZEN_SLEEPING), ChatPriority.HIDDEN));
 
         if (citizen.getCitizenData() != null)
         {
@@ -178,25 +178,25 @@ public class CitizenSleepHandler implements ICitizenSleepHandler
     private void spawnCitizenFromBed()
     {
         final BlockPos spawn;
-        final BlockState bedState = getBedLocation().equals(BlockPos.ZERO) ? null : citizen.level.getBlockState(getBedLocation());
+        final BlockState bedState = getBedLocation().equals(BlockPos.ZERO) ? null : citizen.level().getBlockState(getBedLocation());
         if (!getBedLocation().equals(BlockPos.ZERO) && bedState.is(BlockTags.BEDS))
         {
             if (bedState.getValue(BedBlock.PART) == BedPart.HEAD)
             {
                 final BlockPos relPos = getBedLocation().relative(bedState.getValue(BedBlock.FACING).getOpposite());
-                final BlockState lowerState = citizen.level.getBlockState(relPos);
+                final BlockState lowerState = citizen.level().getBlockState(relPos);
                 if (lowerState.is(BlockTags.BEDS) && lowerState.getValue(BedBlock.PART) == BedPart.FOOT)
                 {
-                    spawn = EntityUtils.getSpawnPoint(citizen.level, relPos);
+                    spawn = EntityUtils.getSpawnPoint(citizen.level(), relPos);
                 }
                 else
                 {
-                    spawn = EntityUtils.getSpawnPoint(citizen.level, getBedLocation());
+                    spawn = EntityUtils.getSpawnPoint(citizen.level(), getBedLocation());
                 }
             }
             else
             {
-                spawn = EntityUtils.getSpawnPoint(citizen.level, getBedLocation());
+                spawn = EntityUtils.getSpawnPoint(citizen.level(), getBedLocation());
             }
         }
         else
@@ -261,8 +261,8 @@ public class CitizenSleepHandler implements ICitizenSleepHandler
         final double timeNeeded = (Math.sqrt(xDiff * xDiff + zDiff * zDiff + yDiff * yDiff) + additionalDist) * TIME_PER_BLOCK;
 
         // Estimated arrival is 1hour past night
-        final double timeLeft = (citizen.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(WORK_LONGER) == 0
-                                   ? NIGHT : NIGHT + citizen.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(WORK_LONGER) * 1000) - (citizen.level.getDayTime() % 24000);
+        final double timeLeft = (citizen.getCitizenColonyHandler().getColony().getResearchManager().getResearchEffects().getEffectStrength(WORK_LONGER) == 0
+                                   ? NIGHT : NIGHT + citizen.getCitizenColonyHandler().getColony().getResearchManager().getResearchEffects().getEffectStrength(WORK_LONGER) * 1000) - (citizen.level().getOverworldClockTime() % 24000);
         if (timeLeft <= 0 || (timeLeft - timeNeeded <= 0))
         {
             if (citizen.getCitizenData().getWorkBuilding() != null)
@@ -271,7 +271,7 @@ public class CitizenSleepHandler implements ICitizenSleepHandler
                 if (workHomeDistance > MAX_NO_COMPLAIN_DISTANCE)
                 {
                     citizen.getCitizenData()
-                      .triggerInteraction(new SimpleNotificationInteraction(Component.translatable("com.minecolonies.coremod.gui.chat.hometoofar"), ChatPriority.IMPORTANT));
+                      .triggerInteraction(new SimpleNotificationInteraction(Component.translatableEscape("com.minecolonies.coremod.gui.chat.hometoofar"), ChatPriority.IMPORTANT));
                 }
             }
             return true;

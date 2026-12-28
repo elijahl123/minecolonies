@@ -7,10 +7,10 @@ import com.minecolonies.api.entity.citizen.citizenhandlers.ICitizenHappinessHand
 import com.minecolonies.api.entity.citizen.citizenhandlers.ICitizenSkillHandler;
 import com.minecolonies.api.util.Tuple;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -90,7 +90,7 @@ public interface ICitizenDataView extends ICitizen
      *
      * @param buf Byte buffer to deserialize.
      */
-    void deserialize(@NotNull FriendlyByteBuf buf);
+    void deserialize(@NotNull RegistryFriendlyByteBuf buf);
 
     /**
      * @return current health.
@@ -158,7 +158,7 @@ public interface ICitizenDataView extends ICitizen
      *
      * @return resourcelocation
      */
-    ResourceLocation getStatusIcon();
+    Identifier getStatusIcon();
 
     /**
      * Get the visible citizen status
@@ -210,7 +210,7 @@ public interface ICitizenDataView extends ICitizen
      * Get the custom texture of the citizen.
      * @return the res location.
      */
-    ResourceLocation getCustomTexture();
+    Identifier getCustomTexture();
 
     /**
      * Force set the job view.

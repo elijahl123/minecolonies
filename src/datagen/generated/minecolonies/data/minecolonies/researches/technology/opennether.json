@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:gilded_blackstone",
-      "quantity": 3
+      "count": 3,
+      "item": "minecraft:gilded_blackstone"
     }
   ],
   "effects": [

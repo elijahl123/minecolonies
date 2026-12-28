@@ -1,7 +1,6 @@
 package com.minecolonies.core.compatibility.jei.transfer;
 
 import com.minecolonies.api.inventory.container.ContainerCraftingBrewingstand;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.server.TransferRecipeCraftingTeachingMessage;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.constants.VanillaTypes;
@@ -9,6 +8,7 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
 import mezz.jei.api.recipe.transfer.IRecipeTransferHandlerHelper;
@@ -51,7 +51,7 @@ public class PrivateBrewingTeachingTransferHandler implements IRecipeTransferHan
 
     @NotNull
     @Override
-    public RecipeType<IJeiBrewingRecipe> getRecipeType()
+    public IRecipeType<IJeiBrewingRecipe> getRecipeType()
     {
         return RecipeTypes.BREWING;
     }
@@ -79,7 +79,7 @@ public class PrivateBrewingTeachingTransferHandler implements IRecipeTransferHan
             craftingGUIBuilding.setContainer(guiIngredients.get(1));
 
             final TransferRecipeCraftingTeachingMessage message = new TransferRecipeCraftingTeachingMessage(guiIngredients, false);
-            Network.getNetwork().sendToServer(message);
+            message.sendToServer();
         }
 
         return null;

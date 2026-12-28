@@ -9,8 +9,8 @@ import com.minecolonies.api.inventory.ModContainers;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -19,9 +19,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import com.ldtteam.shim.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
@@ -66,7 +65,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
      * @param packetBuffer network buffer
      * @return new instance
      */
-    public static ContainerCitizenInventory fromFriendlyByteBuf(final int windowId, final Inventory inv, final FriendlyByteBuf packetBuffer)
+    public static ContainerCitizenInventory fromFriendlyByteBuf(final int windowId, final Inventory inv, final RegistryFriendlyByteBuf packetBuffer)
     {
         final int colonyId = packetBuffer.readVarInt();
         final int citizenId = packetBuffer.readVarInt();
@@ -87,7 +86,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
         this.playerInventory = inv;
 
         final IColony colony;
-        if (inv.player.level().isClientSide)
+        if (inv.player.level().isClientSide())
         {
             colony = IColonyManager.getInstance().getColonyView(colonyId, inv.player.level().dimension());
         }
@@ -106,10 +105,10 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
         final BlockPos workBuilding;
 
         int workBuildingLevel = 0;
-        if (inv.player.level().isClientSide)
+        if (inv.player.level().isClientSide())
         {
             final ICitizenDataView data = ((IColonyView) colony).getCitizen(citizenId);
-            this.entity = Optional.of(inv.player.level.getEntity(data.getEntityId()));
+            this.entity = Optional.of(inv.player.level().getEntity(data.getEntityId()));
             this.citizenData = data;
             inventory = data.getInventory();
             this.displayName = data.getName();
@@ -167,24 +166,24 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
             {
                 if (index < size)
                 {
-                    this.addSlot(new SlotItemHandler(inventory,
-                        index,
-                        INVENTORY_BAR_SIZE + k * PLAYER_INVENTORY_OFFSET_EACH,
-                        newOffset + PLAYER_INVENTORY_OFFSET_EACH + j * PLAYER_INVENTORY_OFFSET_EACH)
-                    {
-                        @Override
-                        public void set(@NotNull final ItemStack stack)
+                    this.addSlot(
+                        new SlotItemHandler(inventory, index,
+                            INVENTORY_BAR_SIZE + k * PLAYER_INVENTORY_OFFSET_EACH,
+                            newOffset + PLAYER_INVENTORY_OFFSET_EACH + j * PLAYER_INVENTORY_OFFSET_EACH)
                         {
-                            if (workBuilding != null && !playerInventory.player.level().isClientSide && !ItemStackUtils.isEmpty(stack))
+                            @Override
+                            public void set(@NotNull final ItemStack stack)
                             {
-                                final IBuilding building = colony.getServerBuildingManager().getBuilding(workBuilding);
-                                final ICitizenData citizenData = colony.getCitizenManager().getCivilian(citizenId);
+                                if (workBuilding != null && !playerInventory.player.level().isClientSide() && !ItemStackUtils.isEmpty(stack))
+                                {
+                                    final IBuilding building = colony.getServerBuildingManager().getBuilding(workBuilding);
+                                    final ICitizenData citizenData = colony.getCitizenManager().getCivilian(citizenId);
 
-                                building.overruleNextOpenRequestOfCitizenWithStack(citizenData, stack);
+                                    building.overruleNextOpenRequestOfCitizenWithStack(citizenData, stack);
+                                }
+                                super.set(stack);
                             }
-                            super.set(stack);
-                        }
-                    });
+                        });
                     index++;
                 }
             }
@@ -202,20 +201,25 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
         {
             for (int j = 0; j < INVENTORY_COLUMNS; j++)
             {
-                addSlot(new Slot(playerInventory,
+                addSlot(new Slot(
+                    playerInventory,
                     j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                     PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
                     PLAYER_INVENTORY_INITIAL_Y_OFFSET + newOffset + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize, INVENTORY_BAR_SIZE)
-                        + i * PLAYER_INVENTORY_OFFSET_EACH));
+                        + i * PLAYER_INVENTORY_OFFSET_EACH
+                ));
             }
         }
 
+
         for (i = 0; i < INVENTORY_COLUMNS; i++)
         {
-            addSlot(new Slot(playerInventory,
-                i,
+            addSlot(new Slot(
+                playerInventory, i,
                 PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
-                PLAYER_INVENTORY_HOTBAR_OFFSET + newOffset + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize, INVENTORY_BAR_SIZE)));
+                PLAYER_INVENTORY_HOTBAR_OFFSET + newOffset + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize,
+                    INVENTORY_BAR_SIZE)
+            ));
         }
     }
 
@@ -233,7 +237,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
             @Override
             public void set(@NotNull final ItemStack stack)
             {
-                if (workBuilding != null && !playerInventory.player.level.isClientSide && !ItemStackUtils.isEmpty(stack))
+                if (workBuilding != null && !playerInventory.player.level().isClientSide() && !ItemStackUtils.isEmpty(stack))
                 {
                     final IBuilding building = colony.getServerBuildingManager().getBuilding(workBuilding);
                     final ICitizenData citizenData = colony.getCitizenManager().getCivilian(citizenId);
@@ -255,7 +259,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
             @Override
             public boolean mayPlace(final @NotNull ItemStack stack)
             {
-                if (stack.getItem() instanceof ArmorItem armorItem && armorItem.getEquipmentSlot() == equipmentSlot)
+                if (com.minecolonies.api.util.ItemStackUtils.getArmorSlot(stack) == equipmentSlot)
                 {
                     for (final GuardGear gear : guardGear)
                     {
@@ -270,9 +274,9 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
             }
 
             @Override
-            public Pair<ResourceLocation, ResourceLocation> getNoItemIcon()
+            public Identifier getNoItemIcon()
             {
-                final ResourceLocation icon = switch (equipmentSlot)
+                final Identifier icon = switch (equipmentSlot)
                 {
                     case HEAD -> InventoryMenu.EMPTY_ARMOR_SLOT_HELMET;
                     case CHEST -> InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE;
@@ -280,7 +284,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
                     case FEET -> InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS;
                     default -> null;
                 };
-                return icon == null ? null : Pair.of(InventoryMenu.BLOCK_ATLAS, icon);
+                return icon;
             }
         });
     }
@@ -351,7 +355,6 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
 
     /**
      * Get the entity of this container.
-     *
      * @return the entity.
      */
     public Optional<? extends Entity> getEntity()

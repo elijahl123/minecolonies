@@ -2,19 +2,16 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:rotten_flesh",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:rotten_flesh"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:bone",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:bone"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:spider_eye",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:spider_eye"
     }
   ],
   "effects": [
@@ -23,7 +20,7 @@
       "level": 1
     }
   ],
-  "icon": "minecraft:chain",
+  "icon": "minecraft:iron_chain",
   "requirements": [
     {
       "type": "minecolonies:building",

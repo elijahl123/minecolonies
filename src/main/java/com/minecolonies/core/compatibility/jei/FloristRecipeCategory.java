@@ -11,7 +11,7 @@ import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -57,13 +57,14 @@ public class FloristRecipeCategory extends JobBasedRecipeCategory<FloristRecipeC
                           @NotNull final FloristRecipeCategory.FloristRecipe recipe,
                           @NotNull final IFocusGroup focuses)
     {
-        builder.addSlot(RecipeIngredientRole.CATALYST, WIDTH - 18, CITIZEN_Y - 20)
+        builder.addSlot(RecipeIngredientRole.CRAFTING_STATION, WIDTH - 18, CITIZEN_Y - 20)
                 .setSlotName("compost")
                 .setBackground(this.slot, -1, -1)
                 .addItemStack(new ItemStack(ModItems.compost));
 
+        if (recipe.flowers().isEmpty()) return;
         final int initialColumns = LOOT_SLOTS_W / this.slot.getWidth();
-        final int rows = (recipe.flowers().size() + initialColumns - 1) / initialColumns;
+        final int rows = Math.max(1, (recipe.flowers().size() + initialColumns - 1) / initialColumns);
         final int columns = (recipe.flowers().size() + rows - 1) / rows;
         final int startX = LOOT_SLOTS_X + (LOOT_SLOTS_W - (columns * this.slot.getWidth())) / 2;
         int x = startX;
@@ -91,13 +92,13 @@ public class FloristRecipeCategory extends JobBasedRecipeCategory<FloristRecipeC
     @Override
     public void draw(@NotNull final FloristRecipeCategory.FloristRecipe recipe,
                      @NotNull final IRecipeSlotsView recipeSlotsView,
-                     @NotNull final GuiGraphics stack,
+                     @NotNull final GuiGraphicsExtractor stack,
                      final double mouseX, final double mouseY)
     {
         super.draw(recipe, recipeSlotsView, stack, mouseX, mouseY);
 
         final BlockState block = ModBlocks.blockCompostedDirt.defaultBlockState();
-        RenderHelper.renderBlock(stack.pose(), block, WIDTH - 38, CITIZEN_Y - 20, 100, -30F, 30F, 16F);
+        RenderHelper.renderBlock(stack, block, WIDTH - 38, CITIZEN_Y - 20, 100, -30F, 30F, 16F);
     }
 
     @NotNull

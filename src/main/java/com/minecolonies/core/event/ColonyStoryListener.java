@@ -7,31 +7,34 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.bus.api.SubscribeEvent;
+import com.ldtteam.shim.fml.common.EventBusSubscriber;
+import com.ldtteam.shim.fml.common.Mod;
+import com.ldtteam.shim.neoforge.client.event.RegisterClientReloadListenersEvent;
+import com.ldtteam.shim.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.Constants.MOD_ID;
-import static com.minecolonies.core.generation.DataGeneratorConstants.COLONY_STORIES_DIR;
-import static net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.MOD;
+
+import static com.ldtteam.shim.fml.common.EventBusSubscriber.Bus.MOD;
 
 /**
  * Loads and listens to colony story changes.
  */
-@Mod.EventBusSubscriber(value = Dist.CLIENT, modid = Constants.MOD_ID, bus = MOD)
-public class ColonyStoryListener extends SimpleJsonResourceReloadListener
+@EventBusSubscriber(value = Dist.CLIENT, modid = Constants.MOD_ID, bus = MOD)
+public class ColonyStoryListener extends SimpleJsonResourceReloadListener<JsonElement>
 {
     /**
      * Gson instance
@@ -41,19 +44,19 @@ public class ColonyStoryListener extends SimpleJsonResourceReloadListener
     /**
      * Names for abandoned colonies.
      */
-    public static final ResourceLocation ABANDONED_COLONY_NAME = new ResourceLocation(MOD_ID, "abandoned_name");
+    public static final Identifier ABANDONED_COLONY_NAME = Identifier.fromNamespaceAndPath(MOD_ID, "abandoned_name");
     /**
      * Stories for abandoned colonies.
      */
-    public static final ResourceLocation ABANDONED_COLONY_STORY = new ResourceLocation(MOD_ID, "abandoned");
+    public static final Identifier ABANDONED_COLONY_STORY = Identifier.fromNamespaceAndPath(MOD_ID, "abandoned");
     /**
      * Stories for supply camps.
      */
-    public static final ResourceLocation SUPPLY_CAMP_STORY = new ResourceLocation(MOD_ID, "camp");
+    public static final Identifier SUPPLY_CAMP_STORY = Identifier.fromNamespaceAndPath(MOD_ID, "camp");
     /**
      * Stories for supply ships.
      */
-    public static final ResourceLocation SUPPLY_SHIP_STORY = new ResourceLocation(MOD_ID, "ship");
+    public static final Identifier SUPPLY_SHIP_STORY = Identifier.fromNamespaceAndPath(MOD_ID, "ship");
 
     /**
      * List of story and lore elements loaded from data.
@@ -75,7 +78,7 @@ public class ColonyStoryListener extends SimpleJsonResourceReloadListener
      */
     public ColonyStoryListener()
     {
-        super(GSON, COLONY_STORIES_DIR);
+        super(ExtraCodecs.JSON, FileToIdConverter.json("colony/stories"));
     }
 
     /**
@@ -97,14 +100,14 @@ public class ColonyStoryListener extends SimpleJsonResourceReloadListener
     }
 
     @Override
-    protected void apply(final Map<ResourceLocation, JsonElement> jsonElementMap, final @NotNull ResourceManager resourceManager, final @NotNull ProfilerFiller profiler)
+    protected void apply(final Map<Identifier, JsonElement> jsonElementMap, final @NotNull ResourceManager resourceManager, final @NotNull ProfilerFiller profiler)
     {
         abandonedColonyNames.clear();
         abandonedColonyStories.clear();
         supplyShipStories.clear();
         supplyCampStories.clear();
 
-        for (final Map.Entry<ResourceLocation, JsonElement> entry : jsonElementMap.entrySet())
+        for (final Map.Entry<Identifier, JsonElement> entry : jsonElementMap.entrySet())
         {
             try
             {
@@ -126,7 +129,7 @@ public class ColonyStoryListener extends SimpleJsonResourceReloadListener
 
     private void parseStory(final JsonObject json)
     {
-        final ResourceLocation type = new ResourceLocation(Objects.requireNonNullElse(json.get("type"), new JsonPrimitive("")).getAsString());
+        final Identifier type = Identifier.parse(Objects.requireNonNullElse(json.get("type"), new JsonPrimitive("")).getAsString());
         if (type.equals(ABANDONED_COLONY_NAME))
         {
             abandonedColonyNames.addAll(parseStoryText(json));
@@ -220,14 +223,14 @@ public class ColonyStoryListener extends SimpleJsonResourceReloadListener
         {
             if (value.startsWith("#"))
             {
-                final TagKey<Biome> tagKey = TagKey.create(Registries.BIOME, new ResourceLocation(value.substring(1)));
+                final TagKey<Biome> tagKey = TagKey.create(Registries.BIOME, Identifier.parse(value.substring(1)));
                 return new BiomeFilter(b -> b.is(tagKey));
             }
             else
             {
                 final RegistryAccess registryAccess = ServerLifecycleHooks.getCurrentServer().registryAccess();
-                final ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, new ResourceLocation(value));
-                final Holder<Biome> biome = registryAccess.registryOrThrow(Registries.BIOME).getHolderOrThrow(key);
+                final ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, Identifier.parse(value));
+                final Holder<Biome> biome = registryAccess.lookupOrThrow(Registries.BIOME).getOrThrow(key);
                 return new BiomeFilter(b -> b.equals(biome));
             }
         }

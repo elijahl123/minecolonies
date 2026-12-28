@@ -1,26 +1,23 @@
 package com.minecolonies.core.entity.ai.workers.util;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
-import com.ldtteam.structurize.placement.AbstractBlueprintIterator;
 import com.ldtteam.structurize.placement.AbstractBlueprintIteratorWrapper;
 import com.ldtteam.structurize.placement.StructureIterators;
 import com.ldtteam.structurize.placement.structure.IStructureHandler;
 import com.ldtteam.structurize.util.BlueprintPositionInfo;
-import com.ldtteam.structurize.util.PlacementSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.util.TriPredicate;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * A BlueprintIterator which only iterates over one Y-level (layer) of a blueprint, using the iterator pattern of a different iterator
@@ -149,8 +146,7 @@ public class LayerBlueprintIterator extends AbstractBlueprintIteratorWrapper
     /**
      * A wrapper for an IStructureHandler, to return information about a blueprint of a single layer
      */
-    private static class StructureHandlerWrapper implements IStructureHandler
-    {
+    private static class StructureHandlerWrapper implements IStructureHandler {
         /**
          * The original IStructureHandler, which this is based on
          */
@@ -219,9 +215,9 @@ public class LayerBlueprintIterator extends AbstractBlueprintIteratorWrapper
         {
             final Blueprint blueprint = delegate.getBluePrint();
 
-            final short sizeX = blueprint.getSizeX();
+            final int sizeX = blueprint.getSizeX();
             final short sizeY = 1;
-            final short sizeZ = blueprint.getSizeZ();
+            final int sizeZ = blueprint.getSizeZ();
             final CompoundTag[][][] tags = blueprint.getTileEntities();
             final short[][][] structure = blueprint.getStructure();
             final int layer = getLayer();
@@ -242,7 +238,7 @@ public class LayerBlueprintIterator extends AbstractBlueprintIteratorWrapper
                 }
             }
 
-            layerBlueprint = new Blueprint(sizeX, sizeY, sizeZ, blueprint.getPalleteSize(), Arrays.asList(blueprint.getPalette()), structureAtLayer, tagsAtLayer.toArray(new CompoundTag[0]), blueprint.getRequiredMods());
+            layerBlueprint = new Blueprint((short) sizeX, sizeY, (short) sizeZ, blueprint.getPalleteSize(), Arrays.asList(blueprint.getPalette()), structureAtLayer, tagsAtLayer.toArray(new CompoundTag[0]), blueprint.getRequiredMods(), getWorld().registryAccess());
         }
 
         @Override
@@ -271,13 +267,7 @@ public class LayerBlueprintIterator extends AbstractBlueprintIteratorWrapper
         }
 
         @Override
-        public PlacementSettings getSettings()
-        {
-            return delegate.getSettings();
-        }
-
-        @Override
-        public PlacementSettings getRotationMirror()
+        public RotationMirror getRotationMirror()
         {
             return delegate.getRotationMirror();
         }
@@ -370,12 +360,6 @@ public class LayerBlueprintIterator extends AbstractBlueprintIteratorWrapper
         public void prePlacementLogic(final BlockPos blockPos, final BlockState blockState, final List<ItemStack> list)
         {
             delegate.prePlacementLogic(blockPos, blockState, list);
-        }
-
-        @Override
-        public BlockState getSolidBlockForPos(final BlockPos blockPos)
-        {
-            return delegate.getSolidBlockForPos(blockPos);
         }
 
         @Override

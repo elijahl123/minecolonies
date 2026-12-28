@@ -2,8 +2,7 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_tag",
-      "quantity": 64,
+      "count": 64,
       "tag": "minecraft:iron_ores"
     }
   ],

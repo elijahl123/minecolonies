@@ -29,8 +29,7 @@ public class ItemSugaryBread extends ItemFood
      */
     private static FoodProperties sweetBread = (new FoodProperties.Builder())
                                         .nutrition(6)
-                                        .saturationMod(0.7F)
-                                        .effect(() -> new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600), 1.0F)
+                                        .saturationModifier(0.7F)
                                         .build(); 
 
     /**
@@ -40,7 +39,8 @@ public class ItemSugaryBread extends ItemFood
      */
     public ItemSugaryBread(final Properties properties)
     {
-        super((new Item.Properties()).food(sweetBread), 1);
+        super(properties.food(sweetBread, net.minecraft.world.item.component.Consumables.defaultFood()
+            .onConsume(new net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect(new MobEffectInstance(MobEffects.SPEED, 600), 1.0F)).build()), 1);
     }
 
    /**
@@ -49,7 +49,7 @@ public class ItemSugaryBread extends ItemFood
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level worldIn, LivingEntity entityLiving) {
 
-        if (!worldIn.isClientSide)
+        if (!worldIn.isClientSide())
         {
             entityLiving.removeEffect(MobEffects.POISON);
         }
@@ -59,12 +59,12 @@ public class ItemSugaryBread extends ItemFood
     
     @Override
     public void appendHoverText(
-    @NotNull final ItemStack stack, @Nullable final Level worldIn, @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flagIn)
+    @NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flagIn)
     {
-        final MutableComponent guiHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_COREMOD_SUGARY_BREAD_TOOLTIP_GUI);
+        final MutableComponent guiHint = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_COREMOD_SUGARY_BREAD_TOOLTIP_GUI);
         guiHint.setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY));
-        tooltip.add(guiHint);
+        tooltip.accept(guiHint);
 
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        super.appendHoverText(stack, ctx, tooltipDisplay, tooltip, flagIn);
     }
 }

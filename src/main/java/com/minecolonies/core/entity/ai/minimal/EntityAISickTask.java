@@ -13,7 +13,6 @@ import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.SoundUtils;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingHospital;
 import com.minecolonies.core.colony.interactionhandling.StandardInteraction;
 import com.minecolonies.core.datalistener.model.Disease;
@@ -189,7 +188,7 @@ public class EntityAISickTask implements IStateAI
             {
                 for (final BlockPos pos : ((BuildingHospital) hospital).getBedList())
                 {
-                    final Level world = citizen.level;
+                    final Level world = citizen.level();
                     BlockState state = world.getBlockState(pos);
                     if (state.is(BlockTags.BEDS)
                           && !state.getValue(BedBlock.OCCUPIED)
@@ -253,13 +252,10 @@ public class EntityAISickTask implements IStateAI
             citizen.setItemInHand(InteractionHand.MAIN_HAND, list.get(citizen.getRandom().nextInt(list.size())).getItemStack());
         }
 
-        citizen.swing(InteractionHand.MAIN_HAND);
-        citizen.playSound(SoundEvents.NOTE_BLOCK_HARP.get(), (float) BASIC_VOLUME, (float) SoundUtils.getRandomPentatonic(citizen.getRandom()));
-        Network.getNetwork().sendToTrackingEntity(
-          new CircleParticleEffectMessage(
-            citizen.position().add(0, 2, 0),
-            ParticleTypes.HAPPY_VILLAGER,
-            waitingTicks), citizen);
+        citizen.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        citizen.playSound(SoundEvents.NOTE_BLOCK_HARP.value(), (float) BASIC_VOLUME, (float) SoundUtils.getRandomPentatonic(citizen.getRandom()));
+        new CircleParticleEffectMessage(citizen.position().add(0, 2, 0), ParticleTypes.HAPPY_VILLAGER, waitingTicks)
+            .sendToTrackingEntity(citizen);
 
 
         waitingTicks++;
@@ -282,7 +278,11 @@ public class EntityAISickTask implements IStateAI
         {
             for (final ItemStorage cure : disease.cureItems())
             {
-                InventoryUtils.extract(citizen.getInventoryCitizen(), Disease.hasCureItem(cure), 1).getB();
+                final int slot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(citizen, Disease.hasCureItem(cure));
+                if (slot != -1)
+                {
+                    citizenData.getInventory().extractItem(slot, 1, false);
+                }
             }
         }
 
@@ -452,7 +452,7 @@ public class EntityAISickTask implements IStateAI
         }
         for (final ItemStorage cure : disease.cureItems())
         {
-            final int slot = InventoryUtils.getMatchingSlot(citizen.getInventoryCitizen(), Disease.hasCureItem(cure));
+            final int slot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(citizen, Disease.hasCureItem(cure));
             if (slot == -1)
             {
                 if (citizen.getCitizenData().getCitizenDiseaseHandler().isSick())

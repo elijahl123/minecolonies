@@ -9,21 +9,23 @@ import com.ldtteam.domumornamentum.block.types.TrapdoorType;
 import com.ldtteam.domumornamentum.block.vanilla.DoorBlock;
 import com.ldtteam.domumornamentum.block.vanilla.TrapdoorBlock;
 import com.ldtteam.domumornamentum.util.BlockUtils;
-import com.ldtteam.structurize.api.util.ItemStackUtils;
-import com.ldtteam.structurize.api.util.constant.Constants;
 import com.ldtteam.structurize.placement.IPlacementContext;
 import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
 import com.ldtteam.structurize.placement.structure.IStructureHandler;
 import com.ldtteam.structurize.util.InventoryUtils;
 import com.minecolonies.api.blocks.ModBlocks;
+import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.WorldUtil;
+import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
+import com.ldtteam.structurize.api.Tuple;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.FenceBlock;
@@ -32,6 +34,7 @@ import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -96,9 +99,8 @@ public class DoBlockPlacementHandler implements IPlacementHandler
         {
             try
             {
-                handleTileEntityPlacement(tileEntityData, world, pos, placementContext.getRotationMirror().getRotationMirror());
-                placementState.getBlock().setPlacedBy(world, pos, placementState, null, placementState.getBlock().getCloneItemStack(placementState,
-                  new BlockHitResult(new Vec3(0,0,0), Direction.NORTH, pos, false), world, pos, null));
+                handleTileEntityPlacement(tileEntityData, world, pos, placementContext.getRotationMirror());
+                placementState.getBlock().setPlacedBy(world, pos, placementState, null, placementState.getCloneItemStack(world, pos, false));
             }
             catch (final Exception ex)
             {
@@ -120,13 +122,43 @@ public class DoBlockPlacementHandler implements IPlacementHandler
         final List<ItemStack> itemList = new ArrayList<>();
         if (tileEntityData != null)
         {
-            BlockPos blockpos = new BlockPos(tileEntityData.getInt("x"), tileEntityData.getInt("y"), tileEntityData.getInt("z"));
-            final BlockEntity tileEntity = BlockEntity.loadStatic(blockpos, blockState, tileEntityData);
+            BlockPos blockpos = new BlockPos(tileEntityData.getIntOr("x", 0), tileEntityData.getIntOr("y", 0), tileEntityData.getIntOr("z", 0));
+            final BlockEntity tileEntity = BlockEntity.loadStatic(blockpos, blockState, tileEntityData, world.registryAccess());
             if (tileEntity == null)
             {
                 return Collections.emptyList();
             }
-            itemList.add(getCorrectDOItem(BlockUtils.getMaterializedItemStack(null, tileEntity), blockState, !placementContext.fancyPlacement()));
+
+            final Property<?> property;
+            if (blockState.getBlock() instanceof DoorBlock)
+            {
+                property = DoorBlock.TYPE;
+            }
+            else if (blockState.getBlock() instanceof FancyDoorBlock)
+            {
+                property = FancyDoorBlock.TYPE;
+            }
+            else if (blockState.getBlock() instanceof TrapdoorBlock)
+            {
+                property = TrapdoorBlock.TYPE;
+            }
+            else if (blockState.getBlock() instanceof FancyTrapdoorBlock)
+            {
+                property = FancyTrapdoorBlock.TYPE;
+            }
+            else if (blockState.getBlock() instanceof PanelBlock)
+            {
+                property = PanelBlock.TYPE;
+            }
+            else if (blockState.getBlock() instanceof AbstractPostBlock<?>)
+            {
+                property = AbstractPostBlock.TYPE;
+            }
+            else
+            {
+                property = null;
+            }
+            itemList.add(getCorrectDOItem(property == null ? BlockUtils.getMaterializedItemStack(tileEntity, world.registryAccess()) : BlockUtils.getMaterializedItemStack(tileEntity, world.registryAccess(), property), blockState, !placementContext.fancyPlacement()));
         }
         itemList.removeIf(ItemStackUtils::isEmpty);
         return itemList;
@@ -157,34 +189,33 @@ public class DoBlockPlacementHandler implements IPlacementHandler
      */
     public static ItemStack getCorrectDOItem(final ItemStack item, final BlockState blockState, final boolean complete)
     {
-        if (blockState.getBlock() instanceof DoorBlock)
+        final BlockItemStateProperties properties = item.getOrDefault(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY);
+        if (blockState.getBlock() instanceof TrapdoorBlock)
         {
-            item.getOrCreateTag().putString("type", blockState.getValue(DoorBlock.TYPE).toString().toUpperCase());
-        }
-        else if (blockState.getBlock() instanceof FancyDoorBlock)
-        {
-            item.getOrCreateTag().putString("type", blockState.getValue(FancyDoorBlock.TYPE).toString().toUpperCase());
-        }
-        else if (blockState.getBlock() instanceof TrapdoorBlock)
-        {
-            item.getOrCreateTag().putString("type", complete ? blockState.getValue(TrapdoorBlock.TYPE).toString().toUpperCase() : TrapdoorType.FULL.toString().toUpperCase());
+            item.update(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY, props -> props.with(TrapdoorBlock.TYPE, complete ? blockState.getValue(TrapdoorBlock.TYPE) : TrapdoorType.FULL));
         }
         else if (blockState.getBlock() instanceof FancyTrapdoorBlock)
         {
-            item.getOrCreateTag().putString("type", complete ? blockState.getValue(FancyTrapdoorBlock.TYPE).toString().toUpperCase() : FancyTrapdoorType.FULL.toString().toUpperCase());
+            item.update(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY, props -> props.with(FancyTrapdoorBlock.TYPE, complete ? blockState.getValue(FancyTrapdoorBlock.TYPE) : FancyTrapdoorType.FULL));
         }
         else if (blockState.getBlock() instanceof PanelBlock)
         {
-            item.getOrCreateTag().putString("type", complete ? blockState.getValue(PanelBlock.TYPE).toString().toUpperCase() : TrapdoorType.FULL.toString().toUpperCase());
+            item.update(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY, props -> props.with(PanelBlock.TYPE, complete ? blockState.getValue(PanelBlock.TYPE) : TrapdoorType.FULL));
         }
         else if (blockState.getBlock() instanceof AbstractPostBlock<?>)
         {
-            item.getOrCreateTag().putString("type", complete ? blockState.getValue(PostBlock.TYPE).toString().toUpperCase() : PostType.PLAIN.toString().toUpperCase());
+            item.update(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY, props -> props.with(PostBlock.TYPE, complete ? blockState.getValue(PostBlock.TYPE) : PostType.PLAIN));
         }
-        else if ((blockState.getBlock() instanceof TimberFrameBlock || blockState.getBlock() instanceof DynamicTimberFrameBlock) && !complete)
+        else if (blockState.getBlock() instanceof TimberFrameBlock || blockState.getBlock() instanceof DynamicTimberFrameBlock)
         {
+            if (complete)
+            {
+                return item;
+            }
             final ItemStack tempItem = new ItemStack(com.ldtteam.domumornamentum.block.ModBlocks.getInstance().getTimberFrames().get(2));
-            tempItem.setTag(item.getTag());
+            // Only the stack's own data (textures, block entity data): the full map would also copy the source item's
+            // default components (item model, name) onto the generic timber frame.
+            tempItem.applyComponents(item.getComponentsPatch());
             return tempItem;
         }
         return item;
@@ -192,9 +223,9 @@ public class DoBlockPlacementHandler implements IPlacementHandler
 
     @Override
     public void handleRemoval(
-        final IStructureHandler handler,
-        final Level world,
-        final BlockPos pos)
+            final IStructureHandler handler,
+            final Level world,
+            final BlockPos pos)
     {
         if (!handler.isCreative())
         {

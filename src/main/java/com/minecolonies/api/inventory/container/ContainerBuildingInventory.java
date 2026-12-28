@@ -7,15 +7,15 @@ import com.minecolonies.api.inventory.ModContainers;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import com.minecolonies.api.util.ItemStackUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.SlotItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.InventoryConstants.*;
@@ -45,7 +45,7 @@ public class ContainerBuildingInventory extends AbstractContainerMenu
      * @param packetBuffer network buffer
      * @return new instance
      */
-    public static ContainerBuildingInventory fromFriendlyByteBuf(final int windowId, final Inventory inv, final FriendlyByteBuf packetBuffer)
+    public static ContainerBuildingInventory fromFriendlyByteBuf(final int windowId, final Inventory inv, final RegistryFriendlyByteBuf packetBuffer)
     {
         final int colonyId = packetBuffer.readVarInt();
         final BlockPos tePos = packetBuffer.readBlockPos();
@@ -88,7 +88,7 @@ public class ContainerBuildingInventory extends AbstractContainerMenu
                           public void set(final ItemStack stack)
                           {
                               super.set(stack);
-                              if (!inv.player.level().isClientSide && !ItemStackUtils.isEmpty(stack))
+                              if (!inv.player.level().isClientSide() && !ItemStackUtils.isEmpty(stack))
                               {
                                   final IColony colony = IColonyManager.getInstance().getColonyByWorld(colonyId, inv.player.level());
                                   final IBuilding building = colony.getServerBuildingManager().getBuilding(pos);

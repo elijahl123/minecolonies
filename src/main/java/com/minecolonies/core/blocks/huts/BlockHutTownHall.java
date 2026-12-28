@@ -12,17 +12,17 @@ import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.server.GetColonyInfoMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.MapColor;
@@ -31,7 +31,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,14 +74,14 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
     @Override
     public float getDestroyProgress(final BlockState state, @NotNull final Player player, @NotNull final BlockGetter blockReader, @NotNull final BlockPos pos)
     {
-        if(MineColonies.getConfig().getServer().pvp_mode.get() && player.level instanceof ServerLevel)
+        if(MineColonies.getConfig().getServer().pvp_mode.get() && player.level() instanceof ServerLevel)
         {
-            final IBuilding building = IColonyManager.getInstance().getBuilding(player.level, pos);
-            if (building != null && building.getColony().isCoordInColony(player.level, pos)
+            final IBuilding building = IColonyManager.getInstance().getBuilding(player.level(), pos);
+            if (building != null && building.getColony().isCoordInColony(player.level(), pos)
                   && building.getColony().getPermissions().getRank(player).isHostile())
             {
                 final double localProgress = breakProgressOnTownHall;
-                final double hardness = state.getDestroySpeed(player.level, pos) * 20.0 * 1.5;
+                final double hardness = state.getDestroySpeed(player.level(), pos) * 20.0 * 1.5;
 
                 if (localProgress >= hardness / 10.0 * 9.0 && localProgress <= hardness / 10.0 * 9.0 + 1)
                 {
@@ -105,7 +105,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
                     validTownHallBreak = true;
                 }
 
-                if (player.level.getGameTime() - lastTownHallBreakingTick < 10)
+                if (player.level().getGameTime() - lastTownHallBreakingTick < 10)
                 {
                     breakProgressOnTownHall++;
                 }
@@ -115,7 +115,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
                     breakProgressOnTownHall = 0;
                     validTownHallBreak = false;
                 }
-                lastTownHallBreakingTick = player.level.getGameTime();
+                lastTownHallBreakingTick = player.level().getGameTime();
             }
             else
             {
@@ -126,7 +126,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
         {
             validTownHallBreak = true;
         }
-        final float def = super.getDestroyProgress(state, player, player.level, pos);
+        final float def = super.getDestroyProgress(state, player, player.level(), pos);
         return MineColonies.getConfig().getServer().pvp_mode.get() ? def / 12 : def;
     }
 
@@ -134,9 +134,9 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
     public List<MutableComponent> getRequirements(final ClientLevel level, final BlockPos pos, final LocalPlayer player)
     {
         final List<MutableComponent> requirements = new ArrayList<>();
-        if (!InventoryUtils.hasItem(new InvWrapper(player.getInventory()), this))
+        if (InventoryUtils.findFirstSlotInItemHandlerWith(new InvWrapper(player.getInventory()), this) == -1)
         {
-            requirements.add(Component.translatable("com.minecolonies.coremod.hut.cost", Component.translatable("block." + Constants.MOD_ID + "." + getHutName())).setStyle((Style.EMPTY).withColor(
+            requirements.add(Component.translatableEscape("com.minecolonies.coremod.hut.cost", Component.translatableEscape("block." + Constants.MOD_ID + "." + getHutName())).setStyle((Style.EMPTY).withColor(
               ChatFormatting.RED)));
         }
 
@@ -178,7 +178,8 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
      */
     @NotNull
     @Override
-    public InteractionResult use(
+    public InteractionResult useItemOn(
+      final ItemStack stack,
       final BlockState state,
       final Level worldIn,
       final BlockPos pos,
@@ -189,7 +190,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
        /*
         If the world is client, open the gui of the building
          */
-        if (worldIn.isClientSide)
+        if (worldIn.isClientSide())
         {
             @Nullable final IBuildingView building = IColonyManager.getInstance().getBuildingView(worldIn.dimension(), pos);
 
@@ -201,7 +202,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
             }
             else if (System.currentTimeMillis() > timeout)
             {
-                Network.getNetwork().sendToServer(new GetColonyInfoMessage(pos));
+                new GetColonyInfoMessage(pos).sendToServer();
                 timeout = System.currentTimeMillis() + 1000;
             }
         }
@@ -224,7 +225,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
         {
             IBuilding townHall = colony.getServerBuildingManager().getTownHall();
             
-            if (colony.getWorld() != null && !colony.getWorld().isClientSide)
+            if (colony.getWorld() != null && !colony.getWorld().isClientSide())
             {
                 MessageUtils.format(WARNING_DUPLICATE_TOWN_HALL, townHall.getPosition().toShortString()).sendTo(player);
             }

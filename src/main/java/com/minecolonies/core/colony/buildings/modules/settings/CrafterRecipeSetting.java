@@ -55,7 +55,7 @@ public class CrafterRecipeSetting extends StringSettingWithDesc
     @Nullable
     public Component getInactiveReason()
     {
-        return Component.translatable(NEEDS_RESEARCH_REASON, Component.translatable(WAREHOUSE_MASTER_RESEARCH));
+        return Component.translatableEscape(NEEDS_RESEARCH_REASON, Component.translatableEscape(WAREHOUSE_MASTER_RESEARCH));
     }
 
     @Override

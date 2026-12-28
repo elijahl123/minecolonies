@@ -8,13 +8,15 @@ import com.minecolonies.core.colony.events.raid.HordeRaidEvent;
 import com.minecolonies.core.entity.mobs.raider.barbarians.EntityArcherBarbarianRaider;
 import com.minecolonies.core.entity.mobs.raider.barbarians.EntityBarbarianRaider;
 import com.minecolonies.core.entity.mobs.raider.barbarians.EntityChiefBarbarianRaider;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.entity.ModEntities.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.RAID_BARBARIAN;
@@ -27,7 +29,7 @@ public class BarbarianRaidEvent extends HordeRaidEvent
     /**
      * This raids event id, registry entries use res locations as ids.
      */
-    public static final ResourceLocation BARBARIAN_RAID_EVENT_TYPE_ID = new ResourceLocation(Constants.MOD_ID, "barbarian_raid");
+    public static final Identifier BARBARIAN_RAID_EVENT_TYPE_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "barbarian_raid");
 
     public BarbarianRaidEvent(IColony colony)
     {
@@ -35,7 +37,7 @@ public class BarbarianRaidEvent extends HordeRaidEvent
     }
 
     @Override
-    public ResourceLocation getEventTypeID()
+    public Identifier getEventTypeID()
     {
         return BARBARIAN_RAID_EVENT_TYPE_ID;
     }
@@ -114,10 +116,10 @@ public class BarbarianRaidEvent extends HordeRaidEvent
      * @param compound NBTcompound with saved values
      * @return the raid event.
      */
-    public static BarbarianRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound)
+    public static BarbarianRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         BarbarianRaidEvent event = new BarbarianRaidEvent(colony);
-        event.deserializeNBT(compound);
+        event.deserializeNBT(provider, compound);
         return event;
     }
 
@@ -142,6 +144,6 @@ public class BarbarianRaidEvent extends HordeRaidEvent
     @Override
     protected MutableComponent getDisplayName()
     {
-        return Component.translatable(RAID_BARBARIAN);
+        return Component.translatableEscape(RAID_BARBARIAN);
     }
 }

@@ -2,7 +2,6 @@ package com.minecolonies.core.entity.ai.combat;
 
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.buildings.IBuilding;
-import com.minecolonies.api.colony.buildings.IGuardBuilding;
 import com.minecolonies.api.entity.ModEntities;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesRaider;
@@ -17,7 +16,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -46,24 +45,25 @@ public class CombatUtils
      */
     public static AbstractArrow createArrowForShooter(final LivingEntity shooter)
     {
-        AbstractArrow arrowEntity = ModEntities.MC_NORMAL_ARROW.create(shooter.level);
+        AbstractArrow arrowEntity = ModEntities.MC_NORMAL_ARROW.create(shooter.level(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
 
         final ItemStack rangedWeapon = shooter.getItemInHand(InteractionHand.MAIN_HAND);
         final Item rangedWeaponItem = rangedWeapon.getItem();
 
         // Mod compat, some mods expect it to be set before using their Bows to create a custom arrow *looks at TF*
         arrowEntity.setOwner(shooter);
-        if (rangedWeaponItem instanceof BowItem)
+        if (rangedWeaponItem instanceof final com.minecolonies.core.items.ItemPharaoScepter scepter)
         {
-            arrowEntity = ((BowItem) rangedWeaponItem).customArrow(arrowEntity);
+            // NeoForge BowItem#customArrow hook: only the pharao scepter customizes its arrows.
+            arrowEntity = scepter.customArrow(arrowEntity, ItemStack.EMPTY, rangedWeapon);
         }
         else if (rangedWeaponItem instanceof ItemSpear)
         {
-            arrowEntity = ModEntities.SPEAR.create(shooter.level);
+            arrowEntity = ModEntities.SPEAR.create(shooter.level(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         }
         else if (rangedWeaponItem instanceof TridentItem)
         {
-            arrowEntity = EntityType.TRIDENT.create(shooter.level);
+            arrowEntity = net.minecraft.world.entity.EntityTypes.TRIDENT.create(shooter.level(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         }
 
         arrowEntity.setOwner(shooter);
@@ -86,17 +86,17 @@ public class CombatUtils
         final double zVector = target.getZ() - arrow.getZ();
         final double distance = Mth.sqrt((float) (xVector * xVector + zVector * zVector));
         final double dist3d = Mth.sqrt((float) (yVector * yVector + xVector * xVector + zVector * zVector));
-        final double distanceMultiplier = arrow.shotFromCrossbow() ? 0.05 : AIM_SLIGHTLY_HIGHER_MULTIPLIER;
+        final double distanceMultiplier = (arrow.getWeaponItem() != null && arrow.getWeaponItem().getItem() instanceof net.minecraft.world.item.CrossbowItem) ? 0.05 : AIM_SLIGHTLY_HIGHER_MULTIPLIER;
         arrow.shoot(xVector, yVector + distance * distanceMultiplier, zVector, (float) (ARROW_SPEED * 1 + (dist3d / SPEED_FOR_DIST)), (float) hitChance);
-        if (arrow.shotFromCrossbow())
+        if ((arrow.getWeaponItem() != null && arrow.getWeaponItem().getItem() instanceof net.minecraft.world.item.CrossbowItem))
         {
-            target.playSound(SoundEvents.CROSSBOW_SHOOT, 1.0F, 1.0F / (target.level.getRandom().nextFloat() * 0.4F + 0.8F));
+            target.playSound(SoundEvents.CROSSBOW_SHOOT, 1.0F, 1.0F / (target.level().getRandom().nextFloat() * 0.4F + 0.8F));
         }
         else
         {
-            target.playSound(SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (target.level.getRandom().nextFloat() * 0.4F + 1.2F));
+            target.playSound(SoundEvents.ARROW_SHOOT, 1.0F, 1.0F / (target.level().getRandom().nextFloat() * 0.4F + 1.2F));
         }
-        target.level.addFreshEntity(arrow);
+        target.level().addFreshEntity(arrow);
     }
 
     /**
@@ -104,14 +104,7 @@ public class CombatUtils
      */
     public static void notifyGuardsOfTarget(final AbstractEntityCitizen user, final LivingEntity target, final int callRange)
     {
-        IBuilding workBuilding = user.getCitizenData().getWorkBuilding();
-
-        if (!(workBuilding instanceof IGuardBuilding guardBuilding)) 
-        {
-            return;
-        }
-
-        for (final ICitizenData citizen : guardBuilding.getAllAssignedMilitaryUnits())
+        for (final ICitizenData citizen : user.getCitizenData().getWorkBuilding().getAllAssignedCitizen())
         {
             if (citizen.getEntity().isPresent() && citizen.getEntity().get().getLastHurtByMob() == null)
             {

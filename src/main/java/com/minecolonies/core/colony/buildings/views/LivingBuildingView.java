@@ -6,7 +6,6 @@ import com.minecolonies.api.colony.buildings.ModBuildings;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.items.IMinecoloniesFoodItem;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.moduleviews.LivingBuildingModuleView;
 import com.minecolonies.core.network.messages.server.colony.building.worker.BuildingHiringModeMessage;
@@ -87,7 +86,7 @@ public abstract class LivingBuildingView extends AbstractBuildingView
     public void setHiringMode(final HiringMode value)
     {
         getModuleViewByType(LivingBuildingModuleView.class).setHiringMode(value);
-        Network.getNetwork().sendToServer(new BuildingHiringModeMessage(this, value, getModuleViewByType(LivingBuildingModuleView.class).getProducer().getRuntimeID()));
+        new BuildingHiringModeMessage(this, value, getModuleViewByType(LivingBuildingModuleView.class).getProducer().getRuntimeID()).sendToServer();
     }
 
     @Override

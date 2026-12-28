@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:iron_horse_armor",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:iron_horse_armor"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:gold_ingot",
-      "quantity": 5
+      "count": 5,
+      "item": "minecraft:gold_ingot"
     }
   ],
   "effects": [

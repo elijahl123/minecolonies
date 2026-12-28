@@ -12,7 +12,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fml.loading.FMLLoader;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.fml.loading.FMLLoader;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -84,16 +85,7 @@ public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<Mu
     {
         if (reader.canRead())
         {
-            final String argumentValue;
-            if (reader.peek() == '@')
-            {
-                reader.skip();
-                argumentValue = "@" + reader.readString();
-            }
-            else
-            {
-                argumentValue = reader.readString();
-            }
+            final String argumentValue = reader.readString();
             for (final ArgumentOption<TValue> allowedOption : allowedOptions)
             {
                 if (allowedOption.matches(argumentValue))

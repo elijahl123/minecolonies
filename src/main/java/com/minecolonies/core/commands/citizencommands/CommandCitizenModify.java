@@ -53,29 +53,30 @@ public class CommandCitizenModify implements IMCColonyOfficerCommand
     {
         return IMCCommand.newLiteral(getName())
                 .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                        .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgumentType.integer(1))
-                                .then(IMCCommand.newLiteral("saturation")
-                                        .then(IMCCommand.newLiteral("=")
-                                                .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
-                                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("0.0", String.valueOf(MAX_SATURATION)), builder))
-                                                        .executes(ctx -> adjust(ctx, citizen -> citizen.setSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
-                                                                citizen -> String.valueOf(citizen.getSaturation())))))
-                                        .then(IMCCommand.newLiteral("+")
-                                                .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
-                                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("1.0"), builder))
-                                                        .executes(ctx -> adjust(ctx, citizen -> citizen.increaseSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
-                                                                citizen -> String.valueOf(citizen.getSaturation())))))
-                                        .then(IMCCommand.newLiteral("-")
-                                                .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
-                                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("1.0"), builder))
-                                                        .executes(ctx -> adjust(ctx, citizen -> citizen.decreaseSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
-                                                                citizen -> String.valueOf(citizen.getSaturation())))))
-                                )));
+                .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgumentType.integer(1))
+                    .then(IMCCommand.newLiteral("saturation")
+                        .then(IMCCommand.newLiteral("=")
+                            .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("0.0", String.valueOf(MAX_SATURATION)), builder))
+                                .executes(ctx -> adjust(ctx, citizen -> citizen.setSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
+                                    citizen -> String.valueOf(citizen.getSaturation())))))
+                        .then(IMCCommand.newLiteral("+")
+                            .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("1.0"), builder))
+                                .executes(ctx -> adjust(ctx, citizen -> citizen.increaseSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
+                                    citizen -> String.valueOf(citizen.getSaturation())))))
+                        .then(IMCCommand.newLiteral("-")
+                            .then(IMCCommand.newArgument(VALUE_ARG, DoubleArgumentType.doubleArg(0, MAX_SATURATION))
+                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(List.of("1.0"), builder))
+                                .executes(ctx -> adjust(ctx, citizen -> citizen.decreaseSaturation(DoubleArgumentType.getDouble(ctx, VALUE_ARG)),
+                                    citizen -> String.valueOf(citizen.getSaturation())))))
+                    )));
     }
 
-    private int adjust(@NotNull final CommandContext<CommandSourceStack> context,
-                       @NotNull final Consumer<ICitizenData> action,
-                       @NotNull final Function<ICitizenData, String> valueProvider)
+    private int adjust(
+        @NotNull final CommandContext<CommandSourceStack> context,
+        @NotNull final Consumer<ICitizenData> action,
+        @NotNull final Function<ICitizenData, String> valueProvider)
     {
         return execute(context, citizen ->
         {
@@ -88,8 +89,9 @@ public class CommandCitizenModify implements IMCColonyOfficerCommand
         });
     }
 
-    private int execute(@NotNull final CommandContext<CommandSourceStack> context,
-                        @NotNull final ToIntFunction<ICitizenData> action)
+    private int execute(
+        @NotNull final CommandContext<CommandSourceStack> context,
+        @NotNull final ToIntFunction<ICitizenData> action)
     {
         try
         {
@@ -98,13 +100,13 @@ public class CommandCitizenModify implements IMCColonyOfficerCommand
                 return 0;
             }
 
-            if (!context.getSource().hasPermission(OP_PERM_LEVEL) && !MineColonies.getConfig().getServer().canPlayerUseModifyCitizensCommand.get())
+            if (!IMCCommand.hasOpPermission(context.getSource()) && !MineColonies.getConfig().getServer().canPlayerUseModifyCitizensCommand.get())
             {
                 context.getSource().sendSuccess(() -> Component.translatable(CommandTranslationConstants.COMMAND_DISABLED_IN_CONFIG), true);
                 return 0;
             }
 
-            if (context.getSource().source instanceof MinecraftServer)
+            if (((com.minecolonies.fabric.mixin.misc.CommandSourceStackAccessor) context.getSource()).minecolonies$getSource() instanceof MinecraftServer)
             {
                 // server console allowed
             }

@@ -5,8 +5,7 @@ import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.jobs.IJob;
 import com.minecolonies.api.colony.jobs.IJobView;
-import net.minecraft.resources.ResourceLocation;
-import org.apache.commons.lang3.Validate;
+import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -33,7 +32,7 @@ public final class JobEntry
     public static final class Builder
     {
         private Function<ICitizenData, IJob<?>> jobProducer;
-        private ResourceLocation                registryName;
+        private Identifier                registryName;
         private Supplier<BiFunction<IColonyView, ICitizenDataView, IJobView>> jobViewProducer;
 
         /**
@@ -66,7 +65,7 @@ public final class JobEntry
          * @param registryName The registry name.
          * @return The builder.
          */
-        public Builder setRegistryName(final ResourceLocation registryName)
+        public Builder setRegistryName(final Identifier registryName)
         {
             this.registryName = registryName;
             return this;
@@ -80,9 +79,9 @@ public final class JobEntry
         @SuppressWarnings("PMD.AccessorClassGeneration") //The builder is explicitly allowed to create one.
         public JobEntry createJobEntry()
         {
-            Validate.notNull(jobProducer);
-            Validate.notNull(registryName);
-            Validate.notNull(jobViewProducer);
+            Objects.requireNonNull(jobProducer);
+            Objects.requireNonNull(registryName);
+            Objects.requireNonNull(jobViewProducer);
 
             return new JobEntry(jobProducer, jobViewProducer, registryName);
         }
@@ -93,7 +92,7 @@ public final class JobEntry
     /**
      * The job key.
      */
-    private final ResourceLocation key;
+    private final Identifier key;
 
     /**
      * The producer for the {@link IJob}. Creates the job from a {@link ICitizenData} instance.
@@ -120,7 +119,7 @@ public final class JobEntry
     private JobEntry(
       final Function<ICitizenData, IJob<?>> jobProducer,
       final Supplier<BiFunction<IColonyView, ICitizenDataView, IJobView>> jobViewProducer,
-      final ResourceLocation key)
+      final Identifier key)
     {
         super();
         this.jobProducer = jobProducer;
@@ -135,7 +134,7 @@ public final class JobEntry
     }
 
 
-    public ResourceLocation getKey()
+    public Identifier getKey()
     {
         return key;
     }

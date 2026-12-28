@@ -2,17 +2,16 @@ package com.minecolonies.api.crafting;
 
 import com.minecolonies.api.crafting.registry.CraftingType;
 import com.minecolonies.api.util.Log;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -20,10 +19,10 @@ import java.util.function.Predicate;
  * @param <C> the crafting inventory type
  * @param <T> the recipe type
  */
-public class RecipeCraftingType<C extends Container, T extends Recipe<C>> extends CraftingType
+public class RecipeCraftingType<C extends RecipeInput, T extends Recipe<C>> extends CraftingType
 {
     private final RecipeType<T> recipeType;
-    private final Predicate<T> predicate;
+    private final Predicate<RecipeHolder<T>> predicate;
 
     /**
      * Create a new instance
@@ -31,9 +30,9 @@ public class RecipeCraftingType<C extends Container, T extends Recipe<C>> extend
      * @param recipeType the vanilla recipe type
      * @param predicate filter acceptable recipes, or null to accept all
      */
-    public RecipeCraftingType(@NotNull final ResourceLocation id,
+    public RecipeCraftingType(@NotNull final Identifier id,
                               @NotNull final RecipeType<T> recipeType,
-                              @Nullable final Predicate<T> predicate)
+                              @Nullable final Predicate<RecipeHolder<T>> predicate)
     {
         super(id);
         this.recipeType = recipeType;
@@ -42,11 +41,18 @@ public class RecipeCraftingType<C extends Container, T extends Recipe<C>> extend
 
     @Override
     @NotNull
+    public Set<RecipeType<?>> getRecipeTypes()
+    {
+        return Set.of(recipeType);
+    }
+
+    @Override
+    @NotNull
     public List<IGenericRecipe> findRecipes(@NotNull RecipeManager recipeManager,
                                             @NotNull final Level world)
     {
         final List<IGenericRecipe> recipes = new ArrayList<>();
-        for (final T recipe : recipeManager.getAllRecipesFor(recipeType))
+        for (final RecipeHolder<T> recipe : com.minecolonies.api.util.CraftingUtils.getAllRecipesFor(recipeManager, recipeType))
         {
             if (predicate != null && !predicate.test(recipe)) continue;
 
@@ -55,20 +61,21 @@ public class RecipeCraftingType<C extends Container, T extends Recipe<C>> extend
         return recipes;
     }
 
-    private static void tryAddingVanillaRecipe(@NotNull final List<IGenericRecipe> recipes,
-                                               @NotNull final Recipe<?> recipe,
+    private void tryAddingVanillaRecipe(@NotNull final List<IGenericRecipe> recipes,
+                                               @NotNull final RecipeHolder<T> holder,
                                                @NotNull final Level world)
     {
-        if (recipe.isSpecial() || recipe.getResultItem(world.registryAccess()).isEmpty()) return;     // invalid or special recipes
+        final T recipe = holder.value();
+        if (recipe.isSpecial() || GenericRecipe.getRecipeResult(recipe, world).isEmpty()) return;     // invalid or special recipes
         try
         {
-            final IGenericRecipe genericRecipe = GenericRecipe.of(recipe, world);
+            final IGenericRecipe genericRecipe = GenericRecipe.of(holder, world);
             if (genericRecipe == null || genericRecipe.getInputs().isEmpty()) return;
             recipes.add(genericRecipe);
         }
         catch (final Exception ex)
         {
-            Log.getLogger().warn("Error evaluating recipe " + recipe.getId() + "; ignoring.", ex);
+            Log.getLogger().warn("Error evaluating recipe " + holder.id() + "; ignoring.", ex);
         }
     }
 }

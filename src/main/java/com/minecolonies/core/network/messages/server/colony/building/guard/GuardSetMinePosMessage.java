@@ -1,94 +1,75 @@
 package com.minecolonies.core.network.messages.server.colony.building.guard;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
-import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingMiner;
 import com.minecolonies.core.network.messages.server.AbstractBuildingServerMessage;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Message to set the position of the mine a guard should patrol
  */
-public class GuardSetMinePosMessage extends AbstractBuildingServerMessage<BuildingMiner>
+public class GuardSetMinePosMessage extends AbstractBuildingServerMessage<AbstractBuildingGuards>
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "guard_set_mine_pos", GuardSetMinePosMessage::new);
+
     /**
      * the position of the mine (can be null)
      */
-    private BlockPos guardPos;
-
-    /**
-     * Add (true) or remove (false).
-     */
-    private boolean add;
-
-    /**
-     * Empty standard constructor.
-     */
-    public GuardSetMinePosMessage()
-    {
-        super();
-    }
+    private BlockPos minePos;
 
     /**
      * Creates an instance of the message to set a new position
      * @param building the building to apply the position change to
-     * @param guardPos the position of the mine
+     * @param minePos the position of the mine
      */
-    public GuardSetMinePosMessage(@NotNull final IBuildingView building, final BlockPos guardPos, final boolean add)
+    public GuardSetMinePosMessage(@NotNull final AbstractBuildingGuards.View building, final BlockPos minePos)
     {
-        super(building);
-        this.guardPos = guardPos;
-        this.add = add;
+        super(TYPE, building);
+        this.minePos = minePos;
+    }
+
+    /**
+     * Creates an instance of the message to clear the position
+     * @param building the building to apply the position change to
+     */
+    public GuardSetMinePosMessage(@NotNull final AbstractBuildingGuards.View building)
+    {
+        super(TYPE, building);
+        this.minePos = null;
+    }
+
+    protected GuardSetMinePosMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+        this.minePos = buf.readBoolean() ? buf.readBlockPos() : null;
     }
 
     @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
-    {
-        this.guardPos = buf.readBlockPos();
-        this.add = buf.readBoolean();
-    }
-
-    @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
         super.toBytes(buf);
-        buf.writeBlockPos(this.guardPos);
-        buf.writeBoolean(this.add);
+        buf.writeBoolean(this.minePos != null);
+        if (this.minePos != null)
+        {
+            buf.writeBlockPos(this.minePos);
+        }
     }
 
     @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony, final BuildingMiner miner)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony, final AbstractBuildingGuards building)
     {
-        final IBuilding building = miner.getColony().getServerBuildingManager().getBuilding(guardPos);
-
-        int assignedGuards = 0;
-        for (IBuilding otherGuards : miner.getColony().getServerBuildingManager().getBuildings().values())
+        final IBuilding miner = building.getColony().getServerBuildingManager().getBuilding(minePos == null ? building.getMinePos() : minePos);
+        if (miner instanceof BuildingMiner)
         {
-            if (otherGuards instanceof AbstractBuildingGuards guardBuilding && guardBuilding.getMinePos().equals(miner.getID()))
-            {
-                assignedGuards++;
-            }
-        }
-
-        if (building instanceof AbstractBuildingGuards guardBuilding)
-        {
-            if (add)
-            {
-                if (assignedGuards < BuildingMiner.getMaxGuards(miner))
-                {
-                    guardBuilding.setMinePos(miner.getPosition());
-                }
-            }
-            else
-            {
-                guardBuilding.setMinePos(null);
-            }
+            building.setMinePos(this.minePos);
         }
     }
 }

@@ -1,19 +1,16 @@
 package com.minecolonies.core.colony.buildings.modules;
 
 import com.google.common.collect.ImmutableList;
-import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModule;
-import com.minecolonies.api.colony.buildings.modules.IEntityListModule;
-import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
-
 import com.minecolonies.api.colony.buildings.modules.*;
+import com.minecolonies.api.util.constant.Constants;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
@@ -32,7 +29,7 @@ public class EntityListModule extends AbstractBuildingModule implements IEntityL
     /**
      * List of allowed items.
      */
-    private final Set<ResourceLocation> mobsAllowed = new HashSet<>();
+    private final Set<Identifier> mobsAllowed = new HashSet<>();
 
     /**
      * Unique id of this module.
@@ -50,18 +47,18 @@ public class EntityListModule extends AbstractBuildingModule implements IEntityL
     }
 
     @Override
-    public void deserializeNBT(CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         if (compound.contains(id))
         {
-            compound = compound.getCompound(id);
+            compound = compound.getCompoundOrEmpty(id);
         }
 
-        final ListTag filterableList = compound.getList(TAG_MOBLIST, Tag.TAG_STRING);
+        final ListTag filterableList = compound.getListOrEmpty(TAG_MOBLIST);
         for (int i = 0; i < filterableList.size(); ++i)
         {
-            final ResourceLocation res = new ResourceLocation(filterableList.getString(i));
-            if (ForgeRegistries.ENTITY_TYPES.containsKey(res))
+            final Identifier res = Identifier.parse(filterableList.getStringOr(i, ""));
+            if (BuiltInRegistries.ENTITY_TYPE.containsKey(res))
             {
                 mobsAllowed.add(res);
             }
@@ -69,10 +66,10 @@ public class EntityListModule extends AbstractBuildingModule implements IEntityL
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         @NotNull final ListTag filteredMobs = new ListTag();
-        for (@NotNull final ResourceLocation mob : mobsAllowed)
+        for (@NotNull final Identifier mob : mobsAllowed)
         {
             filteredMobs.add(StringTag.valueOf(mob.toString()));
         }
@@ -80,27 +77,27 @@ public class EntityListModule extends AbstractBuildingModule implements IEntityL
     }
 
     @Override
-    public void addEntity(final ResourceLocation item)
+    public void addEntity(final Identifier item)
     {
         mobsAllowed.add(item);
         markDirty();
     }
 
     @Override
-    public boolean isEntityInList(final ResourceLocation entity)
+    public boolean isEntityInList(final Identifier entity)
     {
         return mobsAllowed.contains(entity);
     }
 
     @Override
-    public void removeEntity(final ResourceLocation item)
+    public void removeEntity(final Identifier item)
     {
         mobsAllowed.remove(item);
         markDirty();
     }
 
     @Override
-    public ImmutableList<ResourceLocation> getList()
+    public ImmutableList<Identifier> getList()
     {
         return ImmutableList.copyOf(mobsAllowed);
     }
@@ -112,12 +109,12 @@ public class EntityListModule extends AbstractBuildingModule implements IEntityL
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeInt(mobsAllowed.size());
-        for (final ResourceLocation entity : mobsAllowed)
+        for (final Identifier entity : mobsAllowed)
         {
-            buf.writeRegistryIdUnsafe(ForgeRegistries.ENTITY_TYPES, entity);
+            buf.writeIdentifier(entity);
         }
     }
 

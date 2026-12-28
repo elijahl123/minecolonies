@@ -30,7 +30,7 @@ public class CommandCanRaiderSpawn implements IMCOPCommand
 
         colony.getRaiderManager().setCanHaveRaiderEvents(canHaveBarbEvents);
         colony.markDirty();
-        context.getSource().sendSuccess(() -> Component.translatable(COMMAND_CAN_RAIDER_SPAWN_SUCCESS, colony.getName(), canHaveBarbEvents), true);
+        context.getSource().sendSuccess(() -> Component.translatableEscape(COMMAND_CAN_RAIDER_SPAWN_SUCCESS, colony.getName(), canHaveBarbEvents), true);
         return 1;
     }
 

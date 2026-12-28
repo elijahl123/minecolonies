@@ -2,13 +2,12 @@ package com.minecolonies.core.client.gui.modules.building;
 
 import com.ldtteam.blockui.controls.Text;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.ToolModuleView;
 import com.minecolonies.core.network.messages.server.colony.building.GiveToolMessage;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.resources.Identifier;
 
 public class ToolModuleWindow extends AbstractModuleWindow<ToolModuleView>
 {
@@ -24,9 +23,9 @@ public class ToolModuleWindow extends AbstractModuleWindow<ToolModuleView>
      */
     public ToolModuleWindow(final ToolModuleView moduleView)
     {
-        super(moduleView,  new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layouttool.xml"));
+        super(moduleView,  Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layouttool.xml"));
 
-        findPaneOfTypeByID("desc", Text.class).setText(Component.translatable("com.minecolonies.coremod.gui.tooldesc." + ForgeRegistries.ITEMS.getKey(moduleView.getTool()).getPath()));
+        findPaneOfTypeByID("desc", Text.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.tooldesc." + BuiltInRegistries.ITEM.getKey(moduleView.getTool()).getPath()));
         registerButton(BUTTON_GIVE_TOOL, this::givePlayerScepter);
     }
 
@@ -35,6 +34,6 @@ public class ToolModuleWindow extends AbstractModuleWindow<ToolModuleView>
      */
     private void givePlayerScepter()
     {
-        Network.getNetwork().sendToServer(new GiveToolMessage(buildingView, moduleView.getTool()));
+        new GiveToolMessage(buildingView, moduleView.getTool()).sendToServer();
     }
 }

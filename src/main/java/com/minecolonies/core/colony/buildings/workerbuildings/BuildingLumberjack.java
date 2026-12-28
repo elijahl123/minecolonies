@@ -13,6 +13,7 @@ import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
@@ -23,14 +24,15 @@ import com.minecolonies.core.colony.buildings.modules.settings.DynamicTreesSetti
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -53,10 +55,10 @@ public class BuildingLumberjack extends AbstractBuilding
     /**
      * Replant setting.
      */
-    public static final ISettingKey<BoolSetting> REPLANT = new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "replant"));
-    public static final ISettingKey<BoolSetting> RESTRICT = new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "restrict"));
-    public static final ISettingKey<BoolSetting> DEFOLIATE = new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "defoliate"));
-    public static final ISettingKey<DynamicTreesSetting> DYNAMIC_TREES_SIZE = new SettingKey<>(DynamicTreesSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "dynamictreeharvestsize"));
+    public static final ISettingKey<BoolSetting> REPLANT = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "replant"));
+    public static final ISettingKey<BoolSetting> RESTRICT = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "restrict"));
+    public static final ISettingKey<BoolSetting> DEFOLIATE = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "defoliate"));
+    public static final ISettingKey<DynamicTreesSetting> DYNAMIC_TREES_SIZE = new SettingKey<>(DynamicTreesSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "dynamictreeharvestsize"));
 
     /**
      * NBT tag for lj restriction start
@@ -152,13 +154,13 @@ public class BuildingLumberjack extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
         if (compound.contains(TAG_RESTRICT_START))
         {
-            startRestriction = NbtUtils.readBlockPos(compound.getCompound(TAG_RESTRICT_START));
+            startRestriction = NBTUtils.readBlockPos(compound, TAG_RESTRICT_START);
         }
         else
         {
@@ -167,14 +169,14 @@ public class BuildingLumberjack extends AbstractBuilding
 
         if (compound.contains(TAG_RESTRICT_END))
         {
-            endRestriction = NbtUtils.readBlockPos(compound.getCompound(TAG_RESTRICT_END));
+            endRestriction = NBTUtils.readBlockPos(compound, TAG_RESTRICT_END);
         }
         else
         {
             endRestriction = null;
         }
 
-        final ListTag netherTreeBinTagList = compound.getList(TAG_NETHER_TREE_LIST, Tag.TAG_COMPOUND);
+        final ListTag netherTreeBinTagList = compound.getListOrEmpty(TAG_NETHER_TREE_LIST);
         for (int i = 0; i < netherTreeBinTagList.size(); i++)
         {
             netherTrees.add(BlockPosUtil.readFromListNBT(netherTreeBinTagList, i));
@@ -182,18 +184,18 @@ public class BuildingLumberjack extends AbstractBuilding
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         if (startRestriction != null)
         {
-            compound.put(TAG_RESTRICT_START, NbtUtils.writeBlockPos(startRestriction));
+            compound.put(TAG_RESTRICT_START, NBTUtils.writeBlockPos(startRestriction));
         }
 
         if (endRestriction != null)
         {
-            compound.put(TAG_RESTRICT_END, NbtUtils.writeBlockPos(endRestriction));
+            compound.put(TAG_RESTRICT_END, NBTUtils.writeBlockPos(endRestriction));
         }
 
         @NotNull final ListTag netherTreeBinCompoundList = new ListTag();
@@ -294,13 +296,13 @@ public class BuildingLumberjack extends AbstractBuilding
                     if (rand < threshold)
                     {
                         final BonemealableBlock growable = (BonemealableBlock) block;
-                        if (growable.isValidBonemealTarget(world, pos, blockState, world.isClientSide))
+                        if (growable.isValidBonemealTarget(world, pos, blockState, net.minecraft.world.level.block.BonemealSource.INTERACTION))
                         {
-                            if (!world.isClientSide)
+                            if (!world.isClientSide())
                             {
-                                if (growable.isBonemealSuccess(world, world.random, pos, blockState))
+                                if (growable.isBonemealSuccess(world, world.getRandom(), pos, blockState, net.minecraft.world.level.block.BonemealSource.INTERACTION))
                                 {
-                                    growable.performBonemeal((ServerLevel) world, world.random, pos, blockState);
+                                    growable.performBonemeal((ServerLevel) world, world.getRandom(), pos, blockState, net.minecraft.world.level.block.BonemealSource.INTERACTION);
                                     return;
                                 }
                             }
@@ -353,7 +355,7 @@ public class BuildingLumberjack extends AbstractBuilding
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         super.serializeToView(buf, fullSync);
 
@@ -391,7 +393,7 @@ public class BuildingLumberjack extends AbstractBuilding
         }
 
         @Override
-        public void deserialize(@NotNull FriendlyByteBuf buf)
+        public void deserialize(@NotNull RegistryFriendlyByteBuf buf)
         {
             super.deserialize(buf);
 

@@ -6,7 +6,6 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.entity.citizen.citizenhandlers.ICitizenSkillHandler;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.client.VanillaParticleMessage;
 import com.minecolonies.core.util.ExperienceUtils;
 import net.minecraft.core.particles.ParticleTypes;
@@ -138,20 +137,19 @@ public class CitizenSkillHandler implements ICitizenSkillHandler
     @Override
     public void read(@NotNull final CompoundTag compoundNBT)
     {
-        final ListTag levelTagList = compoundNBT.getList(TAG_LEVEL_MAP, Tag.TAG_COMPOUND);
+        final ListTag levelTagList = compoundNBT.getListOrEmpty(TAG_LEVEL_MAP);
         for (int i = 0; i < levelTagList.size(); ++i)
         {
-            final CompoundTag levelExperienceAtJob = levelTagList.getCompound(i);
-            skillMap.put(Skill.values()[levelExperienceAtJob.getInt(TAG_SKILL)],
-              new SkillData(Math.max(1, Math.min(levelExperienceAtJob.getInt(TAG_LEVEL), MAX_CITIZEN_LEVEL)), levelExperienceAtJob.getDouble(TAG_EXPERIENCE)));
+            final CompoundTag levelExperienceAtJob = levelTagList.getCompoundOrEmpty(i);
+            skillMap.put(Skill.values()[levelExperienceAtJob.getIntOr(TAG_SKILL, 0)],
+              new SkillData(Math.max(1, Math.min(levelExperienceAtJob.getIntOr(TAG_LEVEL, 0), MAX_CITIZEN_LEVEL)), levelExperienceAtJob.getDoubleOr(TAG_EXPERIENCE, 0d)));
         }
     }
 
     @Override
-    public boolean tryLevelUpIntelligence(@NotNull final Random random, final double chance, @NotNull final ICitizenData citizen)
+    public boolean tryLevelUpIntelligence(@NotNull final Random random, final double customChance, @NotNull final ICitizenData citizen)
     {
-        final boolean success = random.nextDouble() * 100 < chance;
-        if (!success)
+        if (customChance > 0 && random.nextDouble() * customChance >= 1)
         {
             return false;
         }
@@ -247,10 +245,8 @@ public class CitizenSkillHandler implements ICitizenSkillHandler
         if (data.getEntity().isPresent())
         {
             final AbstractEntityCitizen citizen = data.getEntity().get();
-            playSoundAtCitizenWith(citizen.level, citizen.blockPosition(), SUCCESS, data);
-            Network.getNetwork()
-              .sendToTrackingEntity(new VanillaParticleMessage(citizen.getX(), citizen.getY(), citizen.getZ(), ParticleTypes.HAPPY_VILLAGER),
-                data.getEntity().get());
+            playSoundAtCitizenWith(citizen.level(), citizen.blockPosition(), SUCCESS, data);
+            new VanillaParticleMessage(citizen.getX(), citizen.getY(), citizen.getZ(), ParticleTypes.HAPPY_VILLAGER).sendToTrackingEntity(data.getEntity().get());
         }
 
         if (data.getJob() != null)

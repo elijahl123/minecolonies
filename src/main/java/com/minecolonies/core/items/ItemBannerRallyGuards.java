@@ -7,12 +7,12 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.IGuardBuilding;
 import com.minecolonies.api.colony.permissions.Action;
-import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
+import com.minecolonies.api.items.component.ColonyId;
+import com.minecolonies.api.items.component.RallyData;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.TranslationConstants;
-import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.client.gui.WindowBannerRallyGuards;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.colony.requestsystem.locations.EntityLocation;
@@ -23,10 +23,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.BlockPos;
@@ -34,18 +30,12 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.ChatFormatting;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 import static com.minecolonies.api.research.util.ResearchConstants.STANDARD;
-import static com.minecolonies.api.util.constant.Constants.TAG_COMPOUND;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_ID;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_RALLIED_GUARDTOWERS;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 import static com.minecolonies.api.util.constant.translation.ToolTranslationConstants.*;
 
@@ -54,11 +44,6 @@ import static com.minecolonies.api.util.constant.translation.ToolTranslationCons
  */
 public class ItemBannerRallyGuards extends AbstractItemMinecolonies
 {
-    /**
-     * The compound tag for the activity status of the banner
-     */
-    private static final String TAG_IS_ACTIVE = "isActive";
-
     /**
      * Rally Guards Banner constructor. Sets max stack to 1, like other tools.
      *
@@ -81,9 +66,7 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
         }
 
         final ItemStack banner = context.getPlayer().getItemInHand(context.getHand());
-
-        final CompoundTag compound = checkForCompound(banner);
-
+        final RallyData rallyData = RallyData.readFromItemStack(banner);
         if (isGuardBuilding(context.getLevel(), context.getClickedPos()))
         {
             if (context.getLevel().isClientSide())
@@ -99,15 +82,15 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
                     return InteractionResult.FAIL;
                 }
 
+                building.getColony().writeToItemStack(banner);
                 final ILocation location = building.getLocation();
-                if (removeGuardTowerAtLocation(banner, location))
+                if (removeGuardTowerAtLocation(banner, location.getInDimensionLocation()))
                 {
                     MessageUtils.format(COM_MINECOLONIES_BANNER_RALLY_GUARDS_DESELECTED, building.getSchematicName(), location.toString()).sendTo(player);
                 }
                 else
                 {
-                    final ListTag guardTowers = compound.getList(TAG_RALLIED_GUARDTOWERS, TAG_COMPOUND);
-                    guardTowers.add(StandardFactoryController.getInstance().serialize(location));
+                    rallyData.withPosAddition(location.getInDimensionLocation()).writeToItemStack(banner);
                     MessageUtils.format(COM_MINECOLONIES_BANNER_RALLY_GUARDS_SELECTED, building.getSchematicName(), location.toString()).sendTo(player);
                 }
             }
@@ -119,7 +102,7 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
                 return InteractionResult.SUCCESS;
             }
 
-            final IColony colony = getColony(compound, context.getLevel());
+            final IColony colony = getColony(banner, context.getLevel());
             if (colony != null && colony.getPermissions().hasPermission(player, Action.RALLY_GUARDS))
             {
                 if (colony.getResearchManager().getResearchEffects().getEffectStrength(STANDARD) <= 0)
@@ -127,10 +110,9 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
                     MessageUtils.format(TOOL_RALLY_BANNER_NEEDS_RESEARCH).sendTo(context.getPlayer());
                     return InteractionResult.FAIL;
                 }
-                compound.putBoolean(TAG_IS_ACTIVE, true);
-
+                rallyData.withActive(true).writeToItemStack(banner);
                 final int numGuards =
-                  broadcastPlayerToRally(banner, context.getPlayer().getCommandSenderWorld(), new StaticLocation(context.getClickedPos(), context.getLevel().dimension()));
+                  broadcastPlayerToRally(banner, context.getPlayer().level(), new StaticLocation(context.getClickedPos(), context.getLevel().dimension()));
                 if (numGuards > 0)
                 {
                     MessageUtils.format(TOOL_RALLY_BANNER_ACTIVATED, numGuards).sendTo(context.getPlayer());
@@ -150,56 +132,37 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
     }
 
     /**
-     * Get the colony from the compound data.
-     * @param compound the compound to get it from.
+     * Get the colony from the stack data.
+     * @param stack the stack to get it from.
      * @return the colony or null if not found.
+     * @deprecated use inline
      */
+    @Deprecated(forRemoval = true, since = "1.21")
     @Nullable
-    private static IColony getColony(final CompoundTag compound, final Level world)
+    private static IColony getColony(final ItemStack stack, final Level world)
     {
-        final ListTag guardTowersListNBT = compound.getList(TAG_RALLIED_GUARDTOWERS, TAG_COMPOUND);
-        if (guardTowersListNBT == null)
-        {
-            Log.getLogger().error("Compound corrupt, missing TAG_RALLIED_GUARDTOWERS");
-            return null;
-        }
-
-        final List<ILocation> resultList = new ArrayList<>(guardTowersListNBT.size());
-        for (final Tag guardTowerNBT : guardTowersListNBT)
-        {
-            ILocation location = StandardFactoryController.getInstance().deserialize((CompoundTag) guardTowerNBT);
-            if (location.getDimension().equals(world.dimension()))
-            {
-                final IBuilding building = getGuardBuilding(world, location.getInDimensionLocation());
-                if (building != null)
-                {
-                    return building.getColony();
-                }
-            }
-        }
-        return null;
+        return ColonyId.readColonyFromItemStack(stack);
     }
 
     @NotNull
     @Override
-    public InteractionResultHolder<ItemStack> use(final Level worldIn, final Player playerIn, final InteractionHand handIn)
+    public InteractionResult use(final Level worldIn, final Player playerIn, final InteractionHand handIn)
     {
         final ItemStack banner = playerIn.getItemInHand(handIn);
         handleRightClick(banner, playerIn);
-        return InteractionResultHolder.success(banner);
+        return InteractionResult.SUCCESS;
     }
 
-    @Override
+    // FABRIC-PORT: NeoForge IItemExtension#onDroppedByPlayer does not exist on Fabric; called from EventHandler#onItemToss instead.
     public boolean onDroppedByPlayer(final ItemStack item, final Player player)
     {
-        if (!player.getCommandSenderWorld().isClientSide())
+        if (!player.level().isClientSide())
         {
-            final CompoundTag compound = checkForCompound(item);
-            compound.putBoolean(TAG_IS_ACTIVE, false);
-            broadcastPlayerToRally(item, player.getCommandSenderWorld(), null);
+            RallyData.updateItemStack(item, rally -> rally.withActive(false));
+            broadcastPlayerToRally(item, player.level(), null);
         }
 
-        return super.onDroppedByPlayer(item, player);
+        return true;
     }
 
     /**
@@ -210,11 +173,11 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      */
     private void handleRightClick(final ItemStack banner, final Player playerIn)
     {
-        if (playerIn.isShiftKeyDown() && !playerIn.getCommandSenderWorld().isClientSide())
+        if (playerIn.isShiftKeyDown() && !playerIn.level().isClientSide())
         {
             toggleBanner(banner, playerIn);
         }
-        else if (!playerIn.isShiftKeyDown() && playerIn.getCommandSenderWorld().isClientSide())
+        else if (!playerIn.isShiftKeyDown() && playerIn.level().isClientSide())
         {
             if (getGuardTowerLocations(banner).isEmpty())
             {
@@ -236,37 +199,36 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      */
     public static void toggleBanner(final ItemStack banner, final Player playerIn)
     {
-        if (playerIn.getCommandSenderWorld().isClientSide())
+        if (playerIn.level().isClientSide())
         {
             Log.getLogger().error("Tried to run server-side function #toggleBanner() on the client-side!");
             return;
         }
-        final CompoundTag compound = checkForCompound(banner);
-        final ListTag guardTowers = (ListTag) compound.get(TAG_RALLIED_GUARDTOWERS);
-        if (guardTowers == null)
+        final RallyData rallyData = RallyData.readFromItemStack(banner);
+        if (rallyData == null)
         {
             Log.getLogger().error("Compound corrupt, missing TAG_RALLIED_GUARDTOWERS");
             return;
         }
-        if (guardTowers.isEmpty())
+
+        if (rallyData.towers().isEmpty())
         {
-            compound.putBoolean(TAG_IS_ACTIVE, false);
+            rallyData.withActive(false).writeToItemStack(banner);
             MessageUtils.format(COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_EMPTY).sendTo(playerIn);
         }
-        else if (compound.getBoolean(TAG_IS_ACTIVE))
+        else if (rallyData.active())
         {
-            compound.putBoolean(TAG_IS_ACTIVE, false);
-            broadcastPlayerToRally(banner, playerIn.getCommandSenderWorld(), null);
+            rallyData.withActive(false).writeToItemStack(banner);
+            broadcastPlayerToRally(banner, playerIn.level(), null);
             MessageUtils.format(TOOL_RALLY_BANNER_DEACTIVATED).sendTo(playerIn);
         }
         else
         {
-            compound.putBoolean(TAG_IS_ACTIVE, true);
-
-           final IColony colony = getColony(compound, playerIn.level);
+           rallyData.withActive(true).writeToItemStack(banner);
+           final IColony colony = getColony(banner, playerIn.level());
            if (colony != null && colony.getPermissions().hasPermission(playerIn, Action.RALLY_GUARDS))
            {
-               final int numGuards = broadcastPlayerToRally(banner, playerIn.getCommandSenderWorld(), playerIn == null ? null : new EntityLocation(playerIn.getUUID()));
+               final int numGuards = broadcastPlayerToRally(banner, playerIn.level(), playerIn == null ? null : new EntityLocation(playerIn.getUUID()));
 
                if (numGuards > 0)
                {
@@ -305,20 +267,18 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
         }
 
         int numGuards = 0;
-        for (final ILocation guardTowerLocation : getGuardTowerLocations(banner))
+        for (final BlockPos guardTowerLocation : getGuardTowerLocations(banner))
         {
             // Note: getCurrentServer().getWorld() must be used here because MineColonies.proxy.getWorld() fails on single player worlds
             // We are sure we are on the server-side in this function though, so it's fine.
-            final IGuardBuilding building =
-              getGuardBuilding(ServerLifecycleHooks.getCurrentServer().getLevel(guardTowerLocation.getDimension()),
-                guardTowerLocation.getInDimensionLocation());
+            final IBuilding building = getColony(banner, worldIn).getServerBuildingManager().getBuilding(guardTowerLocation);
 
             // If the building is null, it means that guardtower has been moved/destroyed since being added.
             // Safely ignore this case, the player must remove the tower from the rallying list manually.
-            if (building != null)
+            if (building instanceof IGuardBuilding iGuardBuilding)
             {
-                building.setRallyLocation(rallyTarget);
-                numGuards += building.getAllAssignedMilitaryUnits().size();
+                iGuardBuilding.setRallyLocation(rallyTarget);
+                numGuards += building.getAllAssignedCitizen().size();
             }
         }
         return numGuards;
@@ -329,23 +289,12 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      *
      * @param banner The banner of which the guard towers should be retrieved
      * @return The list of guardtower positions, or an empty list if anything goes wrong during retrieval.
+     * @deprecated use inline
      */
-    public static ImmutableList<ILocation> getGuardTowerLocations(final ItemStack banner)
+    @Deprecated(forRemoval = true, since = "1.21")
+    public static List<BlockPos> getGuardTowerLocations(final ItemStack banner)
     {
-        final CompoundTag compound = checkForCompound(banner);
-        final ListTag guardTowersListNBT = compound.getList(TAG_RALLIED_GUARDTOWERS, TAG_COMPOUND);
-        if (guardTowersListNBT == null)
-        {
-            Log.getLogger().error("Compound corrupt, missing TAG_RALLIED_GUARDTOWERS");
-            return ImmutableList.of();
-        }
-
-        final List<ILocation> resultList = new ArrayList<>(guardTowersListNBT.size());
-        for (final Tag guardTowerNBT : guardTowersListNBT)
-        {
-            resultList.add(StandardFactoryController.getInstance().deserialize((CompoundTag) guardTowerNBT));
-        }
-        return ImmutableList.copyOf(resultList);
+        return RallyData.readFromItemStack(banner).towers();
     }
 
     /**
@@ -413,13 +362,13 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      *
      * @return A list of maps. Map's key is the position, Map's value is a guard tower or null.
      */
-    public static List<Pair<ILocation, AbstractBuildingGuards.View>> getGuardTowerViews(final ItemStack banner, final Level level)
+    public static List<Pair<BlockPos, AbstractBuildingGuards.View>> getGuardTowerViews(final ItemStack banner, final Level level)
     {
-        final LinkedList<Pair<ILocation, AbstractBuildingGuards.View>> result = new LinkedList<>();
-        for (final ILocation guardTowerLocation : getGuardTowerLocations(banner))
+        final LinkedList<Pair<BlockPos, AbstractBuildingGuards.View>> result = new LinkedList<>();
+        for (final BlockPos guardTowerLocation : getGuardTowerLocations(banner))
         {
             result.add(new Pair<>(guardTowerLocation,
-              getGuardBuildingView(level, guardTowerLocation.getInDimensionLocation())));
+              getGuardBuildingView(level, guardTowerLocation)));
         }
         return ImmutableList.copyOf(result);
     }
@@ -438,9 +387,9 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
             return false;
         }
 
-        for (final ILocation existingTower : getGuardTowerLocations(banner))
+        for (final BlockPos existingTower : getGuardTowerLocations(banner))
         {
-            if (existingTower.equals(guardTower.getLocation()))
+            if (existingTower.equals(guardTower.getLocation().getInDimensionLocation()))
             {
                 return true;
             }
@@ -452,13 +401,14 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
     /**
      * Checks if the banner is active
      *
-     * @param banner The banner that should be checked
+     * @param stack The banner that should be checked
      * @return true if the banner is active
+     * @deprecated use inline
      */
-    public static boolean isActive(final ItemStack banner)
+    @Deprecated(forRemoval = true, since = "1.21")
+    public static boolean isActive(final ItemStack stack)
     {
-        final CompoundTag compound = checkForCompound(banner);
-        return compound.getBoolean(TAG_IS_ACTIVE);
+        return RallyData.readFromItemStack(stack).active();
     }
 
     /**
@@ -468,87 +418,48 @@ public class ItemBannerRallyGuards extends AbstractItemMinecolonies
      * @param guardTowerLocation The location of the guard tower
      * @return true if a tower has been removed
      */
-    public static boolean removeGuardTowerAtLocation(final ItemStack banner, final ILocation guardTowerLocation)
+    public static boolean removeGuardTowerAtLocation(final ItemStack banner, final BlockPos guardTowerLocation)
     {
-        final CompoundTag compound = checkForCompound(banner);
-        final ListTag guardTowers = compound.getList(TAG_RALLIED_GUARDTOWERS, TAG_COMPOUND);
-
-        for (int i = 0; i < guardTowers.size(); i++)
-        {
-            if (StandardFactoryController.getInstance().deserialize((CompoundTag) guardTowers.get(i)).equals(guardTowerLocation))
-            {
-                guardTowers.remove(i);
-                banner.setTag(compound);
-                return true;
-            }
-        }
-
-        return false;
+        final RallyData old = RallyData.readFromItemStack(banner);
+        final RallyData modified = old.withPosRemoval(guardTowerLocation);
+        if (old != modified) modified.writeToItemStack(banner);
+        return old != modified;
     }
 
-    /**
-     * Check for the compound and return it. If not available create and return it.
-     *
-     * @param banner the banner to check for a compound.
-     * @return the compound of the item.
-     */
-    public static CompoundTag checkForCompound(final ItemStack banner)
-    {
-        if (!banner.hasTag())
-        {
-            final CompoundTag compound = new CompoundTag();
-            banner.setTag(compound);
-        }
-
-        final CompoundTag compound = banner.getTag();
-        if (!compound.contains(TAG_RALLIED_GUARDTOWERS))
-        {
-            compound.putBoolean(TAG_IS_ACTIVE, false);
-            @NotNull final ListTag guardTowerList = new ListTag();
-            compound.put(TAG_RALLIED_GUARDTOWERS, guardTowerList);
-        }
-        else if (compound.contains(TAG_ID))
-        {
-            compound.remove(TAG_ID);
-        }
-        return compound;
-    }
 
     @Override
     public boolean isFoil(@NotNull final ItemStack stack)
     {
-        final CompoundTag compound = checkForCompound(stack);
-        return compound.getBoolean(TAG_IS_ACTIVE);
+        return isActive(stack);
     }
 
     @Override
-    public void appendHoverText(
-      @NotNull final ItemStack stack, @Nullable final Level worldIn, @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flagIn)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flagIn)
     {
-        final MutableComponent guiHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_GUI);
+        final MutableComponent guiHint = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_GUI);
         guiHint.setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY));
-        tooltip.add(guiHint);
+        tooltip.accept(guiHint);
 
-        final MutableComponent rallyHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_RALLY);
+        final MutableComponent rallyHint = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_RALLY);
         rallyHint.setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY));
-        tooltip.add(rallyHint);
+        tooltip.accept(rallyHint);
 
-        final List<ILocation> guardTowerPositions = getGuardTowerLocations(stack);
+        final List<BlockPos> guardTowerPositions = getGuardTowerLocations(stack);
 
         if (guardTowerPositions.isEmpty())
         {
-            final MutableComponent emptyTooltip = Component.translatable(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_EMPTY);
+            final MutableComponent emptyTooltip = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP_EMPTY);
             emptyTooltip.setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY));
-            tooltip.add(emptyTooltip);
+            tooltip.accept(emptyTooltip);
         }
         else
         {
-            final MutableComponent numGuardTowers = Component.translatable(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP, guardTowerPositions.size());
+            final MutableComponent numGuardTowers = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_TOOLTIP, guardTowerPositions.size());
             numGuardTowers.setStyle(Style.EMPTY.withColor(ChatFormatting.DARK_AQUA));
-            tooltip.add(numGuardTowers);
+            tooltip.accept(numGuardTowers);
         }
 
 
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        super.appendHoverText(stack, ctx, tooltipDisplay, tooltip, flagIn);
     }
 }

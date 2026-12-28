@@ -10,6 +10,7 @@ import com.minecolonies.core.entity.pathfinding.Pathfinding;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobSignConnection;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -106,9 +107,9 @@ public class ColonyConnectionManager implements IColonyConnectionManager
                 }
             }
         }
-        if (potentialConnection == null && logIfNull)
+        if (potentialConnection == null)
         {
-            MessageUtils.format(COM_MINECOLONIES_SIGN_MISSING_LINK).withPriority(MessageUtils.MessagePriority.DANGER).sendTo(colony).forManagers();
+            MessageUtils.format(COM_MINECOLONIES_SIGN_TOO_FAR, distance).sendTo(this.colony).forManagers();
         }
         return potentialConnection;
     }
@@ -174,17 +175,30 @@ public class ColonyConnectionManager implements IColonyConnectionManager
             if (previousNode != null)
             {
                 previousNode.alterNextNode(BlockPos.ZERO);
-                MessageUtils.format(Component.translatable(COM_MINECOLONIES_SIGN_DISRUPTED, previousNode.getPosition())).sendTo(this.colony).forManagers();
+                MessageUtils.format(Component.translatable(COM_MINECOLONIES_SIGN_DISRUPTED, previousNode.getPosition().toShortString())).sendTo(this.colony).forManagers();
             }
             final ColonyConnectionNode nextNode = colonyConnections.get(colonyConnectionNode.getNextNode());
             if (nextNode != null)
             {
                 nextNode.alterPreviousNode(BlockPos.ZERO);
-                MessageUtils.format(Component.translatable(COM_MINECOLONIES_SIGN_DISRUPTED, nextNode.getPosition())).sendTo(this.colony).forManagers();
+                MessageUtils.format(Component.translatable(COM_MINECOLONIES_SIGN_DISRUPTED, nextNode.getPosition().toShortString())).sendTo(this.colony).forManagers();
+            }
+            else if (colonyConnectionNode.getTargetColonyId() != -1)
+            {
+                // The next node may be the linked sign of the connected colony, unlink it there too.
+                final IColony targetColony = IColonyManager.getInstance().getColonyByDimension(colonyConnectionNode.getTargetColonyId(), colony.getDimension());
+                if (targetColony != null)
+                {
+                    final ColonyConnectionNode targetNode = targetColony.getConnectionManager().getNode(colonyConnectionNode.getNextNode());
+                    if (targetNode != null && targetNode.getNextNode().equals(connectionPoint))
+                    {
+                        targetNode.alterNextNode(BlockPos.ZERO);
+                        targetColony.markDirty();
+                    }
+                }
             }
         }
         pendingColonyConnections.remove(connectionPoint);
-        colony.markDirty();
     }
 
     @Override
@@ -479,13 +493,13 @@ public class ColonyConnectionManager implements IColonyConnectionManager
             if (connectedColony == null)
             {
                 connectedColonies.remove(colonyEntry.id);
-                colony.markDirty();
                 continue;
             }
 
             if (!connectedColony.getName().equals(colonyEntry.name))
             {
-                connectedColonies.put(colonyEntry.id, new ColonyConnection(connectedColony.getID(), connectedColony.getName(), colonyEntry.pos, colonyEntry.diplomacyStatus));
+                connectedColonies.put(colonyEntry.id,
+                    new ColonyConnection(connectedColony.getID(), connectedColony.getName(), colonyEntry.pos, colonyEntry.diplomacyStatus));
             }
 
             if (colonyEntry.diplomacyStatus == DiplomacyStatus.ALLIES)
@@ -553,7 +567,7 @@ public class ColonyConnectionManager implements IColonyConnectionManager
             if (colonyConnectionNode.getPreviousNode().equals(gateHousePosition))
             {
                 colonyConnectionNode.alterPreviousNode(BlockPos.ZERO);
-                MessageUtils.format(COM_MINECOLONIES_SIGN_DISRUPTED, colonyConnectionNode.getPosition()).sendTo(this.colony).forManagers();
+                MessageUtils.format(COM_MINECOLONIES_SIGN_DISRUPTED, colonyConnectionNode.getPosition().toShortString()).sendTo(this.colony).forManagers();
             }
         }
 
@@ -620,9 +634,9 @@ public class ColonyConnectionManager implements IColonyConnectionManager
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        final ListTag connectionTagList = compound.getList(TAG_CONNECTIONS, Tag.TAG_COMPOUND);
+        final ListTag connectionTagList = compound.getListOrEmpty(TAG_CONNECTIONS);
         for (final Tag tag : connectionTagList)
         {
             final BlockPos pos = BlockPosUtil.read((CompoundTag) tag, TAG_POS);
@@ -631,7 +645,7 @@ public class ColonyConnectionManager implements IColonyConnectionManager
             colonyConnections.put(pos, connectionPoint);
         }
 
-        final ListTag connectedColonyTagList = compound.getList(TAG_COLONIES, Tag.TAG_COMPOUND);
+        final ListTag connectedColonyTagList = compound.getListOrEmpty(TAG_COLONIES);
         for (final Tag tag : connectedColonyTagList)
         {
             final ColonyConnection colonyConnectionData = new ColonyConnection().deserializeNBT((CompoundTag) tag);
@@ -639,21 +653,21 @@ public class ColonyConnectionManager implements IColonyConnectionManager
         }
 
         gateHouses.clear();
-        final ListTag gateHouseTagList = compound.getList(TAG_GATEHOUSES, Tag.TAG_COMPOUND);
+        final ListTag gateHouseTagList = compound.getListOrEmpty(TAG_GATEHOUSES);
         for (final Tag tag : gateHouseTagList)
         {
             gateHouses.add(BlockPosUtil.read((CompoundTag) tag, TAG_POS));
         }
 
         connectionEvents.clear();
-        final ListTag connectionEventList = compound.getList(TAG_CONNECTION_EVENTS, Tag.TAG_COMPOUND);
+        final ListTag connectionEventList = compound.getListOrEmpty(TAG_CONNECTION_EVENTS);
         for (final Tag tag : connectionEventList)
         {
             final ConnectionEvent connectionEventData = ConnectionEvent.deserializeNBT((CompoundTag) tag);
             connectionEvents.put(connectionEventData.id(), connectionEventData);
         }
 
-        final ListTag pendingConnectionTagList = compound.getList(TAG_PENDING, Tag.TAG_COMPOUND);
+        final ListTag pendingConnectionTagList = compound.getListOrEmpty(TAG_PENDING);
         for (final Tag tag : pendingConnectionTagList)
         {
             final BlockPos pos = BlockPosUtil.read((CompoundTag) tag, TAG_POS);
@@ -662,15 +676,15 @@ public class ColonyConnectionManager implements IColonyConnectionManager
             pendingColonyConnections.put(pos, colonyConnectionData);
         }
 
-        final ListTag diplomacyStatusTagList = compound.getList(TAG_DIPLOMACY, Tag.TAG_COMPOUND);
+        final ListTag diplomacyStatusTagList = compound.getListOrEmpty(TAG_DIPLOMACY);
         for (final Tag tag : diplomacyStatusTagList)
         {
-            diplomacyStatus.put(((CompoundTag)tag).getInt(TAG_COLONY_ID), DiplomacyStatus.values()[((CompoundTag)tag).getInt(TAG_STATUS)]);
+            diplomacyStatus.put(((CompoundTag)tag).getIntOr(TAG_COLONY_ID, 0), DiplomacyStatus.values()[((CompoundTag)tag).getIntOr(TAG_STATUS, 0)]);
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag compoundTag = new CompoundTag();
         @NotNull final ListTag connectionTagList = new ListTag();

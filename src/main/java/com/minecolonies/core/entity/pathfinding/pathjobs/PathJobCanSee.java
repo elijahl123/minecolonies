@@ -56,8 +56,8 @@ public class PathJobCanSee extends AbstractPathJob implements ISearchPathJob
         }
 
         return canSeeTargetFromPos(tempWorldPos.set(n.x, n.y, n.z))
-            && SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
-            == SurfaceType.WALKABLE;
+                 && SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                      == SurfaceType.WALKABLE;
     }
 
     /**

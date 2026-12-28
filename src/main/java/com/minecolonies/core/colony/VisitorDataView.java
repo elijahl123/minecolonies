@@ -2,17 +2,16 @@ package com.minecolonies.core.colony;
 
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.IVisitorViewData;
+import com.minecolonies.api.util.Utils;
 import com.mojang.authlib.GameProfile;
-import com.mojang.authlib.minecraft.MinecraftProfileTexture;
-import net.minecraft.Util;
+import com.mojang.authlib.services.ProfileResult;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.DefaultPlayerSkin;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * View data for visitors
@@ -27,7 +26,12 @@ public class VisitorDataView extends CitizenDataView implements IVisitorViewData
     /**
      * Cached player info for custom texture.
      */
-    private volatile ResourceLocation cachedTexture;
+    private volatile Identifier cachedTexture;
+
+    /**
+     * Session profile cache for a given special visitor.
+     */
+    private GameProfile cachedProfile = null;
 
     /**
      * Create a CitizenData given an ID. Used as a super-constructor or during loading.
@@ -41,10 +45,10 @@ public class VisitorDataView extends CitizenDataView implements IVisitorViewData
     }
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         super.deserialize(buf);
-        recruitmentCosts = buf.readItem();
+        recruitmentCosts = Utils.deserializeCodecMess(buf);
         recruitmentCosts.setCount(buf.readInt());
     }
 
@@ -55,27 +59,37 @@ public class VisitorDataView extends CitizenDataView implements IVisitorViewData
     }
 
     @Override
-    public ResourceLocation getCustomTexture()
+    public Identifier getCustomTexture()
     {
         if (textureUUID == null)
         {
             return null;
         }
-        if (cachedTexture == null)
+
+        if (cachedProfile == null)
         {
-            cachedTexture = DefaultPlayerSkin.getDefaultSkin(textureUUID);
             Util.backgroundExecutor().execute(() ->
             {
-                Minecraft minecraft = Minecraft.getInstance();
-                final GameProfile profile = new GameProfile(textureUUID, "mcoltexturequery");
-                minecraft.getMinecraftSessionService().fillProfileProperties(profile, true);
-                Map<MinecraftProfileTexture.Type, MinecraftProfileTexture> map = minecraft.getSkinManager().getInsecureSkinInformation(profile);
-                if (!map.isEmpty())
+                if (cachedProfile == null)
                 {
-                    cachedTexture = minecraft.getSkinManager().registerTexture(map.get(MinecraftProfileTexture.Type.SKIN), MinecraftProfileTexture.Type.SKIN);
+                    final ProfileResult profile = Minecraft.getInstance().services().sessionService().fetchProfile(textureUUID, true);
+                    if (profile != null)
+                    {
+                        cachedProfile = profile.profile();
+                    }
                 }
             });
         }
-        return cachedTexture;
+
+        if (cachedProfile != null && cachedTexture == null)
+        {
+            final Identifier texture = Minecraft.getInstance().getSkinManager().createLookup(cachedProfile, false).get().body().texturePath();
+            if (texture != DefaultPlayerSkin.get(textureUUID).body().texturePath())
+            {
+                cachedTexture = texture;
+            }
+        }
+
+        return cachedTexture == null ? DefaultPlayerSkin.get(textureUUID).body().texturePath() : cachedTexture;
     }
 }

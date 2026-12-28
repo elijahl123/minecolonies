@@ -8,18 +8,17 @@ import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
 import com.minecolonies.api.crafting.IRecipeStorage;
 import com.minecolonies.api.crafting.registry.CraftingType;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.building.WindowListRecipes;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.building.OpenCraftingGUIMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.MenuProvider;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,11 +73,11 @@ public class CraftingModuleView extends AbstractBuildingModuleView
     private boolean isVisible = false;
 
     @Override
-    public void deserialize(@NotNull FriendlyByteBuf buf)
+    public void deserialize(@NotNull RegistryFriendlyByteBuf buf)
     {
         if (buf.readBoolean())
         {
-            this.jobEntry = buf.readRegistryIdSafe(JobEntry.class);
+            this.jobEntry = buf.readById(MinecoloniesAPIProxy.getInstance().getJobRegistry()::byIdOrThrow);
         }
         else
         {
@@ -89,7 +88,7 @@ public class CraftingModuleView extends AbstractBuildingModuleView
         final int size = buf.readVarInt();
         for (int i = 0; i < size; ++i)
         {
-            final CraftingType type = buf.readRegistryIdUnsafe(MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry());
+            final CraftingType type = buf.readById(MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry()::byIdOrThrow);
             if (type != null)
             {
                 recipeTypeSet.add(type);
@@ -104,7 +103,7 @@ public class CraftingModuleView extends AbstractBuildingModuleView
             final int recipesSize = buf.readInt();
             for (int i = 0; i < recipesSize; i++)
             {
-                final IRecipeStorage storage = StandardFactoryController.getInstance().deserialize(buf.readNbt());
+                final IRecipeStorage storage = StandardFactoryController.getInstance().deserialize(buf);
                 if (storage != null)
                 {
                     recipes.add(storage);
@@ -114,7 +113,7 @@ public class CraftingModuleView extends AbstractBuildingModuleView
             final int disabledRecipeSize = buf.readInt();
             for (int i = 0; i < disabledRecipeSize; i++)
             {
-                final IRecipeStorage storage = StandardFactoryController.getInstance().deserialize(buf.readNbt());
+                final IRecipeStorage storage = StandardFactoryController.getInstance().deserialize(buf);
                 if (storage != null)
                 {
                     disabledRecipes.add(storage);
@@ -183,16 +182,16 @@ public class CraftingModuleView extends AbstractBuildingModuleView
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public BOWindow getWindow()
     {
         return new WindowListRecipes(this);
     }
 
     @Override
-    public ResourceLocation getIconResourceLocation()
+    public Identifier getIconResourceLocation()
     {
-        return new ResourceLocation(Constants.MOD_ID, "textures/gui/modules/" + id + ".png");
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/modules/" + id + ".png");
     }
 
     @Override
@@ -263,7 +262,7 @@ public class CraftingModuleView extends AbstractBuildingModuleView
     {
         final BlockPos pos = buildingView.getPosition();
         Minecraft.getInstance().player.openMenu((MenuProvider) Minecraft.getInstance().level.getBlockEntity(pos));
-        Network.getNetwork().sendToServer(new OpenCraftingGUIMessage((AbstractBuildingView) buildingView, this.getProducer().getRuntimeID()));
+        new OpenCraftingGUIMessage((AbstractBuildingView) buildingView, this.getProducer().getRuntimeID()).sendToServer();
     }
 
     /**

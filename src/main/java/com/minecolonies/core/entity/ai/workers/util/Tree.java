@@ -12,14 +12,16 @@ import com.minecolonies.api.util.BlockStateUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.core.MineColonies;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -34,13 +36,12 @@ import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.Tags;
-import net.minecraftforge.registries.ForgeRegistries;
-
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -329,7 +330,7 @@ public class Tree
     private BlockPos getFirstLeaf(final LevelAccessor world)
     {
         // Find the closest leaf above, stay below max height
-        for (int i = 1; (i + topLog.getY()) < world.getMaxBuildHeight() && i < 10; i++)
+        for (int i = 1; (i + topLog.getY()) < world.getMaxY() + 1 && i < 10; i++)
         {
             final BlockState blockState = world.getBlockState(topLog.offset(0, i, 0));
             if (blockState.is(BlockTags.LEAVES) || blockState.is(ModTags.hugeMushroomBlocks))
@@ -343,13 +344,14 @@ public class Tree
     /**
      * For use in PathJobFindTree.
      *
-     * @param world         the world.
-     * @param pos           The coordinates.
-     * @param treesToNotCut the trees the lumberjack is not supposed to cut.
-     * @param dyntreesize   the radius a dynamic tree must have in order to get cut down.
+     * @param world                   the world.
+     * @param pos                     The coordinates.
+     * @param treesToNotCut           the trees the lumberjack is not supposed to cut.
+     * @param dyntreesize             the radius a dynamic tree must have in order to get cut down.
+     * @param leavesToSaplingMapCache mapping of leaf to sapling.
      * @return true if the log is part of a tree.
      */
-    public static boolean checkTree(@NotNull final LevelReader world, final BlockPos pos, final List<ItemStorage> treesToNotCut, final int dyntreesize)
+    public static boolean checkTree(@NotNull final LevelReader world, final BlockPos pos, final List<ItemStorage> treesToNotCut, final int dyntreesize, final HashMap<Block, ItemStorage> leavesToSaplingMapCache)
     {
         //Is the first block a log?
         final BlockState state = world.getBlockState(pos);
@@ -375,7 +377,7 @@ public class Tree
         //Make sure tree is on solid ground and tree is not build above cobblestone.
         return BlockUtils.isAnySolid(world.getBlockState(basePos.below()))
                  && world.getBlockState(basePos.below()).getBlock() != Blocks.COBBLESTONE
-                 && hasEnoughLeavesAndIsSupposedToCut(world, baseAndTOp.getB(), treesToNotCut);
+                 && hasEnoughLeavesAndIsSupposedToCut(world, baseAndTOp.getB(), treesToNotCut, leavesToSaplingMapCache);
     }
 
     /**
@@ -437,12 +439,14 @@ public class Tree
     /**
      * Check if the tree has enough leaves and the lj is supposed to cut them.
      *
-     * @param world         the world it is in.
-     * @param pos           the position.
-     * @param treesToNotCut the trees the lj is not supposed to cut.
+     * @param world                   the world it is in.
+     * @param pos                     the position.
+     * @param treesToNotCut           the trees the lj is not supposed to cut.
+     * @param leavesToSaplingMapCache mapping of leaf to sapling.
      * @return true if so.
      */
-    private static boolean hasEnoughLeavesAndIsSupposedToCut(@NotNull final LevelReader world, final BlockPos pos, final List<ItemStorage> treesToNotCut)
+    private static boolean hasEnoughLeavesAndIsSupposedToCut(@NotNull final LevelReader world, final BlockPos pos, final List<ItemStorage> treesToNotCut,
+        final HashMap<Block, ItemStorage> leavesToSaplingMapCache)
     {
         boolean checkedLeaves = false;
         int leafCount = 0;
@@ -464,7 +468,7 @@ public class Tree
                     final BlockState block = world.getBlockState(leafPos);
                     if (block.is(BlockTags.LEAVES) || block.is(ModTags.hugeMushroomBlocks) || block.is(BlockTags.WART_BLOCKS))
                     {
-                        if (!checkedLeaves && !supposedToCut(world, treesToNotCut, leafPos))
+                        if (!checkedLeaves && !supposedToCut(world, treesToNotCut, leafPos, leavesToSaplingMapCache))
                         {
                             return false;
                         }
@@ -486,12 +490,13 @@ public class Tree
     /**
      * Check if the Lj is supposed to cut a tree.
      *
-     * @param world         the world it is in.
-     * @param treesToNotCut the trees he is not supposed to cut.
-     * @param leafPos       the position a leaf is at.
+     * @param world                   the world it is in.
+     * @param treesToNotCut           the trees he is not supposed to cut.
+     * @param leafPos                 the position a leaf is at.
+     * @param leavesToSaplingMapCache mapping of leaf to sapling.
      * @return false if not.
      */
-    private static boolean supposedToCut(final LevelReader world, final List<ItemStorage> treesToNotCut, final BlockPos leafPos)
+    private static boolean supposedToCut(final LevelReader world, final List<ItemStorage> treesToNotCut, final BlockPos leafPos, final HashMap<Block, ItemStorage> leavesToSaplingMapCache)
     {
         final BlockState leaf = world.getBlockState(leafPos);
         if (leaf.getOptionalValue(LeavesBlock.PERSISTENT).orElse(false))
@@ -503,22 +508,12 @@ public class Tree
         // isn't already cached (which it won't be the very first time we encounter a new tree type for this colony)
         // then we will try to chop it regardless of hut settings.  but the *second* tree of that type we should
         // obey the settings properly.
-        final ItemStack sap = IColonyManager.getInstance().getCompatibilityManager().getSaplingForLeaf(leaf.getBlock());
-
+        final ItemStorage sap = leavesToSaplingMapCache.get(leaf.getBlock());
         if (sap == null)
         {
             return true;
         }
-
-        for (final ItemStorage stack : treesToNotCut)
-        {
-            if (ItemStackUtils.compareItemStacksIgnoreStackSize(sap, stack.getItemStack()))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return !treesToNotCut.contains(sap);
     }
 
     /**
@@ -528,20 +523,20 @@ public class Tree
      * @return a new tree object.
      */
     @NotNull
-    public static Tree read(@NotNull final CompoundTag compound)
+    public static Tree read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         @NotNull final Tree tree = new Tree();
         tree.location = BlockPosUtil.read(compound, TAG_LOCATION);
 
         tree.woodBlocks = new LinkedList<>();
-        final ListTag logs = compound.getList(TAG_LOGS, Tag.TAG_COMPOUND);
+        final ListTag logs = compound.getListOrEmpty(TAG_LOGS);
         for (int i = 0; i < logs.size(); i++)
         {
             tree.woodBlocks.add(BlockPosUtil.readFromListNBT(logs, i));
         }
 
         tree.stumpLocations = new ArrayList<>();
-        final ListTag stumps = compound.getList(TAG_STUMPS, Tag.TAG_COMPOUND);
+        final ListTag stumps = compound.getListOrEmpty(TAG_STUMPS);
         for (int i = 0; i < stumps.size(); i++)
         {
             tree.stumpLocations.add(BlockPosUtil.readFromListNBT(stumps, i));
@@ -549,12 +544,12 @@ public class Tree
 
         tree.topLog = BlockPosUtil.read(compound, TAG_TOP_LOG);
 
-        tree.slimeTree = compound.getBoolean(TAG_IS_SLIME_TREE);
-        tree.dynamicTree = compound.getBoolean(TAG_DYNAMIC_TREE);
+        tree.slimeTree = compound.getBooleanOr(TAG_IS_SLIME_TREE, false);
+        tree.dynamicTree = compound.getBooleanOr(TAG_DYNAMIC_TREE, false);
 
         if (compound.contains(TAG_SAPLING))
         {
-            tree.sapling = ItemStack.of(compound.getCompound(TAG_SAPLING));
+            tree.sapling = com.minecolonies.core.colony.NbtCompat.parseOptional(provider, compound.getCompoundOrEmpty(TAG_SAPLING));
         }
         else
         {
@@ -563,7 +558,7 @@ public class Tree
 
         if (compound.contains(TAG_NETHER_TREE))
         {
-            tree.netherTree = compound.getBoolean(TAG_NETHER_TREE);
+            tree.netherTree = compound.getBooleanOr(TAG_NETHER_TREE, false);
         }
         else
         {
@@ -572,7 +567,7 @@ public class Tree
 
         if (compound.contains(TAG_LEAVES))
         {
-            final ListTag leavesBin = compound.getList(TAG_LEAVES, Tag.TAG_COMPOUND);
+            final ListTag leavesBin = compound.getListOrEmpty(TAG_LEAVES);
             for (int i = 0; i < leavesBin.size(); i++)
             {
                 tree.leaves.add(BlockPosUtil.readFromListNBT(leavesBin, i));
@@ -750,7 +745,7 @@ public class Tree
      */
     private String logPrefix(BlockState block) 
     {
-        String path = ForgeRegistries.BLOCKS.getKey(block.getBlock()).getPath();
+        String path = BuiltInRegistries.BLOCK.getKey(block.getBlock()).getPath();
         return path.replaceFirst("(_log|_wood|_stem|_hyphae)$", "");
     }
 
@@ -982,7 +977,7 @@ public class Tree
      *
      * @param compound the compound of the tree.
      */
-    public void write(@NotNull final CompoundTag compound)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         if (!isTree)
         {
@@ -1010,10 +1005,7 @@ public class Tree
         compound.putBoolean(TAG_IS_SLIME_TREE, slimeTree);
         compound.putBoolean(TAG_DYNAMIC_TREE, dynamicTree);
 
-        CompoundTag saplingNBT = new CompoundTag();
-        sapling.save(saplingNBT);
-
-        compound.put(TAG_SAPLING, saplingNBT);
+        compound.put(TAG_SAPLING, com.minecolonies.core.colony.NbtCompat.saveOptional(sapling, provider));
         compound.putBoolean(TAG_NETHER_TREE, netherTree);
 
         @NotNull final ListTag leavesBin = new ListTag();
@@ -1046,7 +1038,7 @@ public class Tree
      */
     public static boolean checkIfInColony(final BlockPos pos, final IColony colony, final LevelReader world, final boolean allowInsideBuilding)
     {
-        if (!colony.getLoadedChunks().contains(ChunkPos.asLong(pos)))
+        if (!colony.getLoadedChunks().contains(ChunkPos.pack(pos)))
         {
             return false;
         }

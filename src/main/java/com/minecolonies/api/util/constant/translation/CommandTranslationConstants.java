@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NonNls;
 public class CommandTranslationConstants
 {
     @NonNls
-    public static final String COMMAND_REQUIRES_CREATIVE                     = "com.minecolonies.command.notcreative";
+    public static final String COMMAND_REQUIRES_CREATIVE      = "com.minecolonies.command.notcreative";
     @NonNls
     public static final String COMMAND_REQUIRES_OP                           = "com.minecolonies.command.notop";
     @NonNls
@@ -60,7 +60,7 @@ public class CommandTranslationConstants
     @NonNls
     public static final String COMMAND_CITIZEN_LIST_NEXT                     = "com.minecolonies.command.citizenlist.next";
     @NonNls
-    public static final String COMMAND_CITIZEN_MODIFY_SUCCESS                = "com.minecolonies.command.citizenmodify.success";
+    public static final String COMMAND_CITIZEN_MODIFY_SUCCESS = "com.minecolonies.command.citizenmodify.success";
     @NonNls
     public static final String COMMAND_CITIZEN_RELOAD_SUCCESS                = "com.minecolonies.command.citizenreload.success";
     @NonNls
@@ -145,7 +145,7 @@ public class CommandTranslationConstants
     @NonNls
     public static final String COMMAND_WHERE_AM_I_NO_COLONY                  = "com.minecolonies.command.whereami.nocolony";
     @NonNls
-    public static final String COMMAND_WHERE_AM_I_COLONY_CLOSE               = "com.minecolonies.command.whereami.colonyclose";
+    public static final String COMMAND_WHERE_AM_I_COLONY_CLOSE               = "com.minecolonies.command.whereami.closecolony";
     @NonNls
     public static final String COMMAND_WHERE_AM_I_IN_COLONY                  = "com.minecolonies.command.whereami.incolony";
     @NonNls
