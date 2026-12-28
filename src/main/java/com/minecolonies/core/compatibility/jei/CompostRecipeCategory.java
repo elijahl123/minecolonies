@@ -1,5 +1,6 @@
 package com.minecolonies.core.compatibility.jei;
 
+import com.minecolonies.core.client.render.GuiRenderHelper;
 import com.minecolonies.api.blocks.AbstractBlockBarrel;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.blocks.types.BarrelType;
@@ -71,6 +72,6 @@ public class CompostRecipeCategory extends AbstractRecipeCategory<CompostRecipe>
         final BlockState barrel = ModBlocks.blockBarrel.defaultBlockState()
                 .setValue(AbstractBlockBarrel.FACING, Direction.SOUTH)
                 .setValue(AbstractBlockBarrel.VARIANT, type);
-        RenderHelper.renderBlock(stack, barrel, 40, 20, 100, -30F, 20F, 25F);
+        GuiRenderHelper.renderBlock(stack, barrel, 40, 20, 100, -30F, 20F, 25F);
     }
 }

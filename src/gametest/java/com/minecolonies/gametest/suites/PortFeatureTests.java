@@ -1,5 +1,6 @@
 package com.minecolonies.gametest.suites;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.ldtteam.domumornamentum.block.decorative.AllBrickBlock;
 import com.ldtteam.domumornamentum.block.decorative.TimberFrameBlock;
@@ -44,9 +45,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
-import net.minecraft.world.level.levelgen.WorldGenerationContext;
+import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+import net.minecraft.world.level.levelgen.material.MaterialRuleContext;
+import net.minecraft.world.level.levelgen.material.rule.RuleEvaluator;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
-import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -157,23 +159,23 @@ public class PortFeatureTests
     }
 
     /**
-     * Vanilla's own evaluation of the dimension's material rule at one floating position ({@code MaterialSystem#topMaterial}, used by
-     * the carvers to replace exposed dirt).
+     * The dimension's material rule at one floating position, as {@code MaterialSystem#topMaterial} evaluated it until 26.4 removed it:
+     * one block of depth above and below, no fluid.
      */
-    @SuppressWarnings("deprecation")
     private static Optional<BlockState> vanillaTopMaterial(final ServerLevel level, final BlockPos pos)
     {
         final NoiseBasedChunkGenerator generator = (NoiseBasedChunkGenerator) level.getChunkSource().getGenerator();
         final RandomState randomState = level.getChunkSource().randomState();
-        final MaterialRule rule = generator.generatorSettings().value().materialRule().value();
-        return randomState.surfaceSystem().topMaterial(rule,
+        final MaterialRuleContext context = new MaterialRuleContext(randomState.materialSystem(),
           randomState,
-          new WorldGenerationContext(generator, level),
-          level.getBiomeManager()::getBiome,
-          level.getChunk(pos),
+          new DensityVolume(1, 1, 1, pos.getX(), pos.getY(), pos.getZ()),
           randomState.samplersWithContext(SamplerContext.EMPTY_UNCACHED),
-          pos,
-          false);
+          level,
+          null);
+        final RuleEvaluator rule = generator.generatorSettings().value().materialRule().value().compile(context);
+        context.updateXZ(pos.getX(), pos.getZ(), 0, 0);
+        context.updateY(1, 1, Integer.MIN_VALUE, pos.getY());
+        return Optional.ofNullable(rule.tryApply(pos.getX(), pos.getY(), pos.getZ()));
     }
 
     /**
@@ -244,12 +246,13 @@ public class PortFeatureTests
         final GameTestHelper helper,
         final Block block,
         final Map<Identifier, Block> components,
-        final SoundType expected,
+        final ResourceKey<BlockSoundSet> expectedKey,
         final BlockPos rel)
     {
         final ServerLevel level = helper.getLevel();
         final String what = block.getDescriptionId() + " with " + components.values().stream().map(Block::getDescriptionId).collect(Collectors.toList());
-        helper.assertTrue(block.defaultBlockState().getSoundType() != expected, what + ": block's own sound is already the expected one");
+        final BlockSoundSet expected = level.registryAccess().getOrThrow(expectedKey).value();
+        helper.assertTrue(!block.defaultBlockState().getSounds(level).equals(expected), what + ": block's own sound is already the expected one");
 
         helper.setBlock(rel.below(), Blocks.STONE);
         final BlockPos support = helper.absolutePos(rel.below());
@@ -271,16 +274,16 @@ public class PortFeatureTests
         helper.assertTrue(level.getBlockEntity(pos) instanceof final MateriallyTexturedBlockEntity be
                             && be.getTextureData().components().equals(components),
           what + ": block entity has no / other material data");
-        assertSound(helper, what + " place", placed, expected.getPlaceSound(), (expected.getVolume() + 1.0F) / 2.0F, expected.getPitch() * 0.8F);
+        assertSound(helper, what + " place", placed, expected.placeSound().orElseThrow().value(), (expected.volume() + 1.0F) / 2.0F, expected.pitch() * 0.8F);
 
         // Step: what walking over the block calls.
         player.setPos(pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5);
         final List<PlayedSound> stepped = capture(() -> ((EntitySoundInvoker) player).minecoloniesGametest$playStepSound(pos, level.getBlockState(pos)));
-        assertSound(helper, what + " step", stepped, expected.getStepSound(), expected.getVolume() * 0.15F, expected.getPitch());
+        assertSound(helper, what + " step", stepped, expected.stepSound().orElseThrow().value(), expected.volume() * 0.15F, expected.pitch());
 
         // Fall: what landing on the block calls (looks up the block 0.2 below the feet).
         final List<PlayedSound> fell = capture(() -> ((LivingEntitySoundInvoker) player).minecoloniesGametest$playBlockFallSound());
-        assertSound(helper, what + " fall", fell, expected.getFallSound(), expected.getVolume() * 0.5F, expected.getPitch() * 0.75F);
+        assertSound(helper, what + " fall", fell, expected.fallSound().orElseThrow().value(), expected.volume() * 0.5F, expected.pitch() * 0.75F);
 
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
     }

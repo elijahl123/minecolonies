@@ -1006,7 +1006,7 @@ public class ConstructionResearchTests
 
     private static boolean isClutter(final BlockState state)
     {
-        return state.getFluidState().is(Fluids.WATER) || state.getFluidState().is(Fluids.FLOWING_WATER) || state.is(Blocks.SHORT_GRASS)
+        return state.getFluidState().is(Fluids.WATER) || state.is(Blocks.SHORT_GRASS)
                  || state.is(Blocks.OAK_LEAVES) || state.is(Blocks.OAK_LOG);
     }
 

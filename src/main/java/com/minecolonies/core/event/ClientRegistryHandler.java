@@ -397,7 +397,7 @@ public class ClientRegistryHandler
     }
 
     /**
-     * GUI renderer of block models (JEI recipe categories, RenderHelper#renderBlock).
+     * GUI renderer of block models (JEI recipe categories, GuiRenderHelper#renderBlock).
      */
     @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     @SubscribeEvent

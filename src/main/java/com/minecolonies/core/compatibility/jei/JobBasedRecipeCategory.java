@@ -1,5 +1,6 @@
 package com.minecolonies.core.compatibility.jei;
 
+import com.minecolonies.core.client.render.GuiRenderHelper;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
@@ -210,7 +211,7 @@ public abstract class JobBasedRecipeCategory<T> extends AbstractRecipeCategory<T
             final float headYaw = (float) Math.atan((citizen_cx - mouseX) / 40.0F) * 40.0F;
             final float yaw = (float) Math.atan((citizen_cx - mouseX) / 40.0F) * 20.0F;
             final float pitch = (float) Math.atan((citizen_cy - offsetY - mouseY) / 40.0F) * 20.0F;
-            RenderHelper.drawEntity(stack, citizen_cx, citizen_by - offsetY, scale, headYaw, yaw, pitch, citizen);
+            GuiRenderHelper.drawEntity(stack, citizen_cx, citizen_by - offsetY, scale, headYaw, yaw, pitch, citizen);
         }
     }
 

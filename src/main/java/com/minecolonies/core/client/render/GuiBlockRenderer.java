@@ -21,7 +21,7 @@ import org.joml.Vector3f;
 
 /**
  * Draws a block state model, turned by a pitch and a yaw, into a GUI (used by the JEI recipe categories, see
- * {@code compatibility.jei.RenderHelper#renderBlock}).
+ * {@code client.render.GuiRenderHelper#renderBlock}).
  * FABRIC-PORT: 1.21.1 rendered the block directly into the GUI with BlockRenderDispatcher#renderSingleBlock. The 26.x GUI only collects
  * render states and draws 3D content through picture-in-picture renderers (like entities in GUIs); this renderer draws the block model of
  * the state with the same transforms as before. Fabric's PictureInPictureRendererRegistry gives each block drawn in a frame its own
@@ -63,7 +63,7 @@ public class GuiBlockRenderer extends PictureInPictureRenderer<GuiBlockRenderer.
     @Override
     protected float getTranslateY(final int height, final int guiScale)
     {
-        // The anchor (x, y of RenderHelper#renderBlock) is the center of the area.
+        // The anchor (x, y of GuiRenderHelper#renderBlock) is the center of the area.
         return height / 2.0F;
     }
 
@@ -74,7 +74,7 @@ public class GuiBlockRenderer extends PictureInPictureRenderer<GuiBlockRenderer.
     }
 
     /**
-     * The transforms of 1.21.1's RenderHelper#renderBlock after its scale, in block units: the unit cube of the block model, turned by
+     * The transforms of 1.21.1's GuiRenderHelper#renderBlock after its scale, in block units: the unit cube of the block model, turned by
      * the pitch around its front bottom edge and by the yaw around its vertical center axis.
      */
     private static Matrix4f blockTransform(final float pitch, final float yaw)

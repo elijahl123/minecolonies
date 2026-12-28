@@ -1,5 +1,6 @@
 package com.minecolonies.core.compatibility.jei;
 
+import com.minecolonies.core.client.render.GuiRenderHelper;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.minecolonies.api.colony.buildings.modules.ICraftingBuildingModule;
@@ -286,7 +287,7 @@ public class GenericRecipeCategory extends JobBasedRecipeCategory<IGenericRecipe
         if (recipe.getIntermediate() != Blocks.AIR)
         {
             final BlockState block = recipe.getIntermediate().defaultBlockState();
-            RenderHelper.renderBlock(stack, block, outputSlotX + 8, CITIZEN_Y + 6, 100, -30F, 30F, 16F);
+            GuiRenderHelper.renderBlock(stack, block, outputSlotX + 8, CITIZEN_Y + 6, 100, -30F, 30F, 16F);
         }
 
         final EntityType<?> entityType = recipe.getRequiredEntity();
@@ -304,7 +305,7 @@ public class GenericRecipeCategory extends JobBasedRecipeCategory<IGenericRecipe
                 final float yaw = animalTimer.getValue();
                 final float headYaw = (float) Math.atan((animal_cx - mouseX) / 40.0F) * 40.0F + yaw;
                 final float pitch = (float) Math.atan((animal_cy - offsetY - mouseY) / 40.0F) * 20.0F;
-                RenderHelper.drawEntity(stack, animal_cx, animal_by - offsetY, scale, headYaw, yaw, pitch, entity);
+                GuiRenderHelper.drawEntity(stack, animal_cx, animal_by - offsetY, scale, headYaw, yaw, pitch, entity);
             }
             catch (final Throwable e)
             {

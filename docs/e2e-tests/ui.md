@@ -314,16 +314,16 @@ fully visible. The hotbar shows the flat sprite.
 
 ## UI-12 JEI draws blocks in 3D
 
-**Tests:** `compatibility.jei.RenderHelper#renderBlock`, which MineColonies' JEI recipe categories use for the composting barrel and the
+**Tests:** `client.render.GuiRenderHelper#renderBlock`, which MineColonies' JEI recipe categories use for the composting barrel and the
 crafters' intermediate blocks (e.g. furnace), draws the exact block state as a turned 3D block model (through the picture-in-picture
-renderer `GuiBlockRenderer`), like 1.21.1, instead of the block's item icon. JEI itself is not in the test runtime; `RenderHelper` doesn't
+renderer `GuiBlockRenderer`), like 1.21.1, instead of the block's item icon. JEI itself is not in the test runtime; `GuiRenderHelper` doesn't
 need it.
 
 **Setup**
 - The test world (no colony needed).
 
 **What happens**
-1. Opens a test screen (`client/BlockRenderTestScreen`) that calls `RenderHelper.renderBlock` with the arguments of the composting
+1. Opens a test screen (`client/BlockRenderTestScreen`) that calls `GuiRenderHelper.renderBlock` with the arguments of the composting
    category (barrel at 0 %, 60 % and done) and the generic crafter category (furnace, grown wheat crop), each with its item icon below.
 2. Takes a screenshot and reads it back.
 

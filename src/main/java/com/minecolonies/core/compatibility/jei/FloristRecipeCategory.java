@@ -1,5 +1,6 @@
 package com.minecolonies.core.compatibility.jei;
 
+import com.minecolonies.core.client.render.GuiRenderHelper;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.buildings.ModBuildings;
 import com.minecolonies.api.colony.jobs.ModJobs;
@@ -98,7 +99,7 @@ public class FloristRecipeCategory extends JobBasedRecipeCategory<FloristRecipeC
         super.draw(recipe, recipeSlotsView, stack, mouseX, mouseY);
 
         final BlockState block = ModBlocks.blockCompostedDirt.defaultBlockState();
-        RenderHelper.renderBlock(stack, block, WIDTH - 38, CITIZEN_Y - 20, 100, -30F, 30F, 16F);
+        GuiRenderHelper.renderBlock(stack, block, WIDTH - 38, CITIZEN_Y - 20, 100, -30F, 30F, 16F);
     }
 
     @NotNull

@@ -1,6 +1,5 @@
-package com.minecolonies.core.compatibility.jei;
+package com.minecolonies.core.client.render;
 
-import com.minecolonies.core.client.render.GuiBlockRenderer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,9 +14,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * JEI GUI rendering utility helpers
+ * GUI rendering utility helpers
  */
-public class RenderHelper
+public class GuiRenderHelper
 {
     /**
      * Render a block model on a GUI.

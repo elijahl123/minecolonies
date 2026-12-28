@@ -20,6 +20,7 @@
     "IntegratedServerMixin",
     "MainMixin",
     "MinecraftMixin",
+    "MouseHandlerAccessor",
     "MouseHandlerMixin",
     "RenderSystemMixin",
     "SDLEventHandlerMixin",

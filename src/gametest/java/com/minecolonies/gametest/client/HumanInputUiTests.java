@@ -1,5 +1,6 @@
 package com.minecolonies.gametest.client;
 
+import com.minecolonies.gametest.mixin.MouseHandlerAccessor;
 import com.minecolonies.gametest.framework.E2EMode;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.SDLEventHandler;
@@ -262,13 +263,13 @@ final class HumanInputUiTests
     // In the world: keys, mouse, focus loss, minimize
     // --------------------------------------------------------------------------------------------------------------------------------------
 
-    private record WorldState(Vec3 pos, float yRot, float xRot, int slot, int width, int height, boolean leftPressed, boolean upDown,
+    private record WorldState(Vec3 pos, float yRot, float xRot, int slot, int width, int height, boolean mousePressed, boolean upDown,
                               boolean attackDown, boolean useDown)
     {
         static WorldState of(final Minecraft mc)
         {
             return new WorldState(mc.player.position(), mc.player.getYRot(), mc.player.getXRot(), mc.player.getInventory().getSelectedSlot(),
-              mc.getWindow().getWidth(), mc.getWindow().getHeight(), mc.mouseHandler.isLeftPressed(), mc.options.keyUp.isDown(),
+              mc.getWindow().getWidth(), mc.getWindow().getHeight(), ((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getActiveButton() != null, mc.options.keyUp.isDown(),
               mc.options.keyAttack.isDown(), mc.options.keyUse.isDown());
         }
     }
@@ -313,7 +314,7 @@ final class HumanInputUiTests
         assertThat(after.yRot() == before.yRot() && after.xRot() == before.xRot(),
           "The camera turned: " + before.yRot() + "/" + before.xRot() + " -> " + after.yRot() + "/" + after.xRot());
         assertThat(after.slot() == before.slot(), "The hotbar slot changed: " + before.slot() + " -> " + after.slot());
-        assertThat(!after.leftPressed() && !after.upDown() && !after.attackDown() && !after.useDown(),
+        assertThat(!after.mousePressed() && !after.upDown() && !after.attackDown() && !after.useDown(),
           "A key or button counts as held: " + after);
         assertThat(after.width() == before.width() && after.height() == before.height(),
           "The framebuffer size changed: " + before.width() + "x" + before.height() + " -> " + after.width() + "x" + after.height());
@@ -432,7 +433,7 @@ final class HumanInputUiTests
         context.waitFor(mc -> mc.gui.screen() == screen, 40);
         context.getInput().setCursorPos(40, 30);
         context.waitTicks(2);
-        final double[] cursorBefore = context.computeOnClient(mc -> new double[] {mc.mouseHandler.xpos(), mc.mouseHandler.ypos()});
+        final double[] cursorBefore = context.computeOnClient(mc -> new double[] {((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getXpos(), ((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getYpos()});
         screen.received.clear();
 
         // Text pointers in pushed events must stay valid until the event is read; these few bytes are never freed on purpose.
@@ -454,7 +455,7 @@ final class HumanInputUiTests
             push(e -> e.drop().set(DROP_COMPLETE, 0, id, 500, 300, null, null));
         });
         context.waitTicks(10);
-        final double[] cursorAfter = context.computeOnClient(mc -> new double[] {mc.mouseHandler.xpos(), mc.mouseHandler.ypos()});
+        final double[] cursorAfter = context.computeOnClient(mc -> new double[] {((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getXpos(), ((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getYpos()});
         assertThat(screen.received.isEmpty(), "Real input reached the screen: " + screen.received);
         assertThat(Arrays.equals(cursorBefore, cursorAfter),
           "Real mouse movement moved the game's cursor: " + Arrays.toString(cursorBefore) + " -> " + Arrays.toString(cursorAfter));
@@ -462,7 +463,7 @@ final class HumanInputUiTests
 
         // Resizing the GUI reads the real cursor position in a normal game; in a test run the test's cursor position stays.
         context.runOnClient(Minecraft::resizeGui);
-        final double[] cursorResized = context.computeOnClient(mc -> new double[] {mc.mouseHandler.xpos(), mc.mouseHandler.ypos()});
+        final double[] cursorResized = context.computeOnClient(mc -> new double[] {((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getXpos(), ((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getYpos()});
         assertThat(Arrays.equals(cursorBefore, cursorResized),
           "Resizing the GUI took the real mouse position: " + Arrays.toString(cursorBefore) + " -> " + Arrays.toString(cursorResized));
 
@@ -477,7 +478,7 @@ final class HumanInputUiTests
         {
             assertThat(screen.got(kind), "Simulated input (" + kind + ") didn't reach the screen: " + screen.received);
         }
-        final double[] cursorMoved = context.computeOnClient(mc -> new double[] {mc.mouseHandler.xpos(), mc.mouseHandler.ypos()});
+        final double[] cursorMoved = context.computeOnClient(mc -> new double[] {((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getXpos(), ((MouseHandlerAccessor) mc.mouseHandler).minecoloniesGametest$getYpos()});
         assertThat(!Arrays.equals(cursorBefore, cursorMoved), "Simulated cursor movement didn't move the game's cursor: " + Arrays.toString(cursorMoved));
         closeScreen(context);
     }

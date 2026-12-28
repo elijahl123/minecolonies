@@ -12,10 +12,12 @@ public enum DataVersion
      * - successors match
      * - upcoming has data version = (latest data version + 1)
      */
-    UPCOMING(5023 + 1, null, null),
+    UPCOMING(5141 + 1, null, null),
 
     // FABRIC-PORT: intermediate versions between 1.21.1 and 26.3 omitted (only used for nearest-lower lookup)
-    v26_3(5023, "26.3", UPCOMING),
+    v26_4_1(5141, "26.4.1", UPCOMING),
+    v26_4(5136, "26.4", v26_4_1),
+    v26_3(5023, "26.3", v26_4),
     v1_21_1(3955, "1.21.1", v26_3),
     v1_21(3953, "1.21", v1_21_1),
     v1_20_6(3839, "1.20.6", v1_21),
