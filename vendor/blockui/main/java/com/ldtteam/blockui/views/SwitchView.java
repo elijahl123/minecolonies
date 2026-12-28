@@ -177,7 +177,7 @@ public class SwitchView extends View
 
         int newIndex = relative ? children.indexOf(currentView) + shift : shift;
         newIndex = endlessScrolling ? Math.floorMod(newIndex, getChildrenSize()) : newIndex;
-        newIndex = Mth.clamp(newIndex, 0, getChildrenSize() - 1);
+        newIndex = Math.clamp(newIndex, 0, getChildrenSize() - 1);
 
         setCurrentView(children.get(newIndex));
 

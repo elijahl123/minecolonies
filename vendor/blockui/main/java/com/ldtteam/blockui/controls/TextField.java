@@ -142,7 +142,7 @@ public class TextField extends Pane
 
     public void setCursorPosition(final int pos)
     {
-        cursorPosition = Mth.clamp(pos, 0, text.length());
+        cursorPosition = Math.clamp(pos, 0, text.length());
         setSelectionEnd(cursorPosition);
     }
 
@@ -163,7 +163,7 @@ public class TextField extends Pane
 
     public void setSelectionEnd(final int pos)
     {
-        selectionEnd = Mth.clamp(pos, 0, text.length());
+        selectionEnd = Math.clamp(pos, 0, text.length());
 
         final int internalWidth = getInternalWidth();
         if (internalWidth > 0)
@@ -190,7 +190,7 @@ public class TextField extends Pane
                 scrollOffset -= scrollOffset - selectionEnd;
             }
 
-            scrollOffset = Mth.clamp(scrollOffset, 0, text.length());
+            scrollOffset = Math.clamp(scrollOffset, 0, text.length());
         }
     }
 

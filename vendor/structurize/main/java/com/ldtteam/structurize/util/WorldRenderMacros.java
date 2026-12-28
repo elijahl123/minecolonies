@@ -12,7 +12,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -21,7 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.oit.OitPipelineSet;
@@ -1292,7 +1292,7 @@ public abstract class WorldRenderMacros
                 int color = colors.getInt(i);
                 if (alphaScale != 1.0f)
                 {
-                    color = (color & 0x00ffffff) | (Mth.clamp((int) ((color >>> 24) * alphaScale), 0, 255) << 24);
+                    color = (color & 0x00ffffff) | (Math.clamp((int) ((color >>> 24) * alphaScale), 0, 255) << 24);
                 }
                 final int overlay = overlays.getInt(i);
                 final int light = lights.getInt(i);

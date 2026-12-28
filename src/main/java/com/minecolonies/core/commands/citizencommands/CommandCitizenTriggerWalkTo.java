@@ -12,7 +12,7 @@ import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import com.minecolonies.core.entity.pathfinding.navigation.MinecoloniesAdvancedPathNavigate;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -49,7 +49,7 @@ public class CommandCitizenTriggerWalkTo implements IMCColonyOfficerCommand
     {
         final Entity sender = context.getSource().getEntity();
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
-        final ICitizenData citizenData = colony.getCitizenManager().getCivilian(IntegerArgumentType.getInteger(context, CITIZENID_ARG));
+        final ICitizenData citizenData = colony.getCitizenManager().getCivilian(IntegerArgument.getInteger(context, CITIZENID_ARG));
 
         if (citizenData == null)
         {
@@ -125,7 +125,7 @@ public class CommandCitizenTriggerWalkTo implements IMCColonyOfficerCommand
         return IMCCommand.newLiteral(getName())
             .then(IMCCommand.newLiteral("stop").executes(this::stop))
             .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgumentType.integer(1))
+                .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgument.integer(1))
                     .then(IMCCommand.newArgument(POS_ARG, Vec3Argument.vec3())
                         .executes(this::checkPreConditionAndExecute))));
     }

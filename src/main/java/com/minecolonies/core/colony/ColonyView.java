@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.storage.rendering.RenderingCache;
 import com.minecolonies.api.colony.*;
@@ -390,7 +391,7 @@ public final class ColonyView implements IColonyView
         colony.getStatisticsManager().serialize(buf, hasNewSubscribers);
         colony.getQuestManager().serialize(buf, hasNewSubscribers);
         buf.writeInt(colony.getDay());
-        buf.writeNbt(colony.getTravellingManager().serializeNBT(buf.registryAccess()));
+        buf.writeNbt(colony.getTravellingManager().serializeNBT(RegistryCompat.access(buf)));
         colony.getConnectionManager().serializeToView(buf);
         colony.getSettings().serializeToView(buf);
     }
@@ -772,7 +773,7 @@ public final class ColonyView implements IColonyView
         this.statisticManager.deserialize(buf);
         this.questManager.deserialize(buf);
         this.day = buf.readInt();
-        this.travellingManager.deserializeNBT(buf.registryAccess(), buf.readNbt());
+        this.travellingManager.deserializeNBT(RegistryCompat.access(buf), buf.readNbt());
         this.connectionManager.deserializeFromView(buf);
         this.registeredStructureManagerView.deserializeFromView(isNewSubscription, buf);
         this.settingsModule.deserialize(buf);

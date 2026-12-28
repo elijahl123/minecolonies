@@ -1,5 +1,6 @@
 package com.minecolonies.core.blocks;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.AbstractBlockMinecolonies;
 import com.minecolonies.api.blocks.interfaces.ITickableBlockMinecolonies;
 import com.minecolonies.api.colony.IColony;
@@ -68,7 +69,7 @@ public class BlockColonySign extends AbstractBlockMinecolonies<BlockColonySign> 
      */
     public BlockColonySign()
     {
-        super(Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD).strength(BLOCK_HARDNESS, RESISTANCE).noCollision());
+        super(Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(BLOCK_HARDNESS, RESISTANCE).noCollision());
         this.registerDefaultState(this.defaultBlockState().setValue(CONNECTED, false));
     }
 

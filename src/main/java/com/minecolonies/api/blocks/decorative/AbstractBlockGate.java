@@ -1,5 +1,6 @@
 package com.minecolonies.api.blocks.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.core.BlockPos;
@@ -70,7 +71,7 @@ public abstract class AbstractBlockGate extends DoorBlock implements LiquidBlock
 
     public AbstractBlockGate(final String name, final float hardness, final int maxWidth, final int maxHeight)
     {
-        super(BlockSetType.SPRUCE, Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD).strength(hardness, hardness * 5).noOcclusion());
+        super(BlockSetType.SPRUCE, Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(hardness, hardness * 5).noOcclusion());
         registerDefaultState(defaultBlockState());
         this.name = name;
         this.maxWidth = maxWidth;

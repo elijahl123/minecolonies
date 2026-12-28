@@ -11,8 +11,8 @@ import com.ldtteam.structurize.placement.structure.IStructureHandler;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -138,7 +138,7 @@ public class PasteCommand extends AbstractCommand
             return 0;
         }
 
-        final Blueprint blueprint = StructurePacks.getBlueprint(packName, path + ".blueprint", true, source.registryAccess());
+        final Blueprint blueprint = StructurePacks.getBlueprint(packName, path + ".blueprint", true, source.getServer().registryAccess());
         if (blueprint == null)
         {
             source.sendFailure(Component.translatable(NO_BLUEPRINT_MESSAGE));
@@ -172,8 +172,8 @@ public class PasteCommand extends AbstractCommand
     private static int onExecute(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
 
         return execute(context.getSource(), pos, packName, path, RotationMirror.NONE, true, context.getSource().getPlayer());
     }
@@ -181,8 +181,8 @@ public class PasteCommand extends AbstractCommand
     private static int onExecuteWithRotationAndMirror(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
 
         return execute(context.getSource(), pos, packName, path, rotMir, true, context.getSource().getPlayer());
@@ -191,10 +191,10 @@ public class PasteCommand extends AbstractCommand
     private static int onExecuteWithFull(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
-        final boolean pretty = BoolArgumentType.getBool(context, PRETTY);
+        final boolean pretty = BooleanArgument.getBool(context, PRETTY);
 
         return execute(context.getSource(), pos, packName, path, rotMir, pretty, context.getSource().getPlayer());
     }
@@ -202,10 +202,10 @@ public class PasteCommand extends AbstractCommand
     private static int onExecuteWithFullAndPlayer(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
-        final boolean pretty = BoolArgumentType.getBool(context, PRETTY);
+        final boolean pretty = BooleanArgument.getBool(context, PRETTY);
         final NameAndId profile = GameProfileArgument.getGameProfiles(context, PLAYER_NAME).stream().findFirst().orElse(null);
 
         if (profile == null)
@@ -221,12 +221,12 @@ public class PasteCommand extends AbstractCommand
     {
         return newLiteral(commandName)
           .then(newArgument(POS, BlockPosArgument.blockPos())
-            .then(newArgument(PACK_NAME, StringArgumentType.string())
-              .then(newArgument(FILE_PATH, StringArgumentType.string())
+            .then(newArgument(PACK_NAME, StringArgument.string())
+              .then(newArgument(FILE_PATH, StringArgument.string())
                 .executes(PasteCommand::onExecute)
                 .then(newArgument(ROT_MIR, EnumArgument.enumArgument(RotationMirror.class))
                   .executes(PasteCommand::onExecuteWithRotationAndMirror)
-                      .then(newArgument(PRETTY, BoolArgumentType.bool())
+                      .then(newArgument(PRETTY, BooleanArgument.bool())
                         .executes(PasteCommand::onExecuteWithFull)
                             .then(newArgument(PLAYER_NAME, GameProfileArgument.gameProfile())
                                     .executes(PasteCommand::onExecuteWithFullAndPlayer)))))));

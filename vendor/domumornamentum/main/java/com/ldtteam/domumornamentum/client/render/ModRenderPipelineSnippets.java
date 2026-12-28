@@ -4,7 +4,7 @@ import java.util.function.Supplier;
 
 import com.google.common.base.Suppliers;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 
 /**

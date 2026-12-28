@@ -206,7 +206,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
                     j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                     PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
                     PLAYER_INVENTORY_INITIAL_Y_OFFSET + newOffset + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize, INVENTORY_BAR_SIZE)
-                        + i * PLAYER_INVENTORY_OFFSET_EACH
+                        + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -218,7 +218,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
                 playerInventory, i,
                 PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
                 PLAYER_INVENTORY_HOTBAR_OFFSET + newOffset + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize,
-                    INVENTORY_BAR_SIZE)
+                    INVENTORY_BAR_SIZE), Slot.Section.HOTBAR
             ));
         }
     }
@@ -232,7 +232,7 @@ public class ContainerCitizenInventory extends AbstractContainerMenu
         final int citizenId,
         final IColony colony)
     {
-        this.addSlot(new Slot(new SimpleContainer(inventory.getArmorInSlot(equipmentSlot)), 0, INVENTORY_BAR_SIZE + 215, 23 + index * PLAYER_INVENTORY_OFFSET_EACH)
+        this.addSlot(new Slot(new SimpleContainer(inventory.getArmorInSlot(equipmentSlot)), 0, INVENTORY_BAR_SIZE + 215, 23 + index * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.EQUIPMENT)
         {
             @Override
             public void set(@NotNull final ItemStack stack)

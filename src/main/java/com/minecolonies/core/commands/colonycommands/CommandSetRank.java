@@ -1,5 +1,6 @@
 package com.minecolonies.core.commands.colonycommands;
 
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.permissions.Rank;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
@@ -7,7 +8,7 @@ import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
 import net.minecraft.server.players.NameAndId;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -49,7 +50,7 @@ public class CommandSetRank implements IMCOPCommand
             return 0;
         }
 
-        String rankName = StringArgumentType.getString(context, "rank");
+        String rankName = StringArgument.getString(context, "rank");
         if (rankName != null && rankName.contains(" "))
         {
             rankName = rankName.split(" ")[1];
@@ -92,9 +93,13 @@ public class CommandSetRank implements IMCOPCommand
         return IMCCommand.newLiteral(getName())
           .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
             .then(IMCCommand.newArgument(PLAYERNAME_ARG, GameProfileArgument.gameProfile())
-              .then(IMCCommand.newArgument("rank", StringArgumentType.greedyString())
-                .suggests((context, builder) -> {
-                    final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
+              .then(IMCCommand.newArgument("rank", StringArgument.greedyString())
+                .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
+                    final IColony colony = ColonyIdArgument.getColonyForSuggestions(context, COLONYID_ARG);
+                    if (colony == null)
+                    {
+                        return builder.buildFuture();
+                    }
 
                     for (final Rank rank : colony.getPermissions().getRanks().values())
                     {
@@ -102,7 +107,7 @@ public class CommandSetRank implements IMCOPCommand
                     }
 
                     return builder.buildFuture();
-                })
+                }))
                 .executes(this::checkPreConditionAndExecute))));
     }
 }

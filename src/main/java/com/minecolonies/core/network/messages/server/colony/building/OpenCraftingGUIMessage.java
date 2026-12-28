@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.server.colony.building;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.shim.neoforge.common.extensions.IMenuTypeExtension;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
@@ -81,7 +82,7 @@ public class OpenCraftingGUIMessage extends AbstractBuildingServerMessage<IBuild
                     {
                         return new ContainerCraftingFurnace(id, inv, building.getID(), module.getProducer().getRuntimeID());
                     }
-                }, buffer -> new RegistryFriendlyByteBuf(new FriendlyByteBuf(buffer.writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID())), buffer.registryAccess()));
+                }, buffer -> new RegistryFriendlyByteBuf(new FriendlyByteBuf(buffer.writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID())), RegistryCompat.access(buffer)));
             }
             else if (module.canLearn(ModCraftingTypes.BREWING.get()))
             {
@@ -100,7 +101,7 @@ public class OpenCraftingGUIMessage extends AbstractBuildingServerMessage<IBuild
                     {
                         return new ContainerCraftingBrewingstand(id, inv, building.getID(), module.getProducer().getRuntimeID());
                     }
-                }, buffer -> new RegistryFriendlyByteBuf(new FriendlyByteBuf(buffer.writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID())), buffer.registryAccess()));
+                }, buffer -> new RegistryFriendlyByteBuf(new FriendlyByteBuf(buffer.writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID())), RegistryCompat.access(buffer)));
             }
             else
             {
@@ -121,7 +122,7 @@ public class OpenCraftingGUIMessage extends AbstractBuildingServerMessage<IBuild
                       }
                   },
                   buffer -> new RegistryFriendlyByteBuf(
-                    new FriendlyByteBuf(buffer.writeBoolean(module.canLearn(ModCraftingTypes.LARGE_CRAFTING.get()))), buffer.registryAccess()).writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID()));
+                    new FriendlyByteBuf(buffer.writeBoolean(module.canLearn(ModCraftingTypes.LARGE_CRAFTING.get()))), RegistryCompat.access(buffer)).writeBlockPos(building.getID()).writeInt(module.getProducer().getRuntimeID()));
             }
         }
     }

@@ -3,7 +3,7 @@ package com.minecolonies.core.commands.colonycommands;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
@@ -53,7 +53,7 @@ public class CommandListColonies implements IMCCommand
     {
         if (checkPreCondition(context))
         {
-            return executeCommand(context, IntegerArgumentType.getInteger(context, START_PAGE_ARG));
+            return executeCommand(context, IntegerArgument.getInteger(context, START_PAGE_ARG));
         }
         return 0;
     }
@@ -138,6 +138,6 @@ public class CommandListColonies implements IMCCommand
     public LiteralArgumentBuilder<CommandSourceStack> build()
     {
         return IMCCommand.newLiteral(getName())
-                 .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgumentType.integer(1)).executes(this::executeWithPage)).executes(this::checkPreConditionAndExecute);
+                 .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgument.integer(1)).executes(this::executeWithPage)).executes(this::checkPreConditionAndExecute);
     }
 }

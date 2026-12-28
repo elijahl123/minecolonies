@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.crafting;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.util.constant.Constants;
@@ -30,13 +31,13 @@ public class CustomRecipeManagerMessage extends AbstractClientPlayMessage
     public CustomRecipeManagerMessage(final RegistryFriendlyByteBuf buf)
     {
         super(TYPE);
-        this.managerBuffer = new RegistryFriendlyByteBuf(buf.copy(), buf.registryAccess());
+        this.managerBuffer = new RegistryFriendlyByteBuf(buf.copy(), RegistryCompat.access(buf));
     }
 
     protected CustomRecipeManagerMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        this.managerBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), buf.registryAccess());
+        this.managerBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override

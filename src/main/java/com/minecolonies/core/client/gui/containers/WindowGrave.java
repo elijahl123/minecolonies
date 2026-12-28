@@ -3,7 +3,7 @@ package com.minecolonies.core.client.gui.containers;
 import com.minecolonies.api.inventory.container.ContainerGrave;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.resources.Identifier;

@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -245,7 +246,7 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
     {
         super.loadAdditional(valueInput);
         final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
         super.readSchematicDataFromNBT(compound);
         if (compound.contains(TAG_ROTATION_MIRROR))

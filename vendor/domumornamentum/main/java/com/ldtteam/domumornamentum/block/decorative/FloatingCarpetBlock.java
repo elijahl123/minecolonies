@@ -1,11 +1,11 @@
 package com.ldtteam.domumornamentum.block.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.ldtteam.domumornamentum.block.AbstractBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -27,7 +27,7 @@ public class FloatingCarpetBlock extends AbstractBlock<FloatingCarpetBlock>
     @SuppressWarnings("deprecation")
     public FloatingCarpetBlock(final DyeColor color, final Properties properties)
     {
-        super(properties.mapColor(MapColor.WOOL).sound(SoundType.WOOL).isRedstoneConductor((state, getter, pos) -> false).forceSolidOff().strength(0.1F));
+        super(properties.mapColor(MapColor.WOOL).sound(BlockSoundSets.WOOL).isRedstoneConductor((state, getter, pos) -> false).forceSolidOff().strength(0.1F));
         this.color = color;
     }
 

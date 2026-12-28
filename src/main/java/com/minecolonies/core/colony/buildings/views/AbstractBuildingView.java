@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.buildings.views;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.ldtteam.blockui.views.BOWindow;
@@ -410,7 +411,7 @@ public abstract class AbstractBuildingView implements IBuildingView
             final CompoundTag compound = buf.readNbt();
             if (compound != null)
             {
-                list.add(StandardFactoryController.getInstance().deserializeTag(buf.registryAccess(), compound));
+                list.add(StandardFactoryController.getInstance().deserializeTag(RegistryCompat.access(buf), compound));
             }
         }
 
@@ -418,7 +419,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         final CompoundTag compound = buf.readNbt();
         if (compound != null)
         {
-            requesterId = StandardFactoryController.getInstance().deserializeTag(buf.registryAccess(), compound);
+            requesterId = StandardFactoryController.getInstance().deserializeTag(RegistryCompat.access(buf), compound);
         }
         containerlist.clear();
         containerlist.add(getPosition());
@@ -427,7 +428,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         {
             containerlist.add(buf.readBlockPos());
         }
-        loadRequestSystemFromNBT(buf.registryAccess(), buf.readNbt());
+        loadRequestSystemFromNBT(RegistryCompat.access(buf), buf.readNbt());
         isDeconstructed = buf.readBoolean();
         isAssignmentAllowed = buf.readBoolean();
 

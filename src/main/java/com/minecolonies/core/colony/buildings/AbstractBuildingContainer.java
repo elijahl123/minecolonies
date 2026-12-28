@@ -120,7 +120,7 @@ public abstract class AbstractBuildingContainer extends AbstractSchematicProvide
     @Override
     public void alterPickUpPriority(final int value)
     {
-        this.unscaledPickUpPriority = Mth.clamp(this.unscaledPickUpPriority + value, 0, getMaxBuildingPriority(false));
+        this.unscaledPickUpPriority = Math.clamp(this.unscaledPickUpPriority + value, 0, getMaxBuildingPriority(false));
     }
 
     @Override

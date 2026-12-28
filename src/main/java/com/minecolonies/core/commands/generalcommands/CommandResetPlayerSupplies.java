@@ -4,7 +4,7 @@ import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -26,7 +26,7 @@ public class CommandResetPlayerSupplies implements IMCOPCommand
     @Override
     public int onExecute(final CommandContext<CommandSourceStack> context)
     {
-        final String username = StringArgumentType.getString(context, PLAYERNAME_ARG);
+        final String username = StringArgument.getString(context, PLAYERNAME_ARG);
         final Player player = context.getSource().getServer().getPlayerList().getPlayerByName(username);
         if (player == null)
         {
@@ -51,7 +51,7 @@ public class CommandResetPlayerSupplies implements IMCOPCommand
     @Override
     public LiteralArgumentBuilder<CommandSourceStack> build()
     {
-        return IMCCommand.newLiteral(getName()).then(IMCCommand.newArgument(PLAYERNAME_ARG, StringArgumentType.string()).executes(this::checkPreConditionAndExecute));
+        return IMCCommand.newLiteral(getName()).then(IMCCommand.newArgument(PLAYERNAME_ARG, StringArgument.string()).executes(this::checkPreConditionAndExecute));
     }
 
     /**

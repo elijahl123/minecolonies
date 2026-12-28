@@ -9,8 +9,8 @@ import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
 import com.minecolonies.core.util.ChunkDataHelper;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -42,7 +42,7 @@ public class CommandClaimChunks implements IMCOPCommand
         final Colony colony = (Colony) IColonyManager.getInstance().getColonyByWorld(colonyID, sender.level());
 
         // Range
-        final int range = IntegerArgumentType.getInteger(context, RANGE_ARG);
+        final int range = IntegerArgument.getInteger(context, RANGE_ARG);
         if (range > MineColonies.getConfig().getServer().maxColonySize.get())
         {
             MessageUtils.format(CommandTranslationConstants.COMMAND_CLAIM_TOO_LARGE, colonyID).sendTo((Player) sender);
@@ -50,7 +50,7 @@ public class CommandClaimChunks implements IMCOPCommand
         }
 
         // Added/removed
-        final boolean add = BoolArgumentType.getBool(context, ADD_ARG);
+        final boolean add = BooleanArgument.getBool(context, ADD_ARG);
         ChunkDataHelper.staticClaimInRange(colony, add, sender.blockPosition(), range, (ServerLevel) sender.level(), true);
         if (add)
         {
@@ -76,7 +76,7 @@ public class CommandClaimChunks implements IMCOPCommand
     {
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                         .then(IMCCommand.newArgument(RANGE_ARG, IntegerArgumentType.integer(0, 10))
-                                 .then(IMCCommand.newArgument(ADD_ARG, BoolArgumentType.bool()).executes(this::checkPreConditionAndExecute))));
+                         .then(IMCCommand.newArgument(RANGE_ARG, IntegerArgument.integer(0, 10))
+                                 .then(IMCCommand.newArgument(ADD_ARG, BooleanArgument.bool()).executes(this::checkPreConditionAndExecute))));
     }
 }

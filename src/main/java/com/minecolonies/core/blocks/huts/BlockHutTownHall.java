@@ -1,5 +1,6 @@
 package com.minecolonies.core.blocks.huts;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -20,7 +21,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionHand;
@@ -48,7 +48,7 @@ public class BlockHutTownHall extends AbstractBlockHut<BlockHutTownHall>
 {
     public BlockHutTownHall()
     {
-        super(Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD).strength(HARDNESS, RESISTANCE));
+        super(Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(HARDNESS, RESISTANCE));
     }
 
     /**

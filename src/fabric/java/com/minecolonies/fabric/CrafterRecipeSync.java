@@ -1,5 +1,6 @@
 package com.minecolonies.fabric;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.crafting.registry.CraftingType;
 import io.netty.buffer.Unpooled;
@@ -267,7 +268,7 @@ public final class CrafterRecipeSync
             final RecipeSerializer<Recipe<?>> serializer = (RecipeSerializer<Recipe<?>>) holder.value().getSerializer();
             buf.writeResourceKey(holder.id());
             buf.writeIdentifier(BuiltInRegistries.RECIPE_SERIALIZER.getKey(serializer));
-            final RegistryFriendlyByteBuf data = new RegistryFriendlyByteBuf(Unpooled.buffer(), buf.registryAccess());
+            final RegistryFriendlyByteBuf data = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryCompat.access(buf));
             try
             {
                 serializer.streamCodec().encode(data, holder.value());
@@ -291,7 +292,7 @@ public final class CrafterRecipeSync
             final ResourceKey<Recipe<?>> id = buf.readResourceKey(Registries.RECIPE);
             final Identifier serializerId = buf.readIdentifier();
             final int length = buf.readVarInt();
-            final RegistryFriendlyByteBuf data = new RegistryFriendlyByteBuf(buf.readSlice(length), buf.registryAccess());
+            final RegistryFriendlyByteBuf data = new RegistryFriendlyByteBuf(buf.readSlice(length), RegistryCompat.access(buf));
             final RecipeSerializer<?> serializer = BuiltInRegistries.RECIPE_SERIALIZER.getValue(serializerId);
             if (serializer == null)
             {

@@ -41,7 +41,7 @@ public class WindowTownHallDeleteAbandonColony extends AbstractWindowSkeleton
     {
         super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/townhall/windowdeleteabandoncolony.xml"));
         this.pos = pos;
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
 
         registerButton(BUTTON_CANCEL, this::close);
         registerButton(BUTTON_PICKUP_BUILDING, this::pickup);

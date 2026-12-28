@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.IMinecoloniesAPI;
@@ -37,7 +38,7 @@ public class UpdateClientWithCompatibilityMessage extends AbstractClientPlayMess
     protected UpdateClientWithCompatibilityMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        this.buffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), buf.registryAccess());
+        this.buffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override

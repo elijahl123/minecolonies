@@ -1,11 +1,12 @@
 package com.ldtteam.structurize.commands;
 
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.blueprints.v1.BlueprintUtil;
 import com.ldtteam.structurize.storage.StructurePackMeta;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.util.IOPool;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -44,7 +45,7 @@ public class UpdateSchematicPackCommand extends AbstractCommand
 
     private static int execute(CommandContext<CommandSourceStack> context)
     {
-        final String packName = StringArgumentType.getString(context, PACK_NAME);
+        final String packName = StringArgument.getString(context, PACK_NAME);
         final StructurePackMeta packMeta = StructurePacks.getStructurePack(packName);
 
         if (packMeta == null)
@@ -81,7 +82,7 @@ public class UpdateSchematicPackCommand extends AbstractCommand
 
                         if (oldDataVersion != currentDataVersion)
                         {
-                            final Blueprint blueprint = BlueprintUtil.readBlueprintFromNBT(nbt, source.registryAccess());
+                            final Blueprint blueprint = BlueprintUtil.readBlueprintFromNBT(nbt, source.getServer().registryAccess());
                             if (blueprint == null)
                             {
                                 return;
@@ -130,12 +131,12 @@ public class UpdateSchematicPackCommand extends AbstractCommand
     protected static LiteralArgumentBuilder<CommandSourceStack> build()
     {
         return newLiteral(commandName)
-            .then(newArgument(PACK_NAME, StringArgumentType.greedyString()).suggests((SuggestionProvider) (context, builder) -> {
+            .then(newArgument(PACK_NAME, StringArgument.greedyString()).suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
                 for (final var packMeta : StructurePacks.getPackMetas())
                 {
                     builder.suggest(packMeta.getName());
                 }
                 return builder.buildFuture();
-            }).executes(UpdateSchematicPackCommand::execute));
+            })).executes(UpdateSchematicPackCommand::execute));
     }
 }

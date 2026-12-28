@@ -778,7 +778,7 @@ public class EventHandler
         final double lastTickMs = event.getServer().getTickTimesNanos()[event.getServer().getTickCount() % 100] * 1.0E-6D;
         if (lastTickMs > 50)
         {
-            TickRateStateMachine.slownessFactor = Mth.clamp(lastTickMs / 50, 1.0D, 5.0D);
+            TickRateStateMachine.slownessFactor = Math.clamp(lastTickMs / 50, 1.0D, 5.0D);
         } else
         {
             TickRateStateMachine.slownessFactor = 1.0D;

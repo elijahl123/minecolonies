@@ -1,9 +1,9 @@
 package com.ldtteam.domumornamentum.client.render;
 
-import static net.minecraft.client.renderer.RenderPipelines.LINES_SNIPPET;
-import static net.minecraft.client.renderer.RenderPipelines.DEBUG_FILLED_SNIPPET;
-import static net.minecraft.client.renderer.RenderPipelines.ENTITY_SNIPPET;
-import static net.minecraft.client.renderer.RenderPipelines.BLOCK_SNIPPET;
+import static net.minecraft.client.renderer.pipeline.RenderPipelines.LINES_SNIPPET;
+import static net.minecraft.client.renderer.pipeline.RenderPipelines.DEBUG_FILLED_SNIPPET;
+import static net.minecraft.client.renderer.pipeline.RenderPipelines.ENTITY_SNIPPET;
+import static net.minecraft.client.renderer.pipeline.RenderPipelines.BLOCK_SNIPPET;
 
 import java.util.function.Supplier;
 
@@ -11,13 +11,13 @@ import com.google.common.base.Suppliers;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.BindGroupLayouts;
 
 import com.ldtteam.domumornamentum.util.Constants;
 
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 /**

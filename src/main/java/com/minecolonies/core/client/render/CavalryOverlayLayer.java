@@ -40,9 +40,9 @@ public class CavalryOverlayLayer extends RenderLayer<HorseRenderState, HorseMode
     {
         float threshold = cavhorse.getMaxHealth() * CavalryHorseEntity.COMBAT_READINESS_THRESHOLD;
         float cooldown = Math.max(0f, cavhorse.getAnimalDataView() == null ? 0 : cavhorse.getAnimalDataView().getCombatCooldown());
-        float readiness = Mth.clamp(1.0f - (cooldown / Math.max(0.001f, threshold)), 0f, 1f);
+        float readiness = Math.clamp(1.0f - (cooldown / Math.max(0.001f, threshold)), 0f, 1f);
 
-        return Mth.clamp((int) Math.floor(readiness * 5f + 0.0001f), 0, 5);
+        return Math.clamp((int) Math.floor(readiness * 5f + 0.0001f), 0, 5);
     }
 
     /**

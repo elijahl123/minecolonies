@@ -56,7 +56,7 @@ public class UpdateSchematicsCommand extends AbstractCommand
         {
             try (final Stream<Path> paths = Files.list(gameFolder.resolve("input")))
             {
-                paths.forEach(element -> update(element, gameFolder.resolve("input"), gameFolder.resolve("output"), command.getSource().registryAccess()));
+                paths.forEach(element -> update(element, gameFolder.resolve("input"), gameFolder.resolve("output"), command.getSource().getServer().registryAccess()));
             }
         }
         catch (IOException e)

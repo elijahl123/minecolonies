@@ -86,7 +86,7 @@ public abstract class AbstractBlockMinecoloniesConstructionTape<B extends Abstra
     @Override
     public FluidState getFluidState(final BlockState state)
     {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
     }
 
     protected VoxelShape[] makeShapes(float nodeWidth, float limbWidth, float nodeHeight, float limbBase, float limbTop)

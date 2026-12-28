@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.ldtteam.structurize.storage.StructurePacks;
@@ -53,7 +54,7 @@ public class SaveStructureNBTMessage extends AbstractClientPlayMessage
     protected SaveStructureNBTMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        final RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf), buf.registryAccess());
+        final RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf), RegistryCompat.access(buf));
         CompoundTag compoundNBT = null;
         String fileName = null;
         try (ByteBufInputStream stream = new ByteBufInputStream(buffer))
@@ -81,7 +82,7 @@ public class SaveStructureNBTMessage extends AbstractClientPlayMessage
         wrapperCompound.putString(TAG_MILLIS, fileName);
         wrapperCompound.put(TAG_SCHEMATIC, compoundNBT);
 
-        final RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf), buf.registryAccess());
+        final RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf), RegistryCompat.access(buf));
         try (ByteBufOutputStream stream = new ByteBufOutputStream(buffer))
         {
             NbtIo.writeCompressed(wrapperCompound, stream);

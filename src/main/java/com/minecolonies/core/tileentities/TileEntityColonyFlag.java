@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
@@ -65,7 +66,7 @@ public class TileEntityColonyFlag extends BlockEntity
     {
         super.loadAdditional(valueInput);
         final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
 
         if (compound.contains(TAG_BANNER_PATTERNS))

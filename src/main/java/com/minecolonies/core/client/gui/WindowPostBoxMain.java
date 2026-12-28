@@ -233,7 +233,7 @@ public class WindowPostBoxMain extends AbstractWindowSkeleton
                 view.getIconResourceLocation(),
                 Optional.ofNullable(view.getDesc()).map(Component::copy).orElse(null),
                 button -> {
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
                     view.getWindow().open();
                 });
         }

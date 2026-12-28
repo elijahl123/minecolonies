@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.util.constant.Constants;
@@ -31,13 +32,13 @@ public class GlobalQuestSyncMessage extends AbstractClientPlayMessage
     public GlobalQuestSyncMessage(final RegistryFriendlyByteBuf buf)
     {
         super(TYPE);
-        this.questBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), buf.registryAccess());
+        this.questBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), RegistryCompat.access(buf));
     }
 
     protected GlobalQuestSyncMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        questBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), buf.registryAccess());
+        questBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), RegistryCompat.access(buf));
     }
 
     @Override

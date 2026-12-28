@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePackMeta;
@@ -348,7 +349,7 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     {
         super.loadAdditional(valueInput);
         final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
         if (compound.contains(TAG_COLONY))
         {

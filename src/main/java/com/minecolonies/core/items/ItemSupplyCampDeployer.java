@@ -148,7 +148,7 @@ public class ItemSupplyCampDeployer extends AbstractItemMinecolonies implements 
         final BlockPos zeroPos = pos.subtract(blueprint.getPrimaryBlockOffset());
         final int sizeX = blueprint.getSizeX();
         final int sizeZ = blueprint.getSizeZ();
-        final int groundHeight = Mth.clamp(BlueprintTagUtils.getNumberOfGroundLevels(blueprint, 1) - 1, 0, blueprint.getSizeY() - 1);
+        final int groundHeight = Math.clamp(BlueprintTagUtils.getNumberOfGroundLevels(blueprint, 1) - 1, 0, blueprint.getSizeY() - 1);
         final int groundLevel = zeroPos.getY() + groundHeight;
 
         final List<PlacementError> needsAirAbove = new ArrayList<>();

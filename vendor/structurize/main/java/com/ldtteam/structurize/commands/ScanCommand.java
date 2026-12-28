@@ -6,7 +6,7 @@ import com.ldtteam.structurize.storage.rendering.types.BoxPreviewData;
 import com.ldtteam.structurize.util.ScanToolData;
 import net.minecraft.server.players.NameAndId;
 import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -137,7 +137,7 @@ public class ScanCommand extends AbstractCommand
         final BlockPos from = BlockPosArgument.getSpawnablePos(context, POS1);
         final BlockPos to = BlockPosArgument.getSpawnablePos(context, POS2);
         NameAndId profile = GameProfileArgument.getGameProfiles(context, PLAYER_NAME).stream().findFirst().orElse(null);
-        String name = StringArgumentType.getString(context, FILE_NAME);
+        String name = StringArgument.getString(context, FILE_NAME);
         return execute(context.getSource(), from, to, Optional.empty(), profile, name);
     }
 
@@ -147,7 +147,7 @@ public class ScanCommand extends AbstractCommand
         final BlockPos to = BlockPosArgument.getSpawnablePos(context, POS2);
         final BlockPos anchorPos = BlockPosArgument.getSpawnablePos(context, ANCHOR_POS);
         NameAndId profile = GameProfileArgument.getGameProfiles(context, PLAYER_NAME).stream().findFirst().orElse(null);
-        String name = StringArgumentType.getString(context, FILE_NAME);
+        String name = StringArgument.getString(context, FILE_NAME);
         return execute(context.getSource(), from, to, Optional.of(anchorPos), profile, name);
     }
 
@@ -161,7 +161,7 @@ public class ScanCommand extends AbstractCommand
                                         .executes(ScanCommand::onExecuteWithAnchor))
                                 .then(newArgument(PLAYER_NAME, GameProfileArgument.gameProfile())
                                         .executes(ScanCommand::onExecuteWithPlayerName)
-                                        .then(newArgument(FILE_NAME, StringArgumentType.string())
+                                        .then(newArgument(FILE_NAME, StringArgument.string())
                                                 .executes(ScanCommand::onExecuteWithPlayerNameAndFileName)
                                                 .then(newArgument(ANCHOR_POS, BlockPosArgument.blockPos())
                                                         .executes(ScanCommand::onExecuteWithPlayerNameAndFileNameAndAnchorPos))))));

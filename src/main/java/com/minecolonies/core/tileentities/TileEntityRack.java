@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.common.collect.ImmutableList;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.domumornamentum.client.model.properties.ModProperties;
@@ -403,7 +404,7 @@ public class TileEntityRack extends AbstractTileEntityRack implements IMateriall
     {
         super.loadAdditional(valueInput);
         final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
         if (compound.contains(TAG_SIZE))
         {

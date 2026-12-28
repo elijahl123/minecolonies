@@ -244,7 +244,7 @@ public class DOStairBlock extends Block implements SimpleWaterloggedBlock
     @Override
     public @NonNull FluidState getFluidState(BlockState p_56969_)
     {
-        return p_56969_.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(p_56969_);
+        return p_56969_.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(p_56969_);
     }
 
     @Override

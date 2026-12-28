@@ -1,5 +1,6 @@
 package com.minecolonies.core.datalistener;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -79,7 +80,7 @@ public class QuestJsonListener extends RegistryAwareJsonReloadListener
         {
             globalJsonElementMap.put(byteBuf.readIdentifier(), GSON.fromJson(new String(byteBuf.readByteArray()), JsonObject.class));
         }
-        apply(byteBuf.registryAccess(), globalJsonElementMap);
+        apply(RegistryCompat.access(byteBuf), globalJsonElementMap);
     }
 
     @Override

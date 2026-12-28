@@ -64,7 +64,7 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
     public void setPage(final boolean relative, final int page)
     {
         super.setPage(relative, page);
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
     }
 
     /**

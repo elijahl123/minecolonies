@@ -102,7 +102,7 @@ public final class Parsers
                     return null;
 
                 final int value = Integer.parseInt(m.group(1));
-                return m.group(2) != null && m.group(2).equals("%") ? total * Mth.clamp(value, 0, 100) / 100 : value;
+                return m.group(2) != null && m.group(2).equals("%") ? total * Math.clamp(value, 0, 100) / 100 : value;
             }
             catch (final NumberFormatException | IndexOutOfBoundsException | IllegalStateException ex)
             {

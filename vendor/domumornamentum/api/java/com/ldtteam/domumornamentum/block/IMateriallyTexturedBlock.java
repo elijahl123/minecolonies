@@ -1,5 +1,7 @@
 package com.ldtteam.domumornamentum.block;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import java.util.Optional;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.domumornamentum.entity.block.IMateriallyTexturedBlockEntity;
 import com.ldtteam.domumornamentum.util.QuadFunction;
@@ -15,7 +17,6 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -116,11 +117,11 @@ public interface IMateriallyTexturedBlock
      * lookups for step, fall, place, hit and break sounds call this through
      * {@code com.ldtteam.domumornamentum.fabric.MaterialSoundTypes} (mixins in {@code com.ldtteam.domumornamentum.fabric.mixin}).
      */
-    default SoundType getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+    default Optional<Holder<BlockSoundSet>> getSoundType(BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
         return getDOSoundType((s, l, p, e) -> s.getSoundType(), state, level, pos, entity);
     }
 
-    default SoundType getDOSoundType(final QuadFunction<BlockState, LevelReader, BlockPos, Entity, SoundType> inputFunction, BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
+    default Optional<Holder<BlockSoundSet>> getDOSoundType(final QuadFunction<BlockState, LevelReader, BlockPos, Entity, Optional<Holder<BlockSoundSet>>> inputFunction, BlockState state, LevelReader level, BlockPos pos, @Nullable Entity entity) {
         BlockEntity be = level.getBlockEntity(pos);
         if (be instanceof IMateriallyTexturedBlockEntity mtbe) {
             if (getMainComponent() == null)

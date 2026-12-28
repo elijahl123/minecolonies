@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.buildings;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
@@ -710,15 +711,15 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
         buf.writeInt(getClaimRadius(getBuildingLevel()));
 
         final CompoundTag requestSystemCompound = new CompoundTag();
-        writeRequestSystemToNBT(buf.registryAccess(), requestSystemCompound);
+        writeRequestSystemToNBT(RegistryCompat.access(buf), requestSystemCompound);
 
         final ImmutableCollection<IRequestResolver<?>> resolvers = getResolvers();
         buf.writeInt(resolvers.size());
         for (final IRequestResolver<?> resolver : resolvers)
         {
-            buf.writeNbt(StandardFactoryController.getInstance().serializeTag(buf.registryAccess(), resolver.getId()));
+            buf.writeNbt(StandardFactoryController.getInstance().serializeTag(RegistryCompat.access(buf), resolver.getId()));
         }
-        buf.writeNbt(StandardFactoryController.getInstance().serializeTag(buf.registryAccess(), getId()));
+        buf.writeNbt(StandardFactoryController.getInstance().serializeTag(RegistryCompat.access(buf), getId()));
         buf.writeInt(containerList.size());
         for (BlockPos blockPos : containerList)
         {

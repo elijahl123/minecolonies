@@ -220,12 +220,12 @@ public class ZoomDragView extends View
 
     public void setScrollY(final double offset)
     {
-        scrollY = Mth.clamp(offset, 0, getMaxScrollY());
+        scrollY = Math.clamp(offset, 0, getMaxScrollY());
     }
 
     public void setScrollX(final double offset)
     {
-        scrollX = Mth.clamp(offset, 0, getMaxScrollX());
+        scrollX = Math.clamp(offset, 0, getMaxScrollX());
     }
 
     @Override
@@ -261,7 +261,7 @@ public class ZoomDragView extends View
                 scale = rounded;
             }
 
-            scale = Mth.clamp(scale, minScale, maxScale);
+            scale = Math.clamp(scale, minScale, maxScale);
             setScrollX(oldX * scale - childX);
             setScrollY(oldY * scale - childY);
             return true;
@@ -403,7 +403,7 @@ public class ZoomDragView extends View
      */
     public void setScaleRaw(final double scale)
     {
-        this.scale = Mth.clamp(scale, minScale, maxScale);
+        this.scale = Math.clamp(scale, minScale, maxScale);
     }
 
     public double getScale()

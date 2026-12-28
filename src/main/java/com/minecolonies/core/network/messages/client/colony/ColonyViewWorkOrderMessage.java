@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColonyManager;
@@ -56,7 +57,7 @@ public class ColonyViewWorkOrderMessage extends AbstractClientPlayMessage
         super(buf, type);
         colonyId = buf.readInt();
         dimension = ResourceKey.create(Registries.DIMENSION, Identifier.parse(buf.readUtf(32767)));
-        this.workOrderBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), buf.registryAccess());
+        this.workOrderBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override

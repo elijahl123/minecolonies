@@ -52,7 +52,7 @@ public class JobSawmill extends AbstractJobCrafter<EntityAIWorkSawmill, JobSawmi
         }
         else
         {
-            worker.queueSound(SoundEvents.BAMBOO_HIT, blockPos, 5, 1);
+            worker.queueSound(SoundEvents.BAMBOO.hitSound().orElseThrow().value(), blockPos, 5, 1);
         }
     }
 }

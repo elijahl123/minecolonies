@@ -4,7 +4,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.savedata.IServerColonySaveData;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -53,7 +53,7 @@ public class CommandPruneWorld implements IMCOPCommand
             return 0;
         }
 
-        return tryPrune(context, IntegerArgumentType.getInteger(context, COMMAND_STAGE));
+        return tryPrune(context, IntegerArgument.getInteger(context, COMMAND_STAGE));
     }
 
     /**
@@ -71,7 +71,7 @@ public class CommandPruneWorld implements IMCOPCommand
             return 0;
         }
 
-        final int radius = IntegerArgumentType.getInteger(context, RADIUS_ARG);
+        final int radius = IntegerArgument.getInteger(context, RADIUS_ARG);
 
         int deleteCount = 0;
 
@@ -167,9 +167,9 @@ public class CommandPruneWorld implements IMCOPCommand
     public LiteralArgumentBuilder<CommandSourceStack> build()
     {
         return IMCCommand.newLiteral(getName())
-                 .then(IMCCommand.newArgument(COMMAND_STAGE, IntegerArgumentType.integer(1))
+                 .then(IMCCommand.newArgument(COMMAND_STAGE, IntegerArgument.integer(1))
                          .executes(this::executeWithPage)
-                         .then(IMCCommand.newArgument(RADIUS_ARG, IntegerArgumentType.integer(100, 5000)).executes(this::executeWithPage)))
+                         .then(IMCCommand.newArgument(RADIUS_ARG, IntegerArgument.integer(100, 5000)).executes(this::executeWithPage)))
                  .executes(this::checkPreConditionAndExecute);
     }
 }

@@ -37,6 +37,6 @@ public class JobStonemason extends AbstractJobCrafter<EntityAIWorkStonemason, Jo
     @Override
     public void playSound(final BlockPos blockPos, final EntityCitizen worker)
     {
-        worker.queueSound(SoundEvents.DEEPSLATE_TILES_HIT, blockPos, 5, 1, 1.0f, 2.0f);
+        worker.queueSound(SoundEvents.DEEPSLATE_TILES.hitSound().orElseThrow().value(), blockPos, 5, 1, 1.0f, 2.0f);
     }
 }

@@ -27,7 +27,7 @@ public class WindowTownHallCantCreateColony extends AbstractWindowSkeleton
     public WindowTownHallCantCreateColony(final BlockPos pos, final MutableComponent warningMsg, final boolean displayConfigTooltip)
     {
         super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/townhall/windowcantfoundcolony.xml"));
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
         this.pos = pos;
         registerButton(BUTTON_CANCEL, this::close);
         registerButton(BUTTON_PICKUP_BUILDING, this::pickup);

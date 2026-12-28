@@ -49,7 +49,7 @@ public class JobChef extends AbstractJobCrafter<EntityAIWorkChef, JobChef>
         worker.queueSound(SoundEvents.FIRE_AMBIENT, blockPos, 5, 0);
         if (worker.getRandom().nextBoolean())
         {
-            worker.queueSound(SoundEvents.COPPER_HIT, blockPos, 5, 0);
+            worker.queueSound(SoundEvents.COPPER.hitSound().orElseThrow().value(), blockPos, 5, 0);
         }
     }
 }

@@ -269,8 +269,8 @@ public class ButtonImage extends Button
      */
     public void setTextOffset(final int textOffsetX, final int textOffsetY)
     {
-        this.textOffsetX = Mth.clamp(textOffsetX, 0, width);
-        this.textOffsetY = Mth.clamp(textOffsetY, 0, height);
+        this.textOffsetX = Math.clamp(textOffsetX, 0, width);
+        this.textOffsetY = Math.clamp(textOffsetY, 0, height);
     }
 
     /**
@@ -282,8 +282,8 @@ public class ButtonImage extends Button
      */
     public void setTextRenderBox(final int textWidth, final int textHeight)
     {
-        this.textWidth = Mth.clamp(textWidth, 0, width - textOffsetX);
-        this.textHeight = Mth.clamp(textHeight, 0, height - textOffsetY);
+        this.textWidth = Math.clamp(textWidth, 0, width - textOffsetX);
+        this.textHeight = Math.clamp(textHeight, 0, height - textOffsetY);
         recalcTextRendering();
     }
 }

@@ -108,7 +108,7 @@ public class TileEntityEnchanterRenderer implements BlockEntityRenderer<TileEnti
         matrixStack.rotate(Axis.ZP.rotationDegrees(80.0F));
         float flipA = Mth.frac(state.pageFlip + 0.25F) * 1.6F - 0.3F;
         float flipB = Mth.frac(state.pageFlip + 0.75F) * 1.6F - 0.3F;
-        final BookModel.State bookState = BookModel.State.forAnimation(state.tick, Mth.clamp(flipA, 0.0F, 1.0F), Mth.clamp(flipB, 0.0F, 1.0F), state.bookSpread);
+        final BookModel.State bookState = BookModel.State.forAnimation(state.tick, Math.clamp(flipA, 0.0F, 1.0F), Math.clamp(flipB, 0.0F, 1.0F), state.bookSpread);
         submitNodeCollector.submitModel(this.modelBook, bookState, matrixStack, state.lightCoords, OverlayTexture.NO_OVERLAY, -1, TEXTURE_BOOK, this.sprites, 0);
         matrixStack.popPose();
     }

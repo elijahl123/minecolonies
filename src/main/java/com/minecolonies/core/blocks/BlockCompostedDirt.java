@@ -1,12 +1,12 @@
 package com.minecolonies.core.blocks;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.AbstractBlockMinecolonies;
 import com.minecolonies.api.blocks.interfaces.ITickableBlockMinecolonies;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.tileentities.TileEntityCompostedDirt;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
@@ -35,7 +35,7 @@ public class BlockCompostedDirt extends AbstractBlockMinecolonies<BlockComposted
      */
     public BlockCompostedDirt()
     {
-        super(Properties.of().mapColor(MapColor.DIRT).sound(SoundType.ROOTED_DIRT).strength(BLOCK_HARDNESS, RESISTANCE).sound(SoundType.GRAVEL));
+        super(Properties.of().mapColor(MapColor.DIRT).sound(BlockSoundSets.ROOTED_DIRT).strength(BLOCK_HARDNESS, RESISTANCE).sound(BlockSoundSets.GRAVEL));
     }
 
     @Override

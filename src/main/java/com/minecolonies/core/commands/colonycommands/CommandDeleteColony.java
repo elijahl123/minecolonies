@@ -1,5 +1,7 @@
 package com.minecolonies.core.commands.colonycommands;
 
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
@@ -10,7 +12,7 @@ import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.util.BackUpHelper;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -18,8 +20,6 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -56,7 +56,7 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
                          .executes(this::executeGuidedBuildingAsk)
                          .then(IMCCommand.newArgument(DELETE_BUILDINGS_ARG, DeleteBuildingsArgumentType.argument())
                                  .executes(this::executeGuidedConfirm)
-                                 .then(IMCCommand.newArgument(CONFIRM_ARG, BoolArgumentType.bool())
+                                 .then(IMCCommand.newArgument(CONFIRM_ARG, BooleanArgument.bool())
                                          .executes(this::checkPreConditionAndExecute))));
     }
 
@@ -134,7 +134,7 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
         final Component confirmButton = braceButtonComponent(Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_FINAL_HERE).setStyle(buttonStyle));
 
         Component deleteBuildingsComponent = Component.empty();
-        if (BoolArgumentType.getBool(context, DELETE_BUILDINGS_ARG))
+        if (BooleanArgument.getBool(context, DELETE_BUILDINGS_ARG))
         {
             deleteBuildingsComponent = Component.translatableEscape(COMMAND_COLONY_DELETE_CONFIRM_FINAL_BUILDING).append(" ").setStyle(Style.EMPTY.withBold(true));
         }
@@ -161,8 +161,8 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
     {
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
 
-        final boolean deleteBuildings = BoolArgumentType.getBool(context, DELETE_BUILDINGS_ARG);
-        final boolean confirmation = BoolArgumentType.getBool(context, CONFIRM_ARG);
+        final boolean deleteBuildings = BooleanArgument.getBool(context, DELETE_BUILDINGS_ARG);
+        final boolean confirmation = BooleanArgument.getBool(context, CONFIRM_ARG);
 
         if (!confirmation)
         {
@@ -184,22 +184,31 @@ public class CommandDeleteColony implements IMCColonyOfficerCommand
         return COMMAND_NAME;
     }
 
-    public static class DeleteBuildingsArgumentType implements ArgumentType<Boolean>
+    public static class DeleteBuildingsArgumentType implements SerializableArgument.ContextFree<Boolean>
     {
+        private static final DeleteBuildingsArgumentType INSTANCE = new DeleteBuildingsArgumentType();
+        public static final SerializableArgument.Type<DeleteBuildingsArgumentType> TYPE = SerializableArgument.singletonType(INSTANCE);
+
         // FABRIC-PORT: the argument type info is registered in ModArgumentTypes#register.
-        public static DeleteBuildingsArgumentType argument()
+        public static ArgumentType<Boolean> argument()
         {
-            return new DeleteBuildingsArgumentType();
+            return INSTANCE.toBrigadier();
+        }
+
+        @Override
+        public SerializableArgument.Type<DeleteBuildingsArgumentType> type()
+        {
+            return TYPE;
         }
 
         @Override
         public Boolean parse(final StringReader reader) throws CommandSyntaxException
         {
-            return BoolArgumentType.bool().parse(reader);
+            return reader.readBoolean();
         }
 
         @Override
-        public CompletableFuture<Suggestions> listSuggestions(final CommandContext context, final SuggestionsBuilder builder)
+        public CompletableFuture<Suggestions> listSuggestions(final CommandContext<? extends SuggestionContext> context, final SuggestionsBuilder builder)
         {
             if ("true".startsWith(builder.getRemainingLowerCase()))
             {

@@ -181,8 +181,8 @@ public final class RetexturingHandler {
         for (int vertexIndex = 0; vertexIndex < BakedQuad.VERTEX_COUNT; vertexIndex++) {
             final long packed = shape.packedUV(vertexIndex);
             //Normalize within the shape sprite's atlas bounds, then map onto the full target sprite.
-            final float u = uDelta > 0 ? Mth.clamp((UVPair.unpackU(packed) - minU) / uDelta, 0f, 1f) : 0.5f;
-            final float v = vDelta > 0 ? Mth.clamp((UVPair.unpackV(packed) - minV) / vDelta, 0f, 1f) : 0.5f;
+            final float u = uDelta > 0 ? Math.clamp((UVPair.unpackU(packed) - minU) / uDelta, 0f, 1f) : 0.5f;
+            final float v = vDelta > 0 ? Math.clamp((UVPair.unpackV(packed) - minV) / vDelta, 0f, 1f) : 0.5f;
 
             uvs[vertexIndex] = UVPair.pack(targetSprite.getU(u), targetSprite.getV(v));
         }

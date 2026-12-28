@@ -10,7 +10,7 @@ import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCColonyOfficerCommand;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -40,7 +40,7 @@ public class CommandCitizenInfo implements IMCColonyOfficerCommand
     public int onExecute(final CommandContext<CommandSourceStack> context)
     {
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
-        final ICitizenData citizenData = colony.getCitizenManager().getCivilian(IntegerArgumentType.getInteger(context, CITIZENID_ARG));
+        final ICitizenData citizenData = colony.getCitizenManager().getCivilian(IntegerArgument.getInteger(context, CITIZENID_ARG));
 
         if (citizenData == null)
         {
@@ -174,6 +174,6 @@ public class CommandCitizenInfo implements IMCColonyOfficerCommand
     {
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                         .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgumentType.integer(1)).executes(this::checkPreConditionAndExecute)));
+                         .then(IMCCommand.newArgument(CITIZENID_ARG, IntegerArgument.integer(1)).executes(this::checkPreConditionAndExecute)));
     }
 }

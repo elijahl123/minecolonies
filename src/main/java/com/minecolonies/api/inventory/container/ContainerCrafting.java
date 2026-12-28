@@ -136,7 +136,7 @@ public class ContainerCrafting extends AbstractContainerMenu
         {
             for (int j = 0; j < craftMatrix.getHeight(); ++j)
             {
-                this.addSlot(new Slot(this.craftMatrix, j + i * (complete ? 3 : 2), X_OFFSET_CRAFTING + j * INVENTORY_OFFSET_EACH, Y_OFFSET_CRAFTING + i * INVENTORY_OFFSET_EACH)
+                this.addSlot(new Slot(this.craftMatrix, j + i * (complete ? 3 : 2), X_OFFSET_CRAFTING + j * INVENTORY_OFFSET_EACH, Y_OFFSET_CRAFTING + i * INVENTORY_OFFSET_EACH, Slot.Section.INPUT)
                 {
                     @Override
                     public int getMaxStackSize()
@@ -177,7 +177,7 @@ public class ContainerCrafting extends AbstractContainerMenu
                   inv,
                   j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                   PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
-                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH
+                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -187,7 +187,7 @@ public class ContainerCrafting extends AbstractContainerMenu
             addSlot(new Slot(
               inv, i,
               PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
-              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING
+              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING, Slot.Section.HOTBAR
             ));
         }
 

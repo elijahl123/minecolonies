@@ -51,6 +51,6 @@ public class JobSifter extends AbstractJobCrafter<EntityAIWorkSifter, JobSifter>
     @Override
     public void playSound(final BlockPos blockPos, final EntityCitizen worker)
     {
-        worker.queueSound(SoundEvents.NETHER_BRICKS_HIT, blockPos, 1, 9);
+        worker.queueSound(SoundEvents.NETHER_BRICKS.hitSound().orElseThrow().value(), blockPos, 1, 9);
     }
 }

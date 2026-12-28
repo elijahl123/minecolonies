@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.tileentities.AbstractTileEntityScarecrow;
@@ -94,7 +95,7 @@ public class TileEntityScarecrow extends AbstractTileEntityScarecrow
     {
         super.loadAdditional(valueInput);
         final CompoundTag compoundTag = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
         if (compoundTag.contains(TAG_RADIUS))
         {

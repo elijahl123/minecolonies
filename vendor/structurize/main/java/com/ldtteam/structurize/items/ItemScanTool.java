@@ -1,5 +1,7 @@
 package com.ldtteam.structurize.items;
 
+import net.minecraft.commands.ParseContext;
+import net.minecraft.commands.Commands;
 import com.ldtteam.structurize.Structurize;
 import com.ldtteam.structurize.api.BlockPosUtil;
 import com.ldtteam.structurize.api.Utils;
@@ -21,7 +23,7 @@ import com.ldtteam.structurize.util.ScanToolData;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
@@ -401,26 +403,21 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
                                     @NotNull final CommandBlockEntity command,
                                     final boolean ctrlKey)
     {
-        final StringReader reader = new StringReader(command.getCommandBlock().getCommand());
-        if (reader.canRead() && reader.peek() == '/') { reader.read(); }
-
-        final CommandDispatcher<CommandSourceStack> dispatcher = player.level().getServer().getCommands().getDispatcher();
-        final ParseResults<CommandSourceStack> parsed = dispatcher.parse(reader, command.getCommandBlock().createCommandSourceStack(player.level(), CommandSource.NULL));
-        if (parsed.getReader().canRead() || parsed.getContext().getNodes().size() < 4
-                || !parsed.getContext().getNodes().get(0).getNode().getName().equals(MOD_ID)
-                || !parsed.getContext().getNodes().get(1).getNode().getName().equals(ScanCommand.NAME))
+        final CommandContext<CommandSourceStack> cmdContext = parseCommand(player, command);
+        if (cmdContext == null || cmdContext.getNodes().size() < 4
+                || !cmdContext.getNodes().get(0).getNode().getName().equals(MOD_ID)
+                || !cmdContext.getNodes().get(1).getNode().getName().equals(ScanCommand.NAME))
         {
             player.sendSystemMessage(Component.translatable("com.ldtteam.structurize.gui.scantool.copy.notscan"));
             return;
         }
 
-        final CommandContext<CommandSourceStack> cmdContext = parsed.getContext().build(parsed.getReader().getString());
         try
         {
             final BlockPos from = BlockPosArgument.getSpawnablePos(cmdContext, ScanCommand.POS1);
             final BlockPos to = BlockPosArgument.getSpawnablePos(cmdContext, ScanCommand.POS2);
             final Optional<BlockPos> anchor;
-            if (parsed.getContext().getArguments().containsKey(ScanCommand.ANCHOR_POS))
+            if (hasArgument(cmdContext, ScanCommand.ANCHOR_POS))
             {
                 anchor = Optional.of(BlockPosArgument.getSpawnablePos(cmdContext, ScanCommand.ANCHOR_POS));
             }
@@ -429,9 +426,9 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
                 anchor = Optional.empty();
             }
             final String name;
-            if (parsed.getContext().getArguments().containsKey(ScanCommand.FILE_NAME))
+            if (hasArgument(cmdContext, ScanCommand.FILE_NAME))
             {
-                name = StringArgumentType.getString(cmdContext, ScanCommand.FILE_NAME);
+                name = StringArgument.getString(cmdContext, ScanCommand.FILE_NAME);
             }
             else
             {
@@ -450,6 +447,30 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
         {
             player.sendSystemMessage(Component.translatable("com.ldtteam.structurize.gui.scantool.copy.notscan"));
         }
+    }
+
+    /**
+     * Parses the command of a command block.
+     * @return the parsed command, or null if it isn't a complete, valid command.
+     */
+    @Nullable
+    private static CommandContext<CommandSourceStack> parseCommand(@NotNull final ServerPlayer player, @NotNull final CommandBlockEntity command)
+    {
+        final CommandSourceStack source = command.getCommandBlock().createCommandSourceStack(player.level(), CommandSource.NULL);
+        final String text = Commands.trimOptionalPrefix(command.getCommandBlock().getCommand());
+        try
+        {
+            return player.level().getServer().getCommands().parseBox().parse(text, ParseContext.of(source)).unpack().getTopContext().copyFor(source);
+        }
+        catch (final CommandSyntaxException e)
+        {
+            return null;
+        }
+    }
+
+    private static boolean hasArgument(@NotNull final CommandContext<CommandSourceStack> context, @NotNull final String name)
+    {
+        return context.getNodes().stream().anyMatch(node -> node.getNode().getName().equals(name));
     }
 
     /**
@@ -487,15 +508,10 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
         }
         else if (!ctrlKey)
         {
-            final StringReader reader = new StringReader(command.getCommandBlock().getCommand());
-            if (reader.canRead() && reader.peek() == '/') { reader.read(); }
-
-            final CommandDispatcher<CommandSourceStack> dispatcher = player.level().getServer().getCommands().getDispatcher();
-            final ParseResults<CommandSourceStack> parsed = dispatcher.parse(reader, command.getCommandBlock().createCommandSourceStack(player.level(), CommandSource.NULL));
-            if (parsed.getContext().getArguments().containsKey(ScanCommand.FILE_NAME))
+            final CommandContext<CommandSourceStack> cmdContext = parseCommand(player, command);
+            if (cmdContext != null && hasArgument(cmdContext, ScanCommand.FILE_NAME))
             {
-                final CommandContext<CommandSourceStack> cmdContext = parsed.getContext().build(parsed.getReader().getString());
-                final String currentName = StringArgumentType.getString(cmdContext, ScanCommand.FILE_NAME);
+                final String currentName = StringArgument.getString(cmdContext, ScanCommand.FILE_NAME);
                 if (!currentName.equals(slot.name()))
                 {
                     player.sendSystemMessage(Component.translatable("com.ldtteam.structurize.gui.scantool.paste.different", slot.name(), currentName));
@@ -600,10 +616,9 @@ public class ItemScanTool extends AbstractItemWithPosSelector implements IScroll
 
             final CommandSourceStack source = new CommandSourceStack(CommandSource.NULL, player.position(), Vec2.ZERO, serverLevel, LevelBasedPermissionSet.GAMEMASTER,
                     serverLevel.getServer(), player);
-            final CommandDispatcher<CommandSourceStack> dispatcher = serverLevel.getServer().getCommands().getDispatcher();
             try
             {
-                dispatcher.execute(String.format("teleport %s %f %f %f", player.getUUID(), target.getX() + 0.5, target.getY() + 0.0, target.getZ() + 0.5), source);
+                serverLevel.getServer().getCommands().performPrefixedCommand(source, String.format("teleport %s %f %f %f", player.getUUID(), target.getX() + 0.5, target.getY() + 0.0, target.getZ() + 0.5));
             }
             catch (Exception e)
             {

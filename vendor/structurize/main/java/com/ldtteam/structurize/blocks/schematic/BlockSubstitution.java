@@ -1,5 +1,6 @@
 package com.ldtteam.structurize.blocks.schematic;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.entity.LivingEntity;
 import com.ldtteam.structurize.items.ModItems;
 import net.minecraft.core.BlockPos;
@@ -9,7 +10,6 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlockContainer;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
@@ -44,7 +44,7 @@ public class BlockSubstitution extends Block implements LiquidBlockContainer
     {
         return properties
             .mapColor(MapColor.WOOD)
-            .sound(SoundType.WOOD)
+            .sound(BlockSoundSets.WOOD)
             .instabreak() // must be before explosionResistance
             .explosionResistance(Blocks.OAK_PLANKS.getExplosionResistance())
             .noOcclusion();

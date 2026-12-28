@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColonyManager;
@@ -359,7 +360,7 @@ public class CitizenDataView implements ICitizenDataView
 
         final CompoundTag compound = buf.readNbt();
         inventory = new InventoryCitizen(this.name, true);
-        this.inventory.read(buf.registryAccess(), compound);
+        this.inventory.read(RegistryCompat.access(buf), compound);
         this.inventory.setHeldItem(InteractionHand.MAIN_HAND, compound.getIntOr(TAG_HELD_ITEM_SLOT, 0));
         this.inventory.setHeldItem(InteractionHand.OFF_HAND, compound.getIntOr(TAG_OFFHAND_HELD_ITEM_SLOT, 0));
 
@@ -371,14 +372,14 @@ public class CitizenDataView implements ICitizenDataView
         {
             final CompoundTag compoundNBT = buf.readNbt();
             final ServerCitizenInteraction handler =
-              (ServerCitizenInteraction) MinecoloniesAPIProxy.getInstance().getInteractionResponseHandlerDataManager().createFrom(buf.registryAccess(), this, compoundNBT);
+              (ServerCitizenInteraction) MinecoloniesAPIProxy.getInstance().getInteractionResponseHandlerDataManager().createFrom(RegistryCompat.access(buf), this, compoundNBT);
             citizenChatOptions.put(handler.getInquiry(), handler);
         }
 
         sortedInteractions = new ArrayList<>(citizenChatOptions.values());
         sortedInteractions.sort(Comparator.comparingInt(e -> -e.getPriority().getPriority()));
 
-        citizenHappinessHandler.read(buf.registryAccess(), buf.readNbt(), false);
+        citizenHappinessHandler.read(RegistryCompat.access(buf), buf.readNbt(), false);
 
         int statusindex = buf.readInt();
         statusIcon = statusindex >= 0 ? VisibleCitizenStatus.getForId(statusindex) : null;

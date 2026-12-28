@@ -1,5 +1,6 @@
 package com.minecolonies.core.blocks.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.decorative.AbstractColonyFlagBanner;
 import com.minecolonies.api.util.constant.Constants;
 import com.mojang.serialization.MapCodec;
@@ -17,7 +18,6 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -39,10 +39,10 @@ public class BlockColonyFlagBanner extends AbstractColonyFlagBanner<BlockColonyF
     {
         super(DyeColor.WHITE,
             Properties.of().mapColor(MapColor.WOOD)
-              .sound(SoundType.WOOD)
+              .sound(BlockSoundSets.WOOD)
                 .noCollision()
                 .strength(1F)
-                .sound(SoundType.WOOD));
+                .sound(BlockSoundSets.WOOD));
     }
 
     public BlockColonyFlagBanner(final DyeColor dyeColor, final Properties properties)

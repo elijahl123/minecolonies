@@ -1,5 +1,6 @@
 package com.minecolonies.core.research;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.research.IGlobalResearchTree;
@@ -31,13 +32,13 @@ public class GlobalResearchTreeMessage extends AbstractClientPlayMessage
     public GlobalResearchTreeMessage(final RegistryFriendlyByteBuf buf)
     {
         super(TYPE);
-        this.treeBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), buf.registryAccess());
+        this.treeBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), RegistryCompat.access(buf));
     }
 
     protected GlobalResearchTreeMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        treeBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), buf.registryAccess());
+        treeBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override

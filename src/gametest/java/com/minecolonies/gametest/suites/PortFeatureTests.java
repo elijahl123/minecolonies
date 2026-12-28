@@ -1,5 +1,6 @@
 package com.minecolonies.gametest.suites;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.ldtteam.domumornamentum.block.decorative.AllBrickBlock;
 import com.ldtteam.domumornamentum.block.decorative.TimberFrameBlock;
 import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
@@ -40,7 +41,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -232,11 +232,11 @@ public class PortFeatureTests
         final AllBrickBlock brick = blocks.getAllBrickBlocks().get(0);
         final TimberFrameBlock frame = blocks.getTimberFrames().get(0);
 
-        checkMaterialSound(helper, brick, Map.of(AllBrickBlock.COMPONENTS.get(0).getId(), Blocks.MOSS_BLOCK), SoundType.MOSS, new BlockPos(1, 2, 1));
-        checkMaterialSound(helper, brick, Map.of(AllBrickBlock.COMPONENTS.get(0).getId(), Blocks.AMETHYST_BLOCK), SoundType.AMETHYST, new BlockPos(4, 2, 1));
+        checkMaterialSound(helper, brick, Map.of(AllBrickBlock.COMPONENTS.get(0).getId(), Blocks.MOSS_BLOCK), BlockSoundSets.MOSS, new BlockPos(1, 2, 1));
+        checkMaterialSound(helper, brick, Map.of(AllBrickBlock.COMPONENTS.get(0).getId(), Blocks.AMETHYST_BLOCK), BlockSoundSets.AMETHYST_BLOCK, new BlockPos(4, 2, 1));
         checkMaterialSound(helper, frame,
           Map.of(TimberFrameBlock.COMPONENTS.get(0).getId(), Blocks.DEEPSLATE, TimberFrameBlock.COMPONENTS.get(1).getId(), Blocks.OAK_PLANKS),
-          SoundType.DEEPSLATE, new BlockPos(1, 2, 4));
+          BlockSoundSets.DEEPSLATE, new BlockPos(1, 2, 4));
         helper.succeed();
     }
 

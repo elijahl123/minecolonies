@@ -1,9 +1,10 @@
 package com.minecolonies.core.commands.citizencommands;
 
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
 import com.minecolonies.core.entity.pathfinding.PathfindingUtils;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -27,7 +28,7 @@ public class CommandTrackType implements IMCOPCommand
             return 1;
         }
 
-        final String className = StringArgumentType.getString(context, "pathjobname");
+        final String className = StringArgument.getString(context, "pathjobname");
         if (className.equals("clear"))
         {
             PathfindingUtils.trackByType.entrySet().removeIf(entry -> entry.getValue().equals(context.getSource().getPlayer().getUUID()));
@@ -53,9 +54,9 @@ public class CommandTrackType implements IMCOPCommand
     public LiteralArgumentBuilder<CommandSourceStack> build()
     {
         return IMCCommand.newLiteral(getName())
-                 .then(IMCCommand.newArgument("pathjobname", StringArgumentType.word()).suggests((context, builder) -> {
+                 .then(IMCCommand.newArgument("pathjobname", StringArgument.word()).suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
                      builder.suggest("clear");
                      return builder.buildFuture();
-                 }).executes(this::checkPreConditionAndExecute));
+                 })).executes(this::checkPreConditionAndExecute));
     }
 }

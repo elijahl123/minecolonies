@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.server.colony.building.fields;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -67,7 +68,7 @@ public class AssignFieldMessage extends AbstractBuildingServerMessage<IBuilding>
         super(buf, type);
         assign = buf.readBoolean();
         moduleID = buf.readInt();
-        fieldData = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray()), buf.registryAccess());
+        fieldData = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray()), RegistryCompat.access(buf));
     }
 
     @Override

@@ -111,7 +111,7 @@ public class ArchitectsCutterContainer extends AbstractContainerMenu
             int x = CUTTER_INPUT_X;
             int y = CUTTER_INPUT_Y + i * CUTTER_INPUT_SPACING;
             this.inputInventorySlots.add(
-              this.addSlot(new Slot(this.inputInventory, i, x, y) {
+              this.addSlot(new Slot(this.inputInventory, i, x, y, Slot.Section.INPUT) {
                   @Override
                   public boolean mayPlace(@NotNull final ItemStack stack)
                   {
@@ -128,7 +128,7 @@ public class ArchitectsCutterContainer extends AbstractContainerMenu
             );
         }
 
-        this.outputInventorySlot = this.addSlot(new Slot(this.inventory, 1, CUTTER_OUTPUT_X, CUTTER_OUTPUT_Y) {
+        this.outputInventorySlot = this.addSlot(new Slot(this.inventory, 1, CUTTER_OUTPUT_X, CUTTER_OUTPUT_Y, Slot.Section.RESULT) {
             public boolean mayPlace(@NotNull ItemStack stack) {
                 return false;
             }
@@ -174,12 +174,12 @@ public class ArchitectsCutterContainer extends AbstractContainerMenu
 
         for(int i = 0; i < 3; ++i) {
             for(int j = 0; j < 9; ++j) {
-                this.addSlot(new Slot(playerInventoryIn, j + i * 9 + 9, 40 + j * 18, 120 + i * 18));
+                this.addSlot(new Slot(playerInventoryIn, j + i * 9 + 9, 40 + j * 18, 120 + i * 18, Slot.Section.INVENTORY));
             }
         }
 
         for(int k = 0; k < 9; ++k) {
-            this.addSlot(new Slot(playerInventoryIn, k, 40 + k * 18, 178));
+            this.addSlot(new Slot(playerInventoryIn, k, 40 + k * 18, 178, Slot.Section.HOTBAR));
         }
     }
 

@@ -17,7 +17,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import net.minecraft.CrashReport;
@@ -25,7 +25,7 @@ import net.minecraft.ReportType;
 import net.minecraft.ReportedException;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
@@ -601,7 +601,7 @@ public class BlueprintRenderer implements AutoCloseable
             float alpha = Structurize.getConfig().getClient().rendererTransparency.get().floatValue();
             if (overrideValue != -1)
             {
-                alpha = Mth.clamp(overrideValue, 0, 1);
+                alpha = Math.clamp(overrideValue, 0, 1);
             }
 
             if (alpha < 0 || alpha > THRESHOLD)

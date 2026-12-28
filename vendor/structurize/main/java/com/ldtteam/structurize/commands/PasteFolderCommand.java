@@ -11,9 +11,9 @@ import com.ldtteam.structurize.placement.structure.IStructureHandler;
 import com.ldtteam.structurize.storage.ServerFutureProcessor;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.api.RotationMirror;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -143,7 +143,7 @@ public class PasteFolderCommand extends AbstractCommand
             return 0;
         }
 
-        ServerFutureProcessor.queueBlueprintList(new ServerFutureProcessor.BlueprintListProcessingData(StructurePacks.getBlueprintsFuture(packName, path, source.registryAccess()), world, (list) -> {
+        ServerFutureProcessor.queueBlueprintList(new ServerFutureProcessor.BlueprintListProcessingData(StructurePacks.getBlueprintsFuture(packName, path, source.getServer().registryAccess()), world, (list) -> {
 
             final Map<String, List<Blueprint>> blueprintMapping = new LinkedHashMap<>();
             for (Blueprint blueprint : list)
@@ -207,8 +207,8 @@ public class PasteFolderCommand extends AbstractCommand
     private static int onExecute(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
 
         return execute(context.getSource(), pos, packName, path, RotationMirror.NONE, true, 34);
     }
@@ -216,8 +216,8 @@ public class PasteFolderCommand extends AbstractCommand
     private static int onExecuteWithRotationAndMirror(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
 
         return execute(context.getSource(), pos, packName, path, rotMir, true, 34);
@@ -226,10 +226,10 @@ public class PasteFolderCommand extends AbstractCommand
     private static int onExecuteWithPretty(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
-        final boolean pretty = BoolArgumentType.getBool(context, PRETTY);
+        final boolean pretty = BooleanArgument.getBool(context, PRETTY);
 
         return execute(context.getSource(), pos, packName, path, rotMir, pretty, 34);
     }
@@ -237,11 +237,11 @@ public class PasteFolderCommand extends AbstractCommand
     private static int onExecuteWithFull(final CommandContext<CommandSourceStack> context) throws CommandSyntaxException
     {
         final BlockPos pos = BlockPosArgument.getSpawnablePos(context, POS);
-        final String packName  = StringArgumentType.getString(context, PACK_NAME);
-        final String path  = StringArgumentType.getString(context, FILE_PATH);
+        final String packName  = StringArgument.getString(context, PACK_NAME);
+        final String path  = StringArgument.getString(context, FILE_PATH);
         final RotationMirror rotMir = context.getArgument(ROT_MIR, RotationMirror.class);
-        final boolean pretty = BoolArgumentType.getBool(context, PRETTY);
-        final int plotSize = IntegerArgumentType.getInteger(context, PLOT_SIZE);
+        final boolean pretty = BooleanArgument.getBool(context, PRETTY);
+        final int plotSize = IntegerArgument.getInteger(context, PLOT_SIZE);
 
         return execute(context.getSource(), pos, packName, path, rotMir, pretty, plotSize);
     }
@@ -250,14 +250,14 @@ public class PasteFolderCommand extends AbstractCommand
     {
         return newLiteral(commandName)
           .then(newArgument(POS, BlockPosArgument.blockPos())
-            .then(newArgument(PACK_NAME, StringArgumentType.string())
-              .then(newArgument(FILE_PATH, StringArgumentType.string())
+            .then(newArgument(PACK_NAME, StringArgument.string())
+              .then(newArgument(FILE_PATH, StringArgument.string())
                 .executes(PasteFolderCommand::onExecute)
                     .then(newArgument(ROT_MIR, EnumArgument.enumArgument(RotationMirror.class))
                       .executes(PasteFolderCommand::onExecuteWithRotationAndMirror)
-                      .then(newArgument(PRETTY, BoolArgumentType.bool())
+                      .then(newArgument(PRETTY, BooleanArgument.bool())
                         .executes(PasteFolderCommand::onExecuteWithPretty)
-                              .then(newArgument(PLOT_SIZE, IntegerArgumentType.integer(16, 128))
+                              .then(newArgument(PLOT_SIZE, IntegerArgument.integer(16, 128))
                                 .executes(PasteFolderCommand::onExecuteWithFull)))))));
     }
 }

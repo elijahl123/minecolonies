@@ -49,7 +49,7 @@ public class ReplaceBlockOperation extends AreaOperation
             toReplace.positions);
         this.toReplace = toReplace;
         this.toBlock = toBlock;
-        this.percentage = Mth.clamp(0, 100, percentage);
+        this.percentage = Math.clamp(0, 100, percentage);
     }
 
     @Override

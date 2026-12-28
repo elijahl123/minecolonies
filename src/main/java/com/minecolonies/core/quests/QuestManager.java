@@ -1,5 +1,6 @@
 package com.minecolonies.core.quests;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.quests.FinishedQuest;
 import com.minecolonies.api.quests.IQuestInstance;
@@ -308,7 +309,7 @@ public class QuestManager implements IQuestManager
         buf.writeBoolean(isDirty || hasNewSubscribers);
         if (isDirty || hasNewSubscribers)
         {
-            buf.writeNbt(serializeNBT(buf.registryAccess()));
+            buf.writeNbt(serializeNBT(RegistryCompat.access(buf)));
         }
     }
 
@@ -318,7 +319,7 @@ public class QuestManager implements IQuestManager
         final boolean hasData = buf.readBoolean();
         if (hasData)
         {
-            deserializeNBT(buf.registryAccess(), buf.readNbt());
+            deserializeNBT(RegistryCompat.access(buf), buf.readNbt());
         }
     }
 

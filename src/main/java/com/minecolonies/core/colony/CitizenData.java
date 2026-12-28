@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.CitizenNameFile;
@@ -1084,7 +1085,7 @@ public class CitizenData implements ICitizenData
         buf.writeInt(colony.getID());
 
         final CompoundTag compound = new CompoundTag();
-        inventory.write(buf.registryAccess(), compound);
+        inventory.write(RegistryCompat.access(buf), compound);
         buf.writeNbt(compound);
         buf.writeBlockPos(lastPosition);
 
@@ -1095,7 +1096,7 @@ public class CitizenData implements ICitizenData
             buf.writeInt(subInteractions.size());
             for (final IInteractionResponseHandler interactionHandler : subInteractions)
             {
-                buf.writeNbt(interactionHandler.serializeNBT(buf.registryAccess()));
+                buf.writeNbt(interactionHandler.serializeNBT(RegistryCompat.access(buf)));
             }
         }
         else
@@ -1104,7 +1105,7 @@ public class CitizenData implements ICitizenData
         }
 
         final CompoundTag happinessCompound = new CompoundTag();
-        citizenHappinessHandler.write(buf.registryAccess(), happinessCompound, false);
+        citizenHappinessHandler.write(RegistryCompat.access(buf), happinessCompound, false);
         buf.writeNbt(happinessCompound);
 
         buf.writeInt(status != null ? status.getId() : -1);

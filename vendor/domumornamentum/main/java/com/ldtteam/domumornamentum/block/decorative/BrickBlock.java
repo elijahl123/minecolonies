@@ -1,8 +1,8 @@
 package com.ldtteam.domumornamentum.block.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.ldtteam.domumornamentum.block.AbstractBlock;
 import com.ldtteam.domumornamentum.block.types.BrickType;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.material.MapColor;
 
 /**
@@ -32,7 +32,7 @@ public class BrickBlock extends AbstractBlock<BrickBlock>
      */
     public BrickBlock(final BrickType type, final Properties properties)
     {
-        super(properties.mapColor(MapColor.WOOD).sound(SoundType.STONE).strength(BLOCK_HARDNESS, RESISTANCE));
+        super(properties.mapColor(MapColor.WOOD).sound(BlockSoundSets.STONE).strength(BLOCK_HARDNESS, RESISTANCE));
         this.type = type;
     }
 

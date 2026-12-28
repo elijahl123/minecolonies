@@ -7,7 +7,7 @@ import com.minecolonies.api.util.constant.translation.CommandTranslationConstant
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
 import net.minecraft.server.players.NameAndId;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -50,7 +50,7 @@ public class CommandGetRanks implements IMCOPCommand
     {
         if (checkPreCondition(context))
         {
-            return executeCommand(context, IntegerArgumentType.getInteger(context, START_PAGE_ARG));
+            return executeCommand(context, IntegerArgument.getInteger(context, START_PAGE_ARG));
         }
         return 0;
     }
@@ -137,7 +137,7 @@ public class CommandGetRanks implements IMCOPCommand
     {
         return IMCCommand.newLiteral(getName())
             .then(IMCCommand.newArgument(PLAYERNAME_ARG, GameProfileArgument.gameProfile())
-                .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgumentType.integer()).executes(this::executeWithPage))
+                .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgument.integer()).executes(this::executeWithPage))
                 .executes(this::checkPreConditionAndExecute));
     }
 }

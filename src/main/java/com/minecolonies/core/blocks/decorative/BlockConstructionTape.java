@@ -1,11 +1,11 @@
 package com.minecolonies.core.blocks.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.decorative.AbstractBlockMinecoloniesConstructionTape;
 import com.minecolonies.api.util.constant.Constants;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.material.Fluid;
@@ -48,7 +48,7 @@ public class BlockConstructionTape extends AbstractBlockMinecoloniesConstruction
     {
         this(Properties.of()
                 .mapColor(MapColor.PLANT)
-                .sound(SoundType.WOOD)
+                .sound(BlockSoundSets.WOOD)
                 .replaceable()
                 .pushReaction(PushReaction.POPPED)
                 .isRedstoneConductor((state, getter, pos) -> false)

@@ -374,7 +374,7 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                             player.level()
                                 .playSound(player,
                                     workPos,
-                                    SoundEvents.CHAIN_HIT,
+                                    SoundEvents.CHAIN.hitSound().orElseThrow().value(),
                                     SoundSource.BLOCKS,
                                     (0.75f + ColonyConstants.rand.nextFloat(0.5f)) * 2,
                                     (0.9f + ColonyConstants.rand.nextFloat(0.2f)));

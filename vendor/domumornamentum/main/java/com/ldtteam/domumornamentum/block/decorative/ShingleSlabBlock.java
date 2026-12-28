@@ -1,5 +1,8 @@
 package com.ldtteam.domumornamentum.block.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.core.Holder;
+import java.util.Optional;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.ldtteam.domumornamentum.block.AbstractBlockDirectional;
@@ -33,7 +36,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -158,7 +160,7 @@ public class ShingleSlabBlock extends AbstractBlockDirectional<ShingleSlabBlock>
     @Override
     public FluidState getFluidState(final BlockState state)
     {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
     }
 
     /**
@@ -336,8 +338,8 @@ public class ShingleSlabBlock extends AbstractBlockDirectional<ShingleSlabBlock>
     }
 
     // FABRIC-PORT: overrides IMateriallyTexturedBlock#getSoundType; vanilla sound lookups call it through MaterialSoundTypes (mixins)
-    public @NonNull SoundType getSoundType(@NonNull BlockState state, @NonNull LevelReader level, @NonNull BlockPos pos, @org.jetbrains.annotations.Nullable Entity entity) {
-        return getDOSoundType((s, l, p, e) -> super.getSoundType(s), state, level, pos, entity);
+    public @NonNull Optional<Holder<BlockSoundSet>> getSoundType(@NonNull BlockState state, @NonNull LevelReader level, @NonNull BlockPos pos, @org.jetbrains.annotations.Nullable Entity entity) {
+        return getDOSoundType((s, l, p, e) -> s.getSoundsAsHolder(l), state, level, pos, entity);
     }
 
     @Override

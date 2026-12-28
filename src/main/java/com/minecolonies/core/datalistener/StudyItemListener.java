@@ -34,8 +34,8 @@ public class StudyItemListener extends BaseDataListener<StudyItem>
     protected MappingResult<StudyItem> mapEntry(final Identifier key, final JsonObject object)
     {
         final Item item = BuiltInRegistries.ITEM.getValue(GsonHelper.getAsResourceLocation(object, "item"));
-        final int skillIncreaseChance = Mth.clamp(GsonHelper.getAsInt(object, "skill_increase_chance", 1), 1, 100);
-        final int breakChance = Mth.clamp(GsonHelper.getAsInt(object, "break_chance", 1), 1, 100);
+        final int skillIncreaseChance = Math.clamp(GsonHelper.getAsInt(object, "skill_increase_chance", 1), 1, 100);
+        final int breakChance = Math.clamp(GsonHelper.getAsInt(object, "break_chance", 1), 1, 100);
         return MappingResult.ok(new StudyItem(item, skillIncreaseChance, breakChance));
     }
 }

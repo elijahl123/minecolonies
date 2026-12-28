@@ -10,7 +10,7 @@ import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -162,7 +162,7 @@ public class WindowBrewingstandCrafting extends AbstractContainerScreen<Containe
     {
         super.extractBackground(stack, mouseX, mouseY, partialTicks);
         stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
-        int l = Mth.clamp((20 - 1) / 20, 0, 18);
+        int l = Math.clamp((20 - 1) / 20, 0, 18);
         if (l > 0) {
             stack.blit(RenderPipelines.GUI_TEXTURED, BREWING_STAND_LOCATION, mouseX + 60, mouseY + 44, 176, 29, l, 4, 256, 256);
         }

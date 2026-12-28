@@ -1013,7 +1013,7 @@ public class RaidManager implements IRaiderManager
             extraDaysToNextRaid = compound.getIntOr(TAG_RAID_DELAY, 0);
         }
 
-        raidDifficulty = Mth.clamp(compound.getIntOr(TAG_RAID_DIFFICULTY, 0), MIN_RAID_DIFFICULTY, MAX_RAID_DIFFICULTY);
+        raidDifficulty = Math.clamp(compound.getIntOr(TAG_RAID_DIFFICULTY, 0), MIN_RAID_DIFFICULTY, MAX_RAID_DIFFICULTY);
 
         if (compound.contains(TAG_RAID_HISTORY))
         {

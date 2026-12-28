@@ -1,5 +1,6 @@
 package com.minecolonies.core.tileentities;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.connections.ColonyConnectionNode;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -104,7 +105,7 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
     {
         super.loadAdditional(valueInput);
         final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
-        final HolderLookup.Provider provider = valueInput.lookup();
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
         this.colonyId = compound.getIntOr(TAG_COLONY_ID, 0);
         this.colonyNameCache = compound.getStringOr(TAG_NAME, "");

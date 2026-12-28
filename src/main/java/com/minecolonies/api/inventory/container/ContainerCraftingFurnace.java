@@ -201,7 +201,7 @@ public class ContainerCraftingFurnace extends AbstractContainerMenu
                   playerInventory,
                   j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                   PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
-                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH
+                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -211,7 +211,7 @@ public class ContainerCraftingFurnace extends AbstractContainerMenu
             addSlot(new Slot(
               playerInventory, i,
               PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
-              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING
+              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING, Slot.Section.HOTBAR
             ));
         }
     }

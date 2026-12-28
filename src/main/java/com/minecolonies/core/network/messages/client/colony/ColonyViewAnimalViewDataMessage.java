@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IAnimalData;
@@ -88,7 +89,7 @@ public class ColonyViewAnimalViewDataMessage extends AbstractClientPlayMessage
         colonyId = buf.readInt();
         dimension = ResourceKey.create(Registries.DIMENSION, Identifier.parse(buf.readUtf(32767)));
         refresh = buf.readBoolean();
-        this.animalBuf = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), buf.registryAccess());
+        this.animalBuf = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), RegistryCompat.access(buf));
     }
 
     @Override

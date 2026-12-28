@@ -1,5 +1,6 @@
 package com.minecolonies.core.blocks.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import com.minecolonies.api.blocks.decorative.AbstractColonyFlagBanner;
@@ -14,7 +15,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -46,10 +46,10 @@ public class BlockColonyFlagWallBanner extends AbstractColonyFlagBanner<BlockCol
     {
         this(DyeColor.WHITE,
             Properties.of().mapColor(MapColor.WOOD)
-              .sound(SoundType.WOOD)
+              .sound(BlockSoundSets.WOOD)
                 .noCollision()
                 .strength(1F)
-                .sound(SoundType.WOOD)
+                .sound(BlockSoundSets.WOOD)
                 // Was a getDescriptionId override (final in 26.x): the wall banner shares the colony banner's name.
                 .overrideDescription("block.minecolonies.colony_banner"));
     }

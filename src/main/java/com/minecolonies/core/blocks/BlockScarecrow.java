@@ -1,5 +1,6 @@
 package com.minecolonies.core.blocks;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.huts.AbstractBlockMinecoloniesDefault;
 import com.minecolonies.api.blocks.interfaces.IBuildingBrowsableBlock;
 import com.minecolonies.api.colony.IColony;
@@ -61,7 +62,7 @@ public class BlockScarecrow extends AbstractBlockMinecoloniesDefault<BlockScarec
      */
     public BlockScarecrow()
     {
-        super(Properties.of().mapColor(MapColor.WOOD).sound(SoundType.WOOD).strength(HARDNESS, RESISTANCE).lightLevel(s -> s.getValue(LANTERN) ? 15 : 0));
+        super(Properties.of().mapColor(MapColor.WOOD).sound(BlockSoundSets.WOOD).strength(HARDNESS, RESISTANCE).lightLevel(s -> s.getValue(LANTERN) ? 15 : 0));
         this.registerDefaultState(this.defaultBlockState().setValue(FACING, Direction.NORTH).setValue(HALF, DoubleBlockHalf.LOWER).setValue(LANTERN, false));
     }
 
@@ -95,7 +96,7 @@ public class BlockScarecrow extends AbstractBlockMinecoloniesDefault<BlockScarec
         if (player.getItemInHand(hand).is(Items.LANTERN) && !state.getValue(LANTERN))
         {
             worldIn.setBlock(pos, state.setValue(LANTERN, true), 3);
-            worldIn.playSound(player, pos, SoundEvents.LANTERN_PLACE, SoundSource.BLOCKS, 1.0F, 1.0F);
+            worldIn.playSound(player, pos, SoundEvents.LANTERN.placeSound().orElseThrow().value(), SoundSource.BLOCKS, 1.0F, 1.0F);
             InventoryUtils.reduceStackInItemHandler(new InvWrapper(player.getInventory()), player.getItemInHand(hand));
             return InteractionResult.CONSUME;
         }

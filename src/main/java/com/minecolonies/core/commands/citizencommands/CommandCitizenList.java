@@ -6,7 +6,7 @@ import com.minecolonies.api.util.constant.translation.CommandTranslationConstant
 import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCColonyOfficerCommand;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
@@ -53,7 +53,7 @@ public class CommandCitizenList implements IMCColonyOfficerCommand
             return 0;
         }
 
-        return displayListFor(context, IntegerArgumentType.getInteger(context, START_PAGE_ARG));
+        return displayListFor(context, IntegerArgument.getInteger(context, START_PAGE_ARG));
     }
 
     private int displayListFor(final CommandContext<CommandSourceStack> context, int page)
@@ -162,6 +162,6 @@ public class CommandCitizenList implements IMCColonyOfficerCommand
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
                          .executes(this::checkPreConditionAndExecute)
-                         .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgumentType.integer(1)).executes(this::executeWithPage)));
+                         .then(IMCCommand.newArgument(START_PAGE_ARG, IntegerArgument.integer(1)).executes(this::executeWithPage)));
     }
 }

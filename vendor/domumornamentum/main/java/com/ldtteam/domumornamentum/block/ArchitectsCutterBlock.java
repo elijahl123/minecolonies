@@ -1,5 +1,6 @@
 package com.ldtteam.domumornamentum.block;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.ldtteam.domumornamentum.container.ArchitectsCutterContainer;
 import com.ldtteam.domumornamentum.util.BlockUtils;
 import com.ldtteam.domumornamentum.util.Constants;
@@ -41,7 +42,7 @@ public final class ArchitectsCutterBlock extends AbstractBlock<ArchitectsCutterB
 
     public ArchitectsCutterBlock(BlockBehaviour.Properties properties)
     {
-        super(properties.mapColor(MapColor.STONE).sound(SoundType.STONE).requiresCorrectToolForDrops().strength(3.5F));
+        super(properties.mapColor(MapColor.STONE).sound(BlockSoundSets.STONE).requiresCorrectToolForDrops().strength(3.5F));
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 

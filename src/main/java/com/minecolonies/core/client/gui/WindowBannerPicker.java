@@ -352,7 +352,7 @@ public class WindowBannerPicker extends Screen
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY)
     {
         if (activeLayer > 0) {
-            this.scrollRow = (int) Mth.clamp(
+            this.scrollRow = (int) Math.clamp(
                     this.scrollRow - scrollY,
                     0,
                     Math.ceil(this.patterns.size() / PATTERN_COLUMNS) - PATTERN_ROWS + 1 // Extra 1 so it is inclusive
@@ -387,7 +387,7 @@ public class WindowBannerPicker extends Screen
             int trackStart = center(this.height, PATTERN_ROWS, PATTERN_HEIGHT, 0, PATTERN_MARGIN);
             int trackLength = PATTERN_ROWS*(PATTERN_HEIGHT + PATTERN_MARGIN);
 
-            double scrollRatio = Mth.clamp(
+            double scrollRatio = Math.clamp(
                     (mouseY - trackStart) / trackLength,
                     0, 1
             );

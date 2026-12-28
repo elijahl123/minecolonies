@@ -4,7 +4,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -26,7 +26,7 @@ public class CommandCanRaiderSpawn implements IMCOPCommand
     public int onExecute(final CommandContext<CommandSourceStack> context)
     {
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
-        final boolean canHaveBarbEvents = BoolArgumentType.getBool(context, CANSPAWN_ARG);
+        final boolean canHaveBarbEvents = BooleanArgument.getBool(context, CANSPAWN_ARG);
 
         colony.getRaiderManager().setCanHaveRaiderEvents(canHaveBarbEvents);
         colony.markDirty();
@@ -48,6 +48,6 @@ public class CommandCanRaiderSpawn implements IMCOPCommand
     {
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                         .then(IMCCommand.newArgument(CANSPAWN_ARG, BoolArgumentType.bool()).executes(this::checkPreConditionAndExecute)));
+                         .then(IMCCommand.newArgument(CANSPAWN_ARG, BooleanArgument.bool()).executes(this::checkPreConditionAndExecute)));
     }
 }

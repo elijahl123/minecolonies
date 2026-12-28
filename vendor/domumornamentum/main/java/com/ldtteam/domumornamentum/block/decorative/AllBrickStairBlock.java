@@ -1,5 +1,9 @@
 package com.ldtteam.domumornamentum.block.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.core.Holder;
+import java.util.Optional;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
 import com.ldtteam.domumornamentum.block.AbstractBlockStairs;
@@ -24,7 +28,6 @@ import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
@@ -59,7 +62,7 @@ public class AllBrickStairBlock extends AbstractBlockStairs<AllBrickStairBlock> 
      */
     public AllBrickStairBlock(final Properties properties)
     {
-        super(Blocks.OAK_PLANKS::defaultBlockState, properties.mapColor(MapColor.STONE).sound(SoundType.STONE).strength(BLOCK_HARDNESS, RESISTANCE));
+        super(Blocks.OAK_PLANKS::defaultBlockState, properties.mapColor(MapColor.STONE).sound(BlockSoundSets.STONE).strength(BLOCK_HARDNESS, RESISTANCE));
     }
 
     @Override
@@ -105,8 +108,8 @@ public class AllBrickStairBlock extends AbstractBlockStairs<AllBrickStairBlock> 
     }
 
     // FABRIC-PORT: overrides IMateriallyTexturedBlock#getSoundType; vanilla sound lookups call it through MaterialSoundTypes (mixins)
-    public @NonNull SoundType getSoundType(@NonNull BlockState state, @NonNull LevelReader level, @NonNull BlockPos pos, @Nullable Entity entity) {
-        return getDOSoundType((s, l, p, e) -> super.getSoundType(s), state, level, pos, entity);
+    public @NonNull Optional<Holder<BlockSoundSet>> getSoundType(@NonNull BlockState state, @NonNull LevelReader level, @NonNull BlockPos pos, @Nullable Entity entity) {
+        return getDOSoundType((s, l, p, e) -> s.getSoundsAsHolder(l), state, level, pos, entity);
     }
 
     @Override

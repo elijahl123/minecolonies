@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -326,7 +326,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
                 double mouseXOffset = event.x() - (double)(leftOffset + rowIndex % 10 * CUTTER_RECIPE_W);
                 double mouseYOffset = event.y() - (double)(topOffset + rowIndex / 10 * CUTTER_RECIPE_H);
                 if (mouseXOffset >= 0.0D && mouseYOffset >= 0.0D && mouseXOffset < CUTTER_RECIPE_W && mouseYOffset < CUTTER_RECIPE_H && (this.menu).clickMenuButton(Objects.requireNonNull(Objects.requireNonNull(this.minecraft).player), index + ModBlocks.getInstance().itemGroups.size())) {
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE, 1.0F));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE));
                     Objects.requireNonNull(this.minecraft.gameMode).handleInventoryButtonClick(this.menu.containerId, index + ModBlocks.getInstance().itemGroups.size());
                     variantIndexCache = index + ModBlocks.getInstance().itemGroups.size();
                     return true;
@@ -350,7 +350,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
                 double mouseXOffset = event.x() - (double)(leftOffset + rowIndex % 10 * CUTTER_RECIPE_W);
                 double mouseYOffset = event.y() - (double)(topOffset + rowIndex / 10 * CUTTER_RECIPE_H);
                 if (mouseXOffset >= 0.0D && mouseYOffset >= 0.0D && mouseXOffset < CUTTER_RECIPE_W && mouseYOffset < CUTTER_RECIPE_H && (this.menu).clickMenuButton(Objects.requireNonNull(Objects.requireNonNull(this.minecraft).player), index)) {
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE, 1.0F));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_STONECUTTER_SELECT_RECIPE));
                     Objects.requireNonNull(this.minecraft.gameMode).handleInventoryButtonClick(this.menu.containerId, index);
                     groupIndexCache = index;
                     recipeIndexOffset = 0;
@@ -374,7 +374,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
             int i = this.topPos + CUTTER_RECIPE_Y + CUTTER_RECIPE_SPACING;
             int j = i + 10;
             this.recipeSliderProgress = ((float)event.y() - (float)i - 7.5F) / ((float)(j - i) - 5.0F);
-            this.recipeSliderProgress = Mth.clamp(this.recipeSliderProgress, 0.0F, 1.0F);
+            this.recipeSliderProgress = Math.clamp(this.recipeSliderProgress, 0.0F, 1.0F);
             this.recipeIndexOffset = (int)((double)(this.recipeSliderProgress * (float)this.getHiddenRecipeRows()) + 0.5D) * 10;
             return true;
         }
@@ -382,7 +382,7 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
             int i = this.topPos + CUTTER_RECIPE_Y;
             int j = i + 10;
             this.typeSliderProgress = ((float)event.y() - (float)i - 7.5F) / ((float)(j - i) - 5.0F);
-            this.typeSliderProgress = Mth.clamp(this.typeSliderProgress, 0.0F, 1.0F);
+            this.typeSliderProgress = Math.clamp(this.typeSliderProgress, 0.0F, 1.0F);
             this.typeIndexOffset = (int)((double)(this.typeSliderProgress * (float)this.getHiddenTypeRows()) + 0.5D) * 10;
             return true;
         } else {
@@ -413,14 +413,14 @@ public class ArchitectsCutterScreen extends AbstractContainerScreen<ArchitectsCu
         if (this.canScrollRecipes() && !onlyTypes) {
             int i = this.getHiddenRecipeRows();
             this.recipeSliderProgress = (float)((double)this.recipeSliderProgress - scrollY / (double)i);
-            this.recipeSliderProgress = Mth.clamp(this.recipeSliderProgress, 0.0F, 1.0F);
+            this.recipeSliderProgress = Math.clamp(this.recipeSliderProgress, 0.0F, 1.0F);
             this.recipeIndexOffset = (int)((double)(this.recipeSliderProgress * (float)i) + 0.5D) * 10;
         }
 
         if (this.canScrollTypes() && !onlyRecipes) {
             int i = this.getHiddenTypeRows();
             this.typeSliderProgress = (float)((double)this.typeSliderProgress - scrollY / (double)i);
-            this.typeSliderProgress = Mth.clamp(this.typeSliderProgress, 0.0F, 1.0F);
+            this.typeSliderProgress = Math.clamp(this.typeSliderProgress, 0.0F, 1.0F);
             this.typeIndexOffset = (int)((double)(this.typeSliderProgress * (float)i) + 0.5D) * 10;
         }
 

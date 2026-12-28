@@ -1,5 +1,6 @@
 package com.ldtteam.structurize.storage.rendering.types;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.structurize.Structurize;
 import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
@@ -122,7 +123,7 @@ public class BlueprintPreviewData
         this.blueprintPath = byteBuf.readUtf(32767);
         if (StructurePacks.hasPack(packName))
         {
-            blueprintFuture = StructurePacks.getBlueprintFuture(packName, blueprintPath, byteBuf.registryAccess());
+            blueprintFuture = StructurePacks.getBlueprintFuture(packName, blueprintPath, RegistryCompat.access(byteBuf));
         }
         else
         {
@@ -372,7 +373,7 @@ public class BlueprintPreviewData
      */
     public void setOverridePreviewTransparency(final float overridePreviewTransparency)
     {
-        this.overridePreviewTransparency = Mth.clamp(overridePreviewTransparency, -1, 1);
+        this.overridePreviewTransparency = Math.clamp(overridePreviewTransparency, -1, 1);
     }
 
     public float getOverridePreviewTransparency()

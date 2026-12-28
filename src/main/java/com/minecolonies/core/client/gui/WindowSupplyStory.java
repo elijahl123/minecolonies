@@ -52,7 +52,7 @@ public class WindowSupplyStory extends AbstractWindowSkeleton
     public WindowSupplyStory(final BlockPos pos, final String type, final ItemStack stack, final InteractionHand hand)
     {
         super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowsupplystory.xml"));
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
         if (pos == null)
         {
             this.pos = mc.player.blockPosition().relative(mc.player.getDirection(), SUPPLY_OFFSET_DISTANCE);

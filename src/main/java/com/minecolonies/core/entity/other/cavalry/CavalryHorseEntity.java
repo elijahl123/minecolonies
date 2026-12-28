@@ -575,7 +575,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     private static float approachYaw(final float currentYaw, final float targetYaw, final float maxStep)
     {
         final float delta = Mth.wrapDegrees(targetYaw - currentYaw);
-        return currentYaw + Mth.clamp(delta, -maxStep, maxStep);
+        return currentYaw + Math.clamp(delta, -maxStep, maxStep);
     }
 
     /**

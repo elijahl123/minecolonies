@@ -83,7 +83,7 @@ public class LivingShieldBlockEvent extends LivingEvent implements ICancellableE
      * Note that initially the blocked amount is the entire attack.<br>
      */
     public void setBlockedDamage(float blocked) {
-        this.dmgBlocked = Mth.clamp(blocked, 0, this.getOriginalBlockedDamage());
+        this.dmgBlocked = Math.clamp(blocked, 0, this.getOriginalBlockedDamage());
     }
 
     /**

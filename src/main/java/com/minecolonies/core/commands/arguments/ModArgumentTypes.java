@@ -1,16 +1,16 @@
 package com.minecolonies.core.commands.arguments;
 
 import com.minecolonies.core.commands.colonycommands.CommandDeleteColony;
-import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 
 import static com.minecolonies.api.util.constant.Constants.MOD_ID;
 
 /**
  * This class handles registration for custom argument types.
- * FABRIC-PORT: registered through Fabric's ArgumentTypeRegistry (registers both the registry entry and the class mapping,
- * which NeoForge's ArgumentTypeInfos#registerByClass did before).
+ * FABRIC-PORT: registered directly in the vanilla registry (NeoForge used ArgumentTypeInfos#registerByClass).
  */
 public class ModArgumentTypes
 {
@@ -27,13 +27,13 @@ public class ModArgumentTypes
         }
         registered = true;
 
-        ArgumentTypeRegistry.registerArgumentType(Identifier.fromNamespaceAndPath(MOD_ID, "colony_id"),
-          ColonyIdArgument.class, SingletonArgumentInfo.contextFree(ColonyIdArgument::id));
+        register("colony_id", ColonyIdArgument.TYPE);
+        register("multi_colony_id", MultiColonyIdArgument.TYPE);
+        register("delete_buildings", CommandDeleteColony.DeleteBuildingsArgumentType.TYPE);
+    }
 
-        ArgumentTypeRegistry.registerArgumentType(Identifier.fromNamespaceAndPath(MOD_ID, "multi_colony_id"),
-          MultiColonyIdArgument.class, SingletonArgumentInfo.contextFree(MultiColonyIdArgument::id));
-
-        ArgumentTypeRegistry.registerArgumentType(Identifier.fromNamespaceAndPath(MOD_ID, "delete_buildings"),
-          CommandDeleteColony.DeleteBuildingsArgumentType.class, SingletonArgumentInfo.contextFree(CommandDeleteColony.DeleteBuildingsArgumentType::argument));
+    private static void register(final String name, final SerializableArgument.Type<?> type)
+    {
+        Registry.register(BuiltInRegistries.COMMAND_ARGUMENT_TYPE, Identifier.fromNamespaceAndPath(MOD_ID, name), type);
     }
 }

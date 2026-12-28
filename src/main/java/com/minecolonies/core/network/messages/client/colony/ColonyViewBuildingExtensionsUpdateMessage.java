@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
@@ -66,7 +67,7 @@ public class ColonyViewBuildingExtensionsUpdateMessage extends AbstractClientPla
         buf.writeInt(extensions.size());
         for (final IBuildingExtension extension : extensions.keySet())
         {
-            final RegistryFriendlyByteBuf extensionBuffer = BuildingExtensionDataManager.extensionToBuffer(extension, buf.registryAccess());
+            final RegistryFriendlyByteBuf extensionBuffer = BuildingExtensionDataManager.extensionToBuffer(extension, RegistryCompat.access(buf));
             extensionBuffer.resetReaderIndex();
             buf.writeByteArray(extensionBuffer.array());
         }
@@ -81,7 +82,7 @@ public class ColonyViewBuildingExtensionsUpdateMessage extends AbstractClientPla
         final int extensionCount = buf.readInt();
         for (int i = 0; i < extensionCount; i++)
         {
-            final IBuildingExtension extension = BuildingExtensionDataManager.bufferToExtension(new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray()), buf.registryAccess()));
+            final IBuildingExtension extension = BuildingExtensionDataManager.bufferToExtension(new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray()), RegistryCompat.access(buf)));
             extensions.put(extension, extension);
         }
     }

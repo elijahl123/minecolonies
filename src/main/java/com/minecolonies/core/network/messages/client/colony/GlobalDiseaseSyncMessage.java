@@ -1,5 +1,6 @@
 package com.minecolonies.core.network.messages.client.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.ldtteam.common.network.AbstractClientPlayMessage;
 import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.util.constant.Constants;
@@ -31,13 +32,13 @@ public class GlobalDiseaseSyncMessage extends AbstractClientPlayMessage
     public GlobalDiseaseSyncMessage(final RegistryFriendlyByteBuf buf)
     {
         super(TYPE);
-        this.buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), buf.registryAccess());
+        this.buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), RegistryCompat.access(buf));
     }
 
     protected GlobalDiseaseSyncMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
         super(buf, type);
-        buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), buf.registryAccess());
+        buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), RegistryCompat.access(buf));
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.ldtteam.shim.fabric.events;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
 import com.ldtteam.shim.fabric.ShimModBuses;
 import com.ldtteam.shim.neoforge.common.NeoForge;
 import com.ldtteam.shim.neoforge.event.BlockEntityTypeAddBlocksEvent;
@@ -25,7 +27,6 @@ import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
 import com.ldtteam.shim.neoforge.event.tick.ServerTickEvent;
 import com.ldtteam.shim.neoforge.server.ServerLifecycleHooks;
 import com.ldtteam.shim.neoforge.server.command.EnumArgument;
-import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -102,7 +103,7 @@ public final class ShimGameEvents
         }
         initialized = true;
 
-        ArgumentTypeRegistry.registerArgumentType(Identifier.fromNamespaceAndPath("minecolonies", "shim_enum"), (Class) EnumArgument.class, (EnumArgument.Info) new EnumArgument.Info());
+        Registry.register(BuiltInRegistries.COMMAND_ARGUMENT_TYPE, Identifier.fromNamespaceAndPath("minecolonies", "shim_enum"), EnumArgument.TYPE);
 
         // Server lifecycle
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {

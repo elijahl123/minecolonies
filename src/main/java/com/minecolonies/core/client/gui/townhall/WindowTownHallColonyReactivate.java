@@ -37,7 +37,7 @@ public class WindowTownHallColonyReactivate extends AbstractWindowSkeleton
         this.pos = pos;
         this.closestName = closestName;
         this.closestDistance = closestDistance;
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
 
         registerButton(BUTTON_CANCEL, this::close);
         registerButton(BUTTON_CREATE, this::onCreate);

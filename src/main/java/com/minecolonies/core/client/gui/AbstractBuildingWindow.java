@@ -77,7 +77,7 @@ public abstract class AbstractBuildingWindow<B extends IBuildingView> extends Ab
                     view.getIconResourceLocation(),
                     Optional.ofNullable(view.getDesc()).map(Component::copy).orElse(null),
                     button -> {
-                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
                         view.getWindow().open();
                     });
             }
@@ -98,6 +98,6 @@ public abstract class AbstractBuildingWindow<B extends IBuildingView> extends Ab
     public void setPage(final boolean relative, final int page)
     {
         super.setPage(relative, page);
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
     }
 }
