@@ -22,15 +22,16 @@ import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingMo
 import com.minecolonies.core.colony.buildings.modules.BuildingExtensionsModule;
 import com.minecolonies.core.colony.buildings.moduleviews.FieldsModuleView;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -129,9 +130,9 @@ public class BuildingPlantation extends AbstractBuilding
      * This will register the fields on colony load, only when the building still contains old NBT data.
      */
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
         if (compound.contains(TAG_PLANTGROUND))
         {
             triggerFieldMigration = true;
@@ -226,7 +227,7 @@ public class BuildingPlantation extends AbstractBuilding
     public static class PlantationFieldsModule extends BuildingExtensionsModule
     {
         @Override
-        public void serializeToView(final @NotNull FriendlyByteBuf buf)
+        public void serializeToView(final @NotNull RegistryFriendlyByteBuf buf)
         {
             super.serializeToView(buf);
             buf.writeInt(getMaxConcurrentPlants());
@@ -316,7 +317,7 @@ public class BuildingPlantation extends AbstractBuilding
         private int maxConcurrentPlants = 0;
 
         @Override
-        public void deserialize(final @NotNull FriendlyByteBuf buf)
+        public void deserialize(final @NotNull RegistryFriendlyByteBuf buf)
         {
             super.deserialize(buf);
             maxConcurrentPlants = buf.readInt();
@@ -345,12 +346,12 @@ public class BuildingPlantation extends AbstractBuilding
 
             if (getCurrentPlantsPlusField(field) > maxConcurrentPlants)
             {
-                return Component.translatable(FIELD_LIST_WARN_EXCEEDS_PLANT_COUNT);
+                return Component.translatableEscape(FIELD_LIST_WARN_EXCEEDS_PLANT_COUNT);
             }
 
             if (!hasRequiredResearchForField(field))
             {
-                return Component.translatable(FIELD_LIST_PLANTATION_RESEARCH_REQUIRED);
+                return Component.translatableEscape(FIELD_LIST_PLANTATION_RESEARCH_REQUIRED);
             }
             return null;
         }
@@ -404,7 +405,7 @@ public class BuildingPlantation extends AbstractBuilding
         }
 
         @Override
-        @OnlyIn(Dist.CLIENT)
+        @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
         public BOWindow getWindow()
         {
             return new PlantationFieldsModuleWindow(this);
@@ -449,7 +450,7 @@ public class BuildingPlantation extends AbstractBuilding
         {
             final List<IGenericRecipe> recipes = new ArrayList<>(super.getAdditionalRecipesForDisplayPurposesOnly(world));
 
-            for (BuildingExtensionEntry type : BuildingExtensionRegistries.getBuildingExtensionRegistry().getValues())
+            for (BuildingExtensionEntry type : BuildingExtensionRegistries.getBuildingExtensionRegistry())
             {
                 type.getExtensionModuleProducers().stream()
                   .map(m -> m.apply(null))

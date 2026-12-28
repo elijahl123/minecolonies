@@ -6,7 +6,10 @@ import com.minecolonies.api.colony.GraveData;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.managers.interfaces.IGraveManager;
-import com.minecolonies.api.util.*;
+import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.util.InventoryUtils;
+import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.blocks.BlockMinecoloniesGrave;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.tileentities.TileEntityGrave;
@@ -67,13 +70,13 @@ public class GraveManager implements IGraveManager
     public void read(@NotNull final CompoundTag compound)
     {
         graves.clear();
-        final ListTag gravesTagList = compound.getList(TAG_GRAVE, Tag.TAG_COMPOUND);
+        final ListTag gravesTagList = compound.getListOrEmpty(TAG_GRAVE);
         for (int i = 0; i < gravesTagList.size(); ++i)
         {
-            final CompoundTag graveCompound = gravesTagList.getCompound(i);
+            final CompoundTag graveCompound = gravesTagList.getCompoundOrEmpty(i);
             if (graveCompound.contains(TAG_POS) && graveCompound.contains(TAG_RESERVED))
             {
-                graves.put(BlockPosUtil.read(graveCompound, TAG_POS), graveCompound.getBoolean(TAG_RESERVED));
+                graves.put(BlockPosUtil.read(graveCompound, TAG_POS), graveCompound.getBooleanOr(TAG_RESERVED, false));
             }
         }
     }
@@ -298,11 +301,12 @@ public class GraveManager implements IGraveManager
             for (final EquipmentSlot equipmentSlot : EquipmentSlot.values())
             {
                 final ItemStack stack = citizenData.getInventory().getArmorInSlot(equipmentSlot);
-                if (!InventoryUtils.insert(graveEntity.getInventory(), stack).isEmpty())
+                if (!InventoryUtils.addItemStackToItemHandler(graveEntity.getInventory(), stack))
                 {
-                    ItemStackUtils.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
+                    InventoryUtils.spawnItemStack(world, pos.getX(), pos.getY(), pos.getZ(), stack);
                 }
             }
+
 
             graveEntity.delayDecayTimer(colony.getResearchManager().getResearchEffects().getEffectStrength(GRAVE_DECAY_BONUS));
 
@@ -310,10 +314,10 @@ public class GraveManager implements IGraveManager
             graveData.setCitizenName(citizenData.getName());
             if (citizenData.getJob() != null)
             {
-                final Component jobName = Component.translatable(citizenData.getJob().getJobRegistryEntry().getTranslationKey().toLowerCase());
+                final Component jobName = Component.translatableEscape(citizenData.getJob().getJobRegistryEntry().getTranslationKey().toLowerCase());
                 graveData.setCitizenJobName(jobName.getString());
             }
-            graveData.setCitizenDataNBT(citizenData.serializeNBT());
+            graveData.setCitizenDataNBT(citizenData.serializeNBT(world.registryAccess()));
             graveEntity.setGraveData(graveData);
 
             addNewGrave(firstValidPosition);

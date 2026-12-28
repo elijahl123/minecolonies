@@ -2,7 +2,6 @@ package com.minecolonies.core.entity.ai.workers.util;
 
 import com.ldtteam.structurize.placement.structure.AbstractStructureHandler;
 import com.ldtteam.structurize.util.BlockUtils;
-import com.ldtteam.structurize.util.PlacementSettings;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -10,8 +9,8 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.workorders.IBuilderWorkOrder;
 import com.minecolonies.api.colony.workorders.IWorkOrder;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
-import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.*;
+import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.jobs.AbstractJobStructure;
@@ -27,9 +26,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -92,11 +90,12 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
         super(world,
             workOrder.getLocation(),
             workOrder.getBlueprint(),
-            new PlacementSettings(workOrder.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE, BlockPosUtil.getRotationFromRotations(workOrder.getRotation())));
+            workOrder.getRotationMirror());
         setupBuilding();
         this.workOrder = (IBuilderWorkOrder) workOrder;
         this.structureAI = entityAIStructure;
         this.stages = stages;
+        this.stage = 0;
 
         for (int i = 0; i < stages.length; i++)
         {
@@ -179,7 +178,7 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
             EntityNavigationUtils.walkAwayFrom(structureAI.getWorker(), worldPos, 1, 1.0);
         }
 
-        structureAI.getWorker().swing(InteractionHand.MAIN_HAND);
+        structureAI.getWorker().swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
     }
 
     @Nullable
@@ -213,20 +212,9 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
                   .getStatisticsManager()
                   .increment(BLOCKS_PLACED, structureAI.getWorker().getCitizenColonyHandler().getColonyOrRegister().getDay());
             }
-            
-            BlockState blockStateForSound;
-            if (state.getBlock() == com.ldtteam.structurize.blocks.ModBlocks.blockSolidSubstitution.get()) 
-            {
-                // If the builder is placing a substitution block, use the sound of the substituted block
-                // fancyPlacement() could be checked here, but is always true for this Handler.
-                blockStateForSound = structureAI.getSolidSubstitution(pos);
-            }
-            else 
-            {
-                // If the block is not a substitution block, use the sound of the block itself
-                blockStateForSound = state;
-            }
-            structureAI.getWorker().queueSound(blockStateForSound.getSoundType().getPlaceSound(), worldPos, 10, 0, (blockStateForSound.getSoundType().getVolume() + 1.0F) * 0.5F, blockStateForSound.getSoundType().getPitch() * 0.8F);
+
+            state.getSounds(structureAI.getWorker().level()).placeSound()
+              .ifPresent(sound -> structureAI.getWorker().queueSound(sound.value(), worldPos, 10, 0));
         }
 
         if (state.getBlock() == ModBlocks.blockWayPoint)
@@ -324,15 +312,9 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
     }
 
     @Override
-    public BlockState getSolidBlockForPos(final BlockPos blockPos)
+    public BlockState getSolidBlockForPos(final BlockPos worldPos, final Function<BlockPos, @Nullable BlockState> virtualBlocks)
     {
-        return structureAI.getSolidSubstitution(blockPos);
-    }
-
-    @Override
-    public BlockState getSolidBlockForPos(final BlockPos worldPos, @Nullable final Function<BlockPos, BlockState> virtualBlocks)
-    {
-        return structureAI.getSolidSubstitution(worldPos);
+        return structureAI.getSolidSubstitution(worldPos, virtualBlocks);
     }
 
     @Override

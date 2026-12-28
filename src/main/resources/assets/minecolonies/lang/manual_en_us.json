@@ -26,6 +26,8 @@
 
   "minecolonies.config.disablecitizenvoices": "Citizen Sounds",
   "minecolonies.config.disablecitizenvoices.comment": "Disable citizen voices.",
+  "minecolonies.config.enablecitizenvoices": "Citizen Voices",
+  "minecolonies.config.enablecitizenvoices.comment": "Should citizens make voice sounds?",
 
   "minecolonies.config.neighborbuildingrendering": "Neighbor Building Rendering",
   "minecolonies.config.neighborbuildingrendering.comment": "By default, when placing a schematic near other buildings, the already-placed buildings will show as if they were at level 5 and have a blue outline around them. You can disable that by setting this to false.",
@@ -312,7 +314,7 @@
   "item.minecolonies.pharaoscepter": "Pharaoh Scepter",
   "item.minecolonies.firearrow": "Fire Arrow",
   "item.minecolonies.banner_rally_guards": "Rallying Banner",
-  "item.minecolonies.banner_rally_guards.activated": "You have rallied your army. %d units are answering your call!",
+  "item.minecolonies.banner_rally_guards.activated": "You have rallied your army. %d Guards are answering your call!",
   "item.minecolonies.banner_rally_guards.activated.noguards": "You have rallied your army...of none. Good luck!",
   "item.minecolonies.banner_rally_guards.deactivated": "You have dismissed your army. Your Guards will return to regular duty.",
   "item.minecolonies.banner_rally_guards.outofrange": "Your Guards will not rally so far away, they are sworn to protect their families! The disappointed Guards are going home now.",
@@ -400,9 +402,9 @@
   "com.minecolonies.command.notcreative": "Must be in Creative Mode to use this command.",
   "com.minecolonies.command.notop": "Must be OP to use this command.",
   "com.minecolonies.command.whereami.nocolony": "No close colony.",
-  "com.minecolonies.command.whereami.colonyclose": "You're not inside any colony. The closest colony is approx %.2f blocks away.",
-  "com.minecolonies.command.whereami.incolony": "You're inside colony %s with ID %s. The colony center is approx %.2f blocks away.",
-  "com.minecolonies.command.whoami.hascolony": "You are %s. Your colony is %s with ID %d at position %s.",
+  "com.minecolonies.command.whereami.closecolony": "You're not inside any colony. The closest colony (%s with ID %s) is approx %s blocks away.",
+  "com.minecolonies.command.whereami.incolony": "You're inside colony %s with ID %s. The colony center is approx %s blocks away.",
+  "com.minecolonies.command.whoami.hascolony": "You are %s. Your colony is %s with ID %s at position %s.",
   "com.minecolonies.command.whoami.nocolony": "You are %s. You do not have a colony.",
   "com.minecolonies.command.rtp.notallowed": "You're not allowed to teleport. Change the config to enable it.",
   "com.minecolonies.command.rtp.wrongdim": "Random teleporting is only allowed in the overworld.",
@@ -632,10 +634,10 @@
   "com.minecolonies.coremod.gui.workerhuts.fields.farmer.noseed": "Field has no seed set",
   "com.minecolonies.coremod.gui.field.status":  "Stage:",
   "com.minecolonies.coremod.gui.field.status.current": "Current: %s",
-  "com.minecolonies.coremod.gui.field.status.next":   "Next: %s",
-  "com.minecolonies.coremod.gui.field.status.empty":  "Hoe",
-  "com.minecolonies.coremod.gui.field.status.hoed":   "Plant",
-  "com.minecolonies.coremod.gui.field.status.planted":"Harvest",
+  "com.minecolonies.coremod.gui.field.status.next": "Next: %s",
+  "com.minecolonies.coremod.gui.field.status.empty": "Hoe",
+  "com.minecolonies.coremod.gui.field.status.hoed": "Plant",
+  "com.minecolonies.coremod.gui.field.status.planted": "Harvest",
 
   "com.minecolonies.coremod.gui.workerhuts.plantationfields.repair": "Repair field",
   "com.minecolonies.coremod.gui.workerhuts.plantationfields.plants": "Plants on this field:",
@@ -956,7 +958,6 @@
   "com.minecolonies.coremod.item.bannerrallyguards.rally": "Sneak + right-click to rally or dismiss your Guards.",
   "com.minecolonies.coremod.item.bannerrallyguards.gui": "Right-click to open the GUI.",
   "com.minecolonies.coremod.item.bannerrallyguards.gui.towermissing": "Cannot find tower!",
-  "com.minecolonies.coremod.item.bannerrallyguards.gui.unstaffed": "Unstaffed",
   "com.minecolonies.coremod.item.bannerrallyguards.gui.remove": "Remove",
   "com.minecolonies.coremod.item.bannerrallyguards.gui.rally": "Rally Guards",
   "com.minecolonies.coremod.item.bannerrallyguards.gui.dismiss": "Dismiss Guards",
@@ -1020,6 +1021,7 @@
   "com.minecolonies.coremod.gui.workerhuts.recipe.crafting": "Crafting Recipes",
   "com.minecolonies.coremod.gui.workerhuts.recipe.smelting": "Smelting Recipes",
   "com.minecolonies.coremod.gui.workerhuts.recipe.custom": "Custom Recipes",
+  "com.minecolonies.coremod.gui.workerhuts.recipe.domum": "Cutter Recipes",
   "com.minecolonies.coremod.gui.workerhuts.recipe.brewing": "Brewing Recipes",
 
   "item.minecolonies.scan_analyzer": "Schematic Analyzer",
@@ -1262,12 +1264,6 @@
   "com.minecolonies.gui.workerhuts.enchanter.workers": "Gather Targets",
   "com.minecolonies.coremod.enchanter.nodrainingsset": "Please configure some workers I can study so I can work!",
 
-  "com.minecolonies.gui.workerhuts.stable.patroltargets": "Patrol Targets",
-  "com.minecolonies.gui.workerhuts.stable.patroltargets.coordinates": "Coordinates: %s, %s, %s",
-  "com.minecolonies.gui.workerhuts.stable.patroltargets.count": "Patrol Targets: %s / %s",
-  "com.minecolonies.gui.workerhuts.stable.patroltargets.distance": "Distance: %s blocks",
-  "com.minecolonies.gui.workerhuts.stable.patroltargets.activepatrol": "Current Patrol Target",
-
   "com.minecolonies.gui.workerhuts.expeditionlog": "Expedition Log",
   "com.minecolonies.gui.workerhuts.expedition.none": "No expedition",
   "com.minecolonies.gui.workerhuts.expedition.starting": "Starting Expedition",
@@ -1485,6 +1481,7 @@
   "com.minecolonies.coremod.research.limit.onemaxperbranch": "Only one max-level research can be unlocked per branch.",
   "com.minecolonies.coremod.research.limit.immutable": "This research cannot be undone.",
   "com.minecolonies.coremod.research.limit.requirement": "Requirement : %s %s",
+  "com.minecolonies.coremod.research.limit.cost": "Cost : %s",
   "com.minecolonies.coremod.research.effect.modifier.multiplication": "%s by %d percent",
   "com.minecolonies.coremod.research.effect.modifier.addition": "%s + %d",
   "com.minecolonies.coremod.research.effect.unlock": "Unlocks %s",
@@ -1511,6 +1508,7 @@
   "com.minecolonies.coremod.research.tags.minecraft:iron_ores": "Any Iron Ore",
   "com.minecolonies.coremod.research.tags.minecraft:gold_ores": "Any Gold Ore",
   "com.minecolonies.coremod.research.tags.minecraft:diamond_ores": "Any Diamond Ore",
+  "com.minecolonies.coremod.research.tags.other": "Any %s",
   "com.minecolonies.coremod.info.builder.0.name": "Introduction",
   "com.minecolonies.coremod.info.builder.0": "The Builder is the heart of your colony. Without them, you wouldn't be able to get anything done!\n Every hut worker has to have their building built to at least level 1 before they can do anything, except the Builder. If the Builder has a hut at level 0 (no hut), they can only build one thing, their own hut.\n\n For your Builder to build, upgrade, reposition, or repair a hut that isn't their own, their hut must be at least the same level as the other hut. For example, the Builder's Hut must be level 3 or above to build a level 3 hut.",
   "com.minecolonies.coremod.info.builder.1.name": "Restrictions",
@@ -1932,7 +1930,6 @@
 
   "com.minecolonies.coremod.playerinvfull": "You can't pick up this item, as your inventory is full!",
   "com.minecolonies.coremod.playerinvfull.hotbarinsert": " was dropped in front of you, as your inventory is full!",
-  "com.minecolonies.coremod.citizeninvfull": "Failed to insert Items, as the citizen inventory is full!",
 
   "com.minecolonies.coremod.job.concretemixer": "Concrete Mixer",
 
@@ -2901,6 +2898,9 @@
   "com.minecolonies.creativetab.general": "Minecolonies General",
   "com.minecolonies.creativetab.food": "Minecolonies Food",
 
+  "com.minecolonies.alchemyquestpotion.name": "Suspicious Potion",
+  "com.minecolonies.alchemyquestpotion.lore": "A present from the Alchemist",
+
   "item.minecolonies.large_empty_bottle": "Large Bottle",
   "item.minecolonies.large_water_bottle": "Large Water Bottle",
   "item.minecolonies.large_milk_bottle": "Large Milk Bottle",
@@ -3053,13 +3053,14 @@
   "com.ldtteam.tag.tooltip.knight": "Position for knights to guard the Gate",
   "com.ldtteam.tag.tooltip.archer": "Positions for archers to guard the gate",
   "com.ldtteam.tag.tooltip.gate": "Position where the gate transitions from inside to outside",
-  "com.ldtteam.gatehouse.travel.cost": "You don't have enough nuggets to pay for this trip!",
   "com.ldtteam.tag.tooltip.cobble": "For Miner Building. Set on cobble behind bottom most ladder in shaft",
   "com.ldtteam.tag.tooltip.ladder": "For Miner Building. Set on bottom most ladder in shaft",
   "com.ldtteam.tag.tooltip.leisure": "Set on Decoration Controller. Indicates Deco as Leisure Site",
 
   "com.minecolonies.coremod.gui.chat.mosochi": "Before I came here, I used to own a small village myself. Let me tell ya something, I'd rather not have another colony fall under my watch!",
   "com.minecolonies.coremod.gui.chat.missanilka": "Bring me in and your commons rise fast without crowns, hands work lighter, songs get louder, people stay free!",
+  "com.ldtteam.tag.tooltip.gate": "Position where the gate transitions from inside to outside",
+  "com.ldtteam.gatehouse.travel.cost": "You don't have enough nuggets to pay for this trip!",
 
   "com.minecolonies.coremod.stablemaster.needed.readyitems": "Cavalry readiness items.",
   "com.minecolonies.coremod.stablemaster.needed.feeditems": "Cavalry feed items.",
@@ -3075,6 +3076,5 @@
 
   "com.minecolonies.core.gui.build.confirm.title": "Are you sure you want to upgrade the building?",
   "com.minecolonies.core.gui.teleport.confirm.title": "Are you sure you want to teleport now?",
-  "com.minecolonies.core.menu.ingredients": "Ingredients",
-  "com.minecolonies.core.toofar": "Too far from the building to trigger this functionality."
+  "com.minecolonies.core.menu.ingredients": "Ingredients"
 }

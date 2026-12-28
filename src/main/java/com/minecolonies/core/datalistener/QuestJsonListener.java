@@ -1,5 +1,6 @@
 package com.minecolonies.core.datalistener;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -8,46 +9,47 @@ import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.quests.*;
 import com.minecolonies.api.util.Log;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.client.GlobalQuestSyncMessage;
 import com.minecolonies.core.quests.*;
 import com.minecolonies.api.quests.IQuestTriggerTemplate;
 import com.minecolonies.api.quests.ITriggerReturnData;
 import io.netty.buffer.Unpooled;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import com.minecolonies.core.datalistener.util.RegistryAwareJsonReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import java.util.function.Function;
 
-import static com.minecolonies.core.generation.DataGeneratorConstants.COLONY_QUESTS_DIR;
+
 import static com.minecolonies.core.quests.QuestParsingConstants.*;
 import static com.minecolonies.core.quests.QuestParsingConstants.BRACE_CLOSE;
 
 /**
  * Loader for Json based quest data.
  */
-public class QuestJsonListener extends SimpleJsonResourceReloadListener
+public class QuestJsonListener extends RegistryAwareJsonReloadListener
 {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     /**
      * The last json map.
      */
-    private static Map<ResourceLocation, JsonElement> globalJsonElementMap = new HashMap<>();
+    private static Map<Identifier, JsonElement> globalJsonElementMap = new HashMap<>();
 
     /**
      * Set up the core loading, with the directory in the datapack that contains this data Directory is: <namespace>/colony/quests/<path>
      */
     public QuestJsonListener()
     {
-        super(GSON, COLONY_QUESTS_DIR);
+        super("colony/quests");
     }
 
     /**
@@ -56,58 +58,58 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
      */
     public static void sendGlobalQuestPackets(final ServerPlayer player)
     {
-        final FriendlyByteBuf byteBuf = new FriendlyByteBuf(Unpooled.buffer());
+        final RegistryFriendlyByteBuf byteBuf = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.buffer()), player.level().registryAccess());
         byteBuf.writeInt(globalJsonElementMap.size());
-        for (final Map.Entry<ResourceLocation, JsonElement> entry : globalJsonElementMap.entrySet())
+        for (final Map.Entry<Identifier, JsonElement> entry : globalJsonElementMap.entrySet())
         {
-            byteBuf.writeResourceLocation(entry.getKey());
+            byteBuf.writeIdentifier(entry.getKey());
             byteBuf.writeByteArray(entry.getValue().toString().getBytes());
         }
-        Network.getNetwork().sendToPlayer(new GlobalQuestSyncMessage(byteBuf), player);
+        new GlobalQuestSyncMessage(byteBuf).sendToPlayer(player);
     }
 
     /**
      * Read the data from the packet and parse it.
      * @param byteBuf pck.
      */
-    public static void readGlobalQuestPackets(final FriendlyByteBuf byteBuf)
+    public static void readGlobalQuestPackets(final RegistryFriendlyByteBuf byteBuf)
     {
         globalJsonElementMap.clear();
         final int size = byteBuf.readInt();
         for (int i = 0; i < size; i++)
         {
-            globalJsonElementMap.put(byteBuf.readResourceLocation(), GSON.fromJson(new String(byteBuf.readByteArray()), JsonObject.class));
+            globalJsonElementMap.put(byteBuf.readIdentifier(), GSON.fromJson(new String(byteBuf.readByteArray()), JsonObject.class));
         }
-        apply(globalJsonElementMap);
+        apply(RegistryCompat.access(byteBuf), globalJsonElementMap);
     }
 
     @Override
-    protected void apply(final Map<ResourceLocation, JsonElement> jsonElementMap, final @NotNull ResourceManager resourceManager, final @NotNull ProfilerFiller profiler)
+    protected void apply(final Map<Identifier, JsonElement> jsonElementMap, final @NotNull ResourceManager resourceManager, final @NotNull ProfilerFiller profiler)
     {
         globalJsonElementMap.clear();
         globalJsonElementMap.putAll(jsonElementMap);
-        apply(jsonElementMap);
+        apply(getRegistryLookup(), jsonElementMap);
     }
 
     /**
      * Our universal apply.
      * @param jsonElementMap the map.
      */
-    private static void apply(final Map<ResourceLocation, JsonElement> jsonElementMap)
+    private static void apply(@NotNull final HolderLookup.Provider provider, final Map<Identifier, JsonElement> jsonElementMap)
     {
         Log.getLogger().info("Loading quests from data");
 
         // We start by clearing all old requests.
         IQuestManager.GLOBAL_SERVER_QUESTS.clear();
 
-        for (final Map.Entry<ResourceLocation, JsonElement> entry : jsonElementMap.entrySet())
+        for (final Map.Entry<Identifier, JsonElement> entry : jsonElementMap.entrySet())
         {
-            final ResourceLocation fileResLoc = entry.getKey();
+            final Identifier fileResLoc = entry.getKey();
             final JsonObject questDataJson = entry.getValue().getAsJsonObject();
 
             try
             {
-                final IQuestTemplate data = loadDataFromJson(fileResLoc, questDataJson);
+                final IQuestTemplate data = loadDataFromJson(provider, fileResLoc, questDataJson);
                 IQuestManager.GLOBAL_SERVER_QUESTS.put(fileResLoc, data);
             }
             catch (Exception e)
@@ -119,7 +121,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
         Log.getLogger().info("Finished loading quests from data");
     }
 
-    public static IQuestTemplate loadDataFromJson(final ResourceLocation questId, final JsonObject jsonObject) throws Exception
+    public static IQuestTemplate loadDataFromJson(@NotNull final HolderLookup.Provider provider, final Identifier questId, final JsonObject jsonObject) throws Exception
     {
         final List<IQuestTriggerTemplate> questTriggers = new ArrayList<>();
         // Read quest triggers
@@ -130,7 +132,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
 
             try
             {
-                questTriggers.add(IMinecoloniesAPI.getInstance().getQuestTriggerRegistry().getValue(new ResourceLocation(type)).produce(triggerObj));
+                questTriggers.add(IMinecoloniesAPI.getInstance().getQuestTriggerRegistry().getValue(Identifier.parse(type)).produce(triggerObj));
             }
             catch (final Exception ex)
             {
@@ -145,7 +147,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
             final String type = objectiveObj.get(TYPE).getAsString();
             try
             {
-                questObjectives.add(IMinecoloniesAPI.getInstance().getQuestObjectiveRegistry().getValue(new ResourceLocation(type)).produce(objectiveObj));
+                questObjectives.add(IMinecoloniesAPI.getInstance().getQuestObjectiveRegistry().getValue(Identifier.parse(type)).produce(provider, objectiveObj));
             }
             catch (final Exception ex)
             {
@@ -179,7 +181,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
             questTimeout = 10;
         }
 
-        final Component questName = Component.translatable(jsonObject.get(NAME).getAsString());
+        final Component questName = Component.translatableEscape(jsonObject.get(NAME).getAsString());
 
         final List<IQuestRewardTemplate> questRewards = new ArrayList<>();
         for (final JsonElement objectivesJson : jsonObject.get(QUEST_REWARDS).getAsJsonArray())
@@ -188,7 +190,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
             final String type = objectiveObj.get(TYPE).getAsString();
             try
             {
-                questRewards.add(IMinecoloniesAPI.getInstance().getQuestRewardRegistry().getValue(new ResourceLocation(type)).produce(objectiveObj));
+                questRewards.add(IMinecoloniesAPI.getInstance().getQuestRewardRegistry().getValue(Identifier.parse(type)).produce(provider, objectiveObj));
             }
             catch (final Exception ex)
             {
@@ -196,12 +198,12 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
             }
         }
 
-        final List<ResourceLocation> parents = new ArrayList<>();
+        final List<Identifier> parents = new ArrayList<>();
         for (final JsonElement objectivesJson : jsonObject.get(QUEST_PARENTS).getAsJsonArray())
         {
             try
             {
-                parents.add(new ResourceLocation(objectivesJson.getAsString()));
+                parents.add(Identifier.parse(objectivesJson.getAsString()));
             }
             catch (final Exception ex)
             {
@@ -232,7 +234,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
                 throw new Exception("Missing ID for " + QUEST_EFFECTS + " in quest type: ");
             }
 
-            final ResourceLocation effectID = getResourceLocation(effectJsonObj.get(ID).getAsString());
+            final Identifier effectID = getResourceLocation(effectJsonObj.get(ID).getAsString());
             if (!effectRegistry.containsKey(effectID))
             {
                 throw new Exception("Unkown/unregistered quest effect: for " + effectID);
@@ -243,7 +245,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
     }
 
     // Unused yet
-    private static Function<IColony, List<ITriggerReturnData<?>>> parseTriggerOrder(final ResourceLocation questId, final String order, final List<IQuestTriggerTemplate> triggers)
+    private static Function<IColony, List<ITriggerReturnData<?>>> parseTriggerOrder(final Identifier questId, final String order, final List<IQuestTriggerTemplate> triggers)
     {
         // Default and.
         if (order.isEmpty())
@@ -396,7 +398,7 @@ public class QuestJsonListener extends SimpleJsonResourceReloadListener
      * @param colony the colony.
      * @return predicate from data
      */
-    private static List<ITriggerReturnData<?>> evaluate(final IColony colony, final Map<String, IQuestTriggerTemplate> triggerMap, final ExpressionNode expressionTree, final Map<String, ITriggerReturnData<?>> triggerDataCache, final ResourceLocation questId)
+    private static List<ITriggerReturnData<?>> evaluate(final IColony colony, final Map<String, IQuestTriggerTemplate> triggerMap, final ExpressionNode expressionTree, final Map<String, ITriggerReturnData<?>> triggerDataCache, final Identifier questId)
     {
         switch (expressionTree.expression)
         {

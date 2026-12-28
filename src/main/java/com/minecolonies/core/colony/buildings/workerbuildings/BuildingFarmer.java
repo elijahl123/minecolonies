@@ -27,13 +27,16 @@ import com.minecolonies.core.items.ItemCrop;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,15 +45,17 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.StemBlock;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.Tags;
+import net.minecraft.world.level.storage.loot.LootTable;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.StreamSupport;
 
 import static com.minecolonies.api.util.constant.EquipmentLevelConstants.TOOL_LEVEL_WOOD_OR_GOLD;
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
@@ -67,7 +72,7 @@ public class BuildingFarmer extends AbstractBuilding
      * The beekeeper mode.
      */
     public static final ISettingKey<BoolSetting> FERTILIZE =
-      new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "fertilize"));
+      new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "fertilize"));
 
     /**
      * Descriptive string of the profession.
@@ -129,9 +134,9 @@ public class BuildingFarmer extends AbstractBuilding
         final Map<Predicate<ItemStack>, Tuple<Integer, Boolean>> toKeep = new HashMap<>(super.getRequiredItemsAndAmount());
         for (BuildingExtensionsModule module : getModulesByType(BuildingExtensionsModule.class))
         {
-            for (final IBuildingExtension field : module.getOwnedExtensions())
+            for (final IBuildingExtension extension : module.getOwnedExtensions())
             {
-                if (field instanceof FarmField farmField && !farmField.getSeed().isEmpty())
+                if (extension instanceof FarmField farmField && !farmField.getSeed().isEmpty())
                 {
                     toKeep.put(stack -> ItemStack.isSameItem(farmField.getSeed(), stack), new Tuple<>(64, true));
                 }
@@ -239,9 +244,9 @@ public class BuildingFarmer extends AbstractBuilding
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(final HolderLookup.Provider provider)
     {
-        final CompoundTag compoundTag = super.serializeNBT();
+        final CompoundTag compoundTag = super.serializeNBT(provider);
         compoundTag.putInt(TAG_CELL, this.cell);
         if (workingOffset != null)
         {
@@ -255,12 +260,12 @@ public class BuildingFarmer extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
         if (compound.contains(TAG_CELL))
         {
-            this.cell = compound.getInt(TAG_CELL);
+            this.cell = compound.getIntOr(TAG_CELL, 0);
         }
         if (compound.contains(TAG_WORKING_OFFSET))
         {
@@ -308,7 +313,7 @@ public class BuildingFarmer extends AbstractBuilding
     public static class FarmerFieldsModuleView extends FieldsModuleView
     {
         @Override
-        @OnlyIn(Dist.CLIENT)
+        @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
         public BOWindow getWindow()
         {
             return new FarmFieldsModuleWindow(this);
@@ -337,7 +342,7 @@ public class BuildingFarmer extends AbstractBuilding
 
             if (field instanceof FarmField farmField && farmField.getSeed().isEmpty())
             {
-                return Component.translatable(FIELD_LIST_FARMER_NO_SEED);
+                return Component.translatableEscape(FIELD_LIST_FARMER_NO_SEED);
             }
 
             return null;
@@ -391,7 +396,7 @@ public class BuildingFarmer extends AbstractBuilding
                     recipes.add(GenericRecipe.builder()
                             .withInputs(List.of(List.of(cropItem.getDefaultInstance())))
                             .withIntermediate(crop.getPreferredFarmland())
-                            .withLootTable(crop.getLootTable())
+                            .withLootTable(crop.getLootTable().orElse(null))
                             .withRequiredTool(ModEquipmentTypes.hoe.get())
                             .withRestrictions(restrictions)
                             .build());
@@ -400,9 +405,9 @@ public class BuildingFarmer extends AbstractBuilding
                 {
                     // regular crop
                     recipes.add(GenericRecipe.builder()
-                            .withInputs(List.of(List.of(crop.getCloneItemStack(world, BlockPos.ZERO, crop.defaultBlockState()))))
+                            .withInputs(List.of(List.of(crop.defaultBlockState().getCloneItemStack(world, BlockPos.ZERO, false))))
                             .withIntermediate(Blocks.FARMLAND)
-                            .withLootTable(crop.getLootTable())
+                            .withLootTable(crop.getLootTable().orElse(null))
                             .withRequiredTool(ModEquipmentTypes.hoe.get())
                             .build());
                 }
@@ -412,7 +417,7 @@ public class BuildingFarmer extends AbstractBuilding
                     if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof StemBlock stem)
                     {
                         recipes.add(GenericRecipe.builder()
-                                .withOutput(stem.getFruit())
+                                .withOutput(BuiltInRegistries.BLOCK.getValue(((com.minecolonies.fabric.mixin.colony.StemBlockAccessor) stem).minecolonies$getFruit()))
                                 .withInputs(List.of(List.of(stack)))
                                 .withIntermediate(Blocks.FARMLAND)
                                 .withRequiredTool(ModEquipmentTypes.hoe.get())
@@ -437,13 +442,13 @@ public class BuildingFarmer extends AbstractBuilding
             final Minecraft mc = Minecraft.getInstance();
             if (mc.level == null || mc.player == null) return List.of();
 
-            final Biome currentBiome = mc.level.getBiome(mc.player.blockPosition()).get();
+            final Biome currentBiome = mc.level.getBiome(mc.player.blockPosition()).value();
 
-            final Registry<Biome> biomeRegistry = mc.level.registryAccess().registryOrThrow(preferredBiome.registry());
-            final Object[] biomes = biomeRegistry.getTag(preferredBiome).get().stream()
+            final Registry<Biome> biomeRegistry = mc.level.registryAccess().lookupOrThrow(preferredBiome.registry());
+            final Object[] biomes = StreamSupport.stream(biomeRegistry.getTagOrEmpty(preferredBiome).spliterator(), false)
                     .map(b -> {
-                        final MutableComponent name = Component.translatable(biomeRegistry.getKey(b.get()).toLanguageKey("biome"));
-                        return b.get() == currentBiome ? name.withStyle(ChatFormatting.DARK_GREEN) : name;
+                        final MutableComponent name = Component.translatable(b.unwrapKey().get().identifier().toLanguageKey("biome"));
+                        return b.value() == currentBiome ? name.withStyle(ChatFormatting.DARK_GREEN) : name;
                     })
                     .toArray();
 
@@ -453,18 +458,18 @@ public class BuildingFarmer extends AbstractBuilding
 
         @NotNull
         @Override
-        public List<ResourceLocation> getAdditionalLootTables()
+        public List<ResourceKey<LootTable>> getAdditionalLootTables()
         {
-            final List<ResourceLocation> tables = new ArrayList<>(super.getAdditionalLootTables());
+            final List<ResourceKey<LootTable>> tables = new ArrayList<>(super.getAdditionalLootTables());
             for (final ItemStack stack : IColonyManager.getInstance().getCompatibilityManager().getListOfAllItems())
             {
                 if (stack.getItem() instanceof ItemCrop cropItem && cropItem.getBlock() instanceof MinecoloniesCropBlock crop)
                 {
-                    tables.add(crop.getLootTable());
+                    crop.getLootTable().ifPresent(tables::add);
                 }
                 else if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof CropBlock crop)
                 {
-                    tables.add(crop.getLootTable());
+                    crop.getLootTable().ifPresent(tables::add);
                 }
             }
             return tables;

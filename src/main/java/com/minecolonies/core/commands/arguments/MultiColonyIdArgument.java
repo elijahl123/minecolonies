@@ -1,12 +1,14 @@
 package com.minecolonies.core.commands.arguments;
 
+import com.mojang.brigadier.arguments.ArgumentType;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.world.level.Level;
@@ -22,6 +24,12 @@ import java.util.function.Supplier;
  */
 public class MultiColonyIdArgument extends MultipleOptionsArgument<List<Integer>>
 {
+    /**
+     * The only instance, and its registered argument type (see {@link ModArgumentTypes}).
+     */
+    private static final MultiColonyIdArgument INSTANCE = new MultiColonyIdArgument();
+    public static final SerializableArgument.Type<MultiColonyIdArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
+
     private MultiColonyIdArgument()
     {
         super(List.of(new AllOption(),
@@ -32,9 +40,15 @@ public class MultiColonyIdArgument extends MultipleOptionsArgument<List<Integer>
             WrappedSingleClass.of(ColonyIdArgument.PlayerNameOption::new)));
     }
 
-    public static MultiColonyIdArgument id()
+    public static ArgumentType<OptionContainer<List<Integer>>> id()
     {
-        return new MultiColonyIdArgument();
+        return INSTANCE.toBrigadier();
+    }
+
+    @Override
+    public SerializableArgument.Type<MultiColonyIdArgument> type()
+    {
+        return TYPE;
     }
 
     /**
@@ -89,7 +103,7 @@ public class MultiColonyIdArgument extends MultipleOptionsArgument<List<Integer>
         @Override
         public boolean matches(final String value)
         {
-            return Objects.equals(value, "@all");
+            return Objects.equals(value, "all");
         }
 
         @Override
@@ -99,9 +113,9 @@ public class MultiColonyIdArgument extends MultipleOptionsArgument<List<Integer>
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
-            builder.suggest("@all", Component.translatable("com.minecolonies.command.argument.colony.all"));
+            builder.suggest("all", Component.translatable("com.minecolonies.command.argument.colony.all"));
         }
     }
 
@@ -125,7 +139,7 @@ public class MultiColonyIdArgument extends MultipleOptionsArgument<List<Integer>
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
             wrapped.createSuggestions(world, suggestionProvider, builder);
         }

@@ -1,7 +1,7 @@
 {
   "parent": "minecolonies:block/digsite",
-  "render_type": "minecraft:cutout",
   "textures": {
-    "pick": "item/iron_pickaxe"
+    "0": "minecolonies:block/item_atlas_alias/minecraft/iron_pickaxe",
+    "4": "minecraft:block/spruce_planks"
   }
 }

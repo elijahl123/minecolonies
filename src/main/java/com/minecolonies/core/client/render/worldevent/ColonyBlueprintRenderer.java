@@ -1,15 +1,13 @@
 package com.minecolonies.core.client.render.worldevent;
 
+import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.CacheLoader;
-import com.google.common.cache.LoadingCache;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
-import com.ldtteam.structurize.client.BlueprintHandler;
-import com.ldtteam.structurize.client.rendertask.tasks.BoxPreviewData;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.storage.rendering.RenderingCache;
 import com.ldtteam.structurize.storage.rendering.types.BlueprintPreviewData;
-import com.ldtteam.structurize.util.RotationMirror;
+import com.ldtteam.structurize.storage.rendering.types.BoxPreviewData;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.client.ModKeyMappings;
 import com.minecolonies.api.colony.ICitizenDataView;
@@ -19,26 +17,26 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.workorders.IWorkOrderView;
 import com.minecolonies.api.colony.workorders.WorkOrderType;
 import com.minecolonies.api.items.ModItems;
-import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.MathUtils;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingMiner;
 import com.minecolonies.core.colony.workorders.view.WorkOrderBuildingView;
 import com.minecolonies.core.items.ItemAssistantHammer;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Tuple;
+import com.ldtteam.structurize.api.Tuple;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.phys.AABB;
+import org.apache.commons.lang3.concurrent.UncheckedExecutionException;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 
 import static com.ldtteam.structurize.items.ModItems.buildTool;
@@ -71,10 +69,10 @@ public class ColonyBlueprintRenderer
     /**
      * The cache of blueprint data.
      */
-    private static final LoadingCache<BlueprintCacheKey, BlueprintPreviewData> blueprintDataCache = CacheBuilder.newBuilder()
-        .expireAfterAccess(Duration.ofMinutes(2))
-        .softValues()
-        .build(CacheLoader.from(ColonyBlueprintRenderer::makeBlueprintPreview));
+    private static final Cache<BlueprintCacheKey, BlueprintPreviewData> blueprintDataCache = CacheBuilder.newBuilder()
+            .expireAfterAccess(Duration.ofMinutes(2))
+            .softValues()
+            .build();
 
     private static BlockPos lastCacheRebuild = null;
 
@@ -127,7 +125,7 @@ public class ColonyBlueprintRenderer
         {
             shouldRenderBlueprints = !shouldRenderBlueprints;
 
-            ctx.clientPlayer.playNotifySound(SoundEvents.NOTE_BLOCK_PLING.get(), SoundSource.NEUTRAL, 1.0F, shouldRenderBlueprints ? 0.75F : 0.25F);
+            ctx.clientLevel.playLocalSound(ctx.clientPlayer.getX(), ctx.clientPlayer.getY(), ctx.clientPlayer.getZ(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.NEUTRAL, 1.0F, shouldRenderBlueprints ? 0.75F : 0.25F, false);
         }
 
         if (!ctx.hasNearestColony())
@@ -162,17 +160,17 @@ public class ColonyBlueprintRenderer
             lastCacheRebuild = activePosition;
         }
 
-        if (Minecraft.getInstance().level.getGameTime() % 20 == 0)
+        if (ctx.clientLevel.getGameTime() % 20 == 0)
         {
-            processPendingBlueprints();
+            processPendingBlueprints(ctx.clientLevel.registryAccess());
         }
 
         if (shouldRenderBlueprints)
         {
             for (final Map.Entry<BlueprintCacheKey, List<BlockPos>> entry : blueprintRenderCache.entrySet())
             {
-                final BlueprintPreviewData data = blueprintDataCache.getUnchecked(entry.getKey());
-                BlueprintHandler.getInstance().drawAtListOfPositions(data, entry.getValue(), ctx.stageEvent);
+                final BlueprintPreviewData data = getCached(entry.getKey(), ctx.clientLevel.registryAccess());
+                ctx.renderBlueprint(data, entry.getValue());
             }
         }
     }
@@ -188,19 +186,21 @@ public class ColonyBlueprintRenderer
         {
             final BoxRenderData buildingData = entry.getValue();
 
-            if (buildingData.box().getPos1() != INVALID_POS)
+            final BlockPos root = buildingData.box().pos1();
+            if (root != INVALID_POS)
             {
-                ColonyWorldRenderMacros.renderLineBox(ctx.poseStack, ctx.bufferSource,
-                    new AABB(buildingData.box().getPos1(), buildingData.box().getPos2().offset(1, 1, 1)),
-                    0.08f, 0xFF0000FF, false);
+                ctx.pushPoseCameraToPos(root);
+                ctx.renderLineBox(WorldEventContext.LINES_WITH_WIDTH, BlockPos.ZERO, buildingData.box().pos2().subtract(root), 0xFF0000FF, 3 * WorldEventContext.DEFAULT_LINE_WIDTH);
+                ctx.popPose();
             }
 
-            buildingData.box().getAnchor().ifPresent(pos ->
+            buildingData.box().anchor().ifPresent(pos ->
             {
                 if (ctx.clientPlayer.isShiftKeyDown())
                 {
-                    ColonyWorldRenderMacros.renderLineBox(ctx.poseStack, ctx.bufferSource,
-                        new AABB(pos), 0.02f, 0xFFFF0000, true);
+                    ctx.pushPoseCameraToPos(pos);
+                    ctx.renderLineBoxWithShadow(BlockPos.ZERO, 0xFFFF0000, WorldEventContext.DEFAULT_LINE_WIDTH);
+                    ctx.popPose();
                 }
             });
 
@@ -212,14 +212,13 @@ public class ColonyBlueprintRenderer
                     final BlockPos pos = citizen.getStatusPosition();
                     if (pos != null)
                     {
-                        ColonyWorldRenderMacros.renderLineBox(ctx.poseStack, ctx.bufferSource,
-                            new AABB(pos), 0.02f, 0xFF00FF00, true);
+                        ctx.pushPoseCameraToPos(pos);
+                        ctx.renderLineBoxWithShadow(BlockPos.ZERO, 0xFF00FF00, WorldEventContext.DEFAULT_LINE_WIDTH);
+                        ctx.popPose();
                     }
                 }
             }
         }
-
-        ColonyWorldRenderMacros.endRenderLineBox(ctx.bufferSource);
     }
 
     private static void rebuildCache(final WorldEventContext ctx, final List<IRenderBlueprintRule> rules)
@@ -241,7 +240,7 @@ public class ColonyBlueprintRenderer
                 posList.add(entry.getKey());
             }
 
-            final BoxRenderData newBox = tryLoadBox(entry.getValue());
+            final BoxRenderData newBox = tryLoadBox(entry.getValue(), ctx.clientLevel.registryAccess());
             if (newBox != null)
             {
                 newBoxes.put(entry.getKey(), newBox);
@@ -261,7 +260,7 @@ public class ColonyBlueprintRenderer
         boxRenderCache = newBoxes;
     }
 
-    private static @Nullable BoxRenderData tryLoadBox(@NotNull final PendingRenderData data)
+    private static @Nullable BoxRenderData tryLoadBox(@NotNull final PendingRenderData data, final HolderLookup.Provider provider)
     {
         if (data.blueprint() == null)
         {
@@ -273,7 +272,7 @@ public class ColonyBlueprintRenderer
             return new BoxRenderData(null, 0);
         }
 
-        final BlueprintPreviewData blueprintData = blueprintDataCache.getUnchecked(data.blueprint());
+        final BlueprintPreviewData blueprintData = getCached(data.blueprint(), provider);
         final Blueprint localBlueprint = blueprintData.getBlueprint();
         if (localBlueprint == null)
         {
@@ -295,13 +294,13 @@ public class ColonyBlueprintRenderer
         }
     }
 
-    private static void processPendingBlueprints()
+    private static void processPendingBlueprints(final HolderLookup.Provider provider)
     {
         final Iterator<Map.Entry<BlockPos, PendingRenderData>> iterator = pendingBoxes.entrySet().iterator();
         while (iterator.hasNext())
         {
             final Map.Entry<BlockPos, PendingRenderData> entry = iterator.next();
-            final BoxRenderData box = tryLoadBox(entry.getValue());
+            final BoxRenderData box = tryLoadBox(entry.getValue(), provider);
             if (box != null)
             {
                 if (box.box() != null || box.builder() != 0)
@@ -313,9 +312,21 @@ public class ColonyBlueprintRenderer
         }
     }
 
-    private static @NotNull BlueprintPreviewData makeBlueprintPreview(@NotNull final BlueprintCacheKey key)
+    private static BlueprintPreviewData getCached(final BlueprintCacheKey key, final HolderLookup.Provider provider)
     {
-        final Future<Blueprint> blueprintFuture = StructurePacks.getBlueprintFuture(key.packName(), key.path());
+        try
+        {
+            return blueprintDataCache.get(key, () -> makeBlueprintPreview(key, provider));
+        }
+        catch (final ExecutionException e)
+        {
+            throw new UncheckedExecutionException(e.getCause());
+        }
+    }
+
+    private static @NotNull BlueprintPreviewData makeBlueprintPreview(@NotNull final BlueprintCacheKey key, final HolderLookup.Provider provider)
+    {
+        final Future<Blueprint> blueprintFuture = StructurePacks.getBlueprintFuture(key.packName(), key.path(), provider);
 
         final BlueprintPreviewData blueprintPreviewData = new BlueprintPreviewData(false);
         blueprintPreviewData.setBlueprintFuture(blueprintFuture);
@@ -401,8 +412,8 @@ public class ColonyBlueprintRenderer
                 return desired;
             }
             final BlockPos zeroPos = activePosition.subtract(blueprint.getPrimaryBlockOffset());
-            final AABB blueprintAABB = new AABB(zeroPos, zeroPos.offset(blueprint.getSizeX() - 1, blueprint.getSizeY() - 1, blueprint.getSizeZ() - 1))
-                .inflate(2 + MinecoloniesAPIProxy.getInstance().getConfig().getClient().neighborbuildingrange.get());
+            final AABB blueprintAABB = AABB.encapsulatingFullBlocks(zeroPos, zeroPos.offset(blueprint.getSizeX() - 1, blueprint.getSizeY() - 1, blueprint.getSizeZ() - 1))
+                    .inflate(2 + MinecoloniesAPIProxy.getInstance().getConfig().getClient().neighborbuildingrange.get());
 
             for (final IBuildingView buildingView : ctx.nearestColony.getClientBuildingManager().getBuildings().values())
             {
@@ -413,7 +424,7 @@ public class ColonyBlueprintRenderer
                     BlockPos cornerA = corners.getA();
                     BlockPos cornerB = corners.getB();
 
-                    if (blueprintAABB.intersects(new AABB(cornerA, cornerB)))
+                    if (blueprintAABB.intersects(AABB.encapsulatingFullBlocks(cornerA, cornerB)))
                     {
                         String schemPath = buildingView.getStructurePath();
                         schemPath = schemPath.replace(".blueprint", "");
@@ -424,9 +435,7 @@ public class ColonyBlueprintRenderer
                         schemPath = schemPath.substring(0, schemPath.length() - 1) + buildingView.getBuildingMaxLevel() + ".blueprint";
 
                         final String structurePack = buildingView.getStructurePack();
-                        final BlueprintCacheKey key = new BlueprintCacheKey(structurePack, schemPath,
-                            RotationMirror.of(BlockPosUtil.getRotationFromRotations(buildingView.getRotation()),
-                                buildingView.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE));
+                        final BlueprintCacheKey key = new BlueprintCacheKey(structurePack, schemPath, buildingView.getRotationMirror());
 
                         desired.put(currentPosition,
                             new PendingRenderData(key, currentPosition, 0,
@@ -464,9 +473,7 @@ public class ColonyBlueprintRenderer
                 if (workOrder.getLocation().distSqr(ctx.clientPlayer.blockPosition()) < range)
                 {
                     final int builder = getBuilderId(ctx.nearestColony, workOrder.getClaimedBy());
-                    final BlueprintCacheKey key = new BlueprintCacheKey(workOrder.getStructurePack(), workOrder.getStructurePath(),
-                        RotationMirror.of(BlockPosUtil.getRotationFromRotations(workOrder.getRotation()),
-                            workOrder.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE));
+                    final BlueprintCacheKey key = new BlueprintCacheKey(workOrder.getStructurePack(), workOrder.getStructurePath(), workOrder.getRotationMirror());
                     desired.put(workOrder.getLocation(),
                         new PendingRenderData(key, workOrder.getLocation(), builder,
                             workOrder.getWorkOrderType() == WorkOrderType.REMOVE,
@@ -548,9 +555,7 @@ public class ColonyBlueprintRenderer
                         continue;
                     }
 
-                    final BlueprintCacheKey key = new BlueprintCacheKey(workOrder.getStructurePack(), workOrder.getStructurePath(),
-                        RotationMirror.of(BlockPosUtil.getRotationFromRotations(workOrder.getRotation()),
-                            workOrder.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE));
+                    final BlueprintCacheKey key = new BlueprintCacheKey(workOrder.getStructurePack(), workOrder.getStructurePath(), workOrder.getRotationMirror());
 
                     desired.put(workOrder.getLocation(), new PendingRenderData(key, workOrder.getLocation(), -1, false, true));
 
@@ -564,7 +569,7 @@ public class ColonyBlueprintRenderer
                         blueprintPreviewData.setRotationMirror(blueprint.getRotationMirror());
                         blueprintPreviewData.setBlueprint(blueprint);
                         blueprintPreviewData.setOverridePreviewTransparency(0.4f);
-                        blueprintPreviewData.setRenderBlocksNice(true);
+                        // blueprintPreviewData.setRenderBlocksNice(true);
 
                         if (!workerPos.equals(BlockPos.ZERO))
                         {

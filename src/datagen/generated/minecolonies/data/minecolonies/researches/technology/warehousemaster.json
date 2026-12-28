@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecolonies:blockminecoloniesrack",
-      "quantity": 3
+      "count": 3,
+      "item": "minecolonies:blockminecoloniesrack"
     }
   ],
   "effects": [

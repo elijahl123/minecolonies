@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:nether_wart",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:nether_wart"
     }
   ],
   "effects": [

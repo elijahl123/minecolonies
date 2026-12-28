@@ -29,7 +29,6 @@ public abstract class AbstractEntityBarbarian extends AbstractEntityMinecolonies
     {
         super(type, world);
         initStatsFor(BARBARIAN_BASE_HEALTH * (world.getDifficulty().getId() + 0.1), world.getDifficulty().getId() + 0.1, ATTACK_DAMAGE * world.getDifficulty().getId());
-        initHeight();
     }
 
     @Override
@@ -37,7 +36,7 @@ public abstract class AbstractEntityBarbarian extends AbstractEntityMinecolonies
     {
         final SoundEvent soundevent = this.getAmbientSound();
 
-        if (soundevent != null && level().random.nextInt(OUT_OF_ONE_HUNDRED) <= ONE)
+        if (soundevent != null && level().getRandom().nextInt(OUT_OF_ONE_HUNDRED) <= ONE)
         {
             this.playSound(soundevent, this.getSoundVolume(), this.getVoicePitch());
         }

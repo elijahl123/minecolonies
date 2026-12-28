@@ -1,39 +1,33 @@
 package com.minecolonies.core.network.messages.server;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.permissions.Action;
-import com.minecolonies.api.network.IMessage;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.network.IRangeRestrictedPacket;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Reactivate a building.
  */
-public class ReactivateBuildingMessage implements IMessage, IRangeRestrictedPacket
+public class ReactivateBuildingMessage extends AbstractServerPlayMessage implements IRangeRestrictedPacket
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "reactivate_building", ReactivateBuildingMessage::new);
+
     /**
      * The position to reactivate it.
      */
-    private BlockPos pos;
-
-    /**
-     * Empty constructor used when registering the
-     */
-    public ReactivateBuildingMessage()
-    {
-        super();
-    }
+    private final BlockPos pos;
 
     /**
      * Reactivate the building.
@@ -42,44 +36,36 @@ public class ReactivateBuildingMessage implements IMessage, IRangeRestrictedPack
      */
     public ReactivateBuildingMessage(final BlockPos pos)
     {
-        super();
+        super(TYPE);
         this.pos = pos;
     }
 
     /**
-     * Reads this packet from a {@link FriendlyByteBuf}.
+     * Reads this packet from a {@link RegistryFriendlyByteBuf}.
      *
      * @param buf The buffer begin read from.
      */
-    @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected ReactivateBuildingMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         pos = buf.readBlockPos();
     }
 
     /**
-     * Writes this packet to a {@link FriendlyByteBuf}.
+     * Writes this packet to a {@link RegistryFriendlyByteBuf}.
      *
      * @param buf The buffer being written to.
      */
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeBlockPos(pos);
     }
 
-    @Nullable
     @Override
-    public LogicalSide getExecutionSide()
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player)
     {
-        return LogicalSide.SERVER;
-    }
-
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final ServerPlayer player = ctxIn.getSender();
-        final Level world = player.getCommandSenderWorld();
+        final Level world = player.level();
 
         if (!isInRange(player.blockPosition(), pos))
         {

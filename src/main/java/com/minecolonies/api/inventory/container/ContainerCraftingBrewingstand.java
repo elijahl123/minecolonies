@@ -3,18 +3,17 @@ package com.minecolonies.api.inventory.container;
 import com.minecolonies.api.inventory.ModContainers;
 import com.minecolonies.api.util.ItemStackUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.IItemHandlerModifiable;
-import net.minecraftforge.items.SlotItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandlerModifiable;
+import com.ldtteam.shim.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nonnull;
@@ -54,7 +53,7 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
      * @param packetBuffer network buffer
      * @return new instance
      */
-    public static ContainerCraftingBrewingstand fromFriendlyByteBuf(final int windowId, final Inventory inv, final FriendlyByteBuf packetBuffer)
+    public static ContainerCraftingBrewingstand fromFriendlyByteBuf(final int windowId, final Inventory inv, final RegistryFriendlyByteBuf packetBuffer)
     {
         final BlockPos tePos = packetBuffer.readBlockPos();
         final int moduleId = packetBuffer.readInt();
@@ -72,7 +71,6 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
     {
         super(ModContainers.craftingBrewingstand.get(), windowId);
         this.moduleId = moduleId;
-
         this.brewingStandInventory = new IItemHandlerModifiable()
         {
             ItemStack ingredient = ItemStack.EMPTY;
@@ -158,11 +156,11 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
             {
                 if (slot == 3)
                 {
-                    return net.minecraftforge.common.brewing.BrewingRecipeRegistry.isValidIngredient(stack);
+                    return getWorldObj().recipeAccess().propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_REAGENTS).test(stack);
                 }
                 else if (slot >= 0 && slot < 3)
                 {
-                    return net.minecraftforge.common.brewing.BrewingRecipeRegistry.isValidInput(stack);
+                    return net.minecraft.world.item.crafting.PotionIngredient.isPotionInput(stack, getWorldObj().recipeAccess());
                 }
                 else
                 {
@@ -173,11 +171,11 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
         this.playerInventory = inv;
         this.buildingPos = pos;
 
-        this.addSlot(new SlotItemHandler(brewingStandInventory, 3, 79, 17));
-
         this.addSlot(new InputItemHandler(brewingStandInventory, 0, 56, 51));
         this.addSlot(new InputItemHandler(brewingStandInventory, 1, 79, 58));
         this.addSlot(new InputItemHandler(brewingStandInventory, 2, 102, 51));
+
+        this.addSlot(new SlotItemHandler(brewingStandInventory, 3, 79, 17));
 
         // Player inventory slots
         // Note: The slot numbers are within the player inventory and may be the same as the field inventory.
@@ -190,7 +188,7 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
                   playerInventory,
                   j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                   PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
-                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH
+                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -200,7 +198,7 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
             addSlot(new Slot(
               playerInventory, i,
               PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
-              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING
+              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING, Slot.Section.HOTBAR
             ));
         }
     }
@@ -249,14 +247,14 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
     }
 
     @Override
-    public void clicked(final int slotId, final int clickedButton, final ClickType mode, final Player playerIn)
+    public void clicked(final int slotId, final int clickedButton, final ContainerInput mode, final Player playerIn)
     {
         if (slotId >= 0 && slotId < brewingStandInventory.getSlots())
         {
-            if (mode == ClickType.PICKUP
-                  || mode == ClickType.PICKUP_ALL
-                  || mode == ClickType.SWAP
-                  || mode == ClickType.QUICK_MOVE)
+            if (mode == ContainerInput.PICKUP
+                  || mode == ContainerInput.PICKUP_ALL
+                  || mode == ContainerInput.SWAP
+                  || mode == ContainerInput.QUICK_MOVE)
             {
                 final Slot slot = this.slots.get(slotId);
                 handleSlotClick(slot, this.getCarried());
@@ -275,7 +273,7 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
      */
     public void setInput(final ItemStack stack)
     {
-        handleSlotClick(getSlot(0), stack);
+        handleSlotClick(getSlot(3), stack);
     }
 
     /**
@@ -285,9 +283,9 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
      */
     public void setContainer(final ItemStack stack)
     {
+        handleSlotClick(getSlot(0), stack);
         handleSlotClick(getSlot(1), stack);
         handleSlotClick(getSlot(2), stack);
-        handleSlotClick(getSlot(3), stack);
     }
 
     /**
@@ -338,12 +336,12 @@ public class ContainerCraftingBrewingstand extends AbstractContainerMenu
                 return ItemStack.EMPTY;
             }
 
-            if (BrewingRecipeRegistry.isValidIngredient(stack))
+            if (getWorldObj().recipeAccess().propertySet(net.minecraft.world.item.crafting.RecipePropertySet.BREWING_REAGENTS).test(stack))
             {
                 setInput(stack);
                 return ItemStack.EMPTY;
             }
-            else if (BrewingRecipeRegistry.isValidInput(stack) && stack.getCount() == 1)
+            else if (net.minecraft.world.item.crafting.PotionIngredient.isPotionInput(stack, getWorldObj().recipeAccess()) && stack.getCount() == 1)
             {
                 setContainer(stack);
                 return ItemStack.EMPTY;

@@ -25,6 +25,8 @@ import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobCanSee;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveAwayFromLocation;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveToLocation;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -34,7 +36,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.Collections;
 import java.util.List;
@@ -53,12 +56,12 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
     /**
      * List of potential positive effects.
      */
-    private static final ImmutableList<MobEffect> SUPPORT_EFFECTS = ImmutableList.of(MobEffects.DAMAGE_BOOST, MobEffects.SATURATION, MobEffects.HEAL, MobEffects.DAMAGE_RESISTANCE);
+    private static final ImmutableList<Holder<MobEffect>> SUPPORT_EFFECTS = ImmutableList.of(MobEffects.STRENGTH, MobEffects.SATURATION, MobEffects.INSTANT_HEALTH, MobEffects.RESISTANCE);
 
     /**
      * List of potential positive effects.
      */
-    private static final ImmutableList<MobEffect> ADVERSE_EFFECTS = ImmutableList.of(MobEffects.MOVEMENT_SLOWDOWN, MobEffects.WEAKNESS);
+    private static final ImmutableList<Holder<MobEffect>> ADVERSE_EFFECTS = ImmutableList.of(MobEffects.SLOWNESS, MobEffects.WEAKNESS);
 
     /**
      * The xp per thrown potion
@@ -132,18 +135,18 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
             user.getNavigation().stop();
         }
 
-        user.swing(InteractionHand.MAIN_HAND);
+        user.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
 
         final int level = user.getCitizenData().getCitizenSkillHandler().getLevel(ModGuardTypes.druid.get().getSecondarySkill());
         final int time = user.getCitizenData().getCitizenSkillHandler().getLevel(ModGuardTypes.druid.get().getPrimarySkill()) * 20;
 
         final float inaccuracy = 99f / level;
-        final MobEffect effect;
-        final ItemStack stack = new ItemStack(Items.SPLASH_POTION);
+        final Holder<MobEffect> effect;
+        final ItemStack stack = Items.SPLASH_POTION.getDefaultInstance();
         boolean gotMaterial = false;
         BiPredicate<LivingEntity, MobEffect> predicate;
         if (user.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(DRUID_USE_POTIONS) > 0
-              && InventoryUtils.hasItem(user.getInventoryCitizen(), item -> item.getItem() == ModItems.magicpotion))
+              && InventoryUtils.hasItemInItemHandler(user.getInventoryCitizen(), item -> item.getItem() == ModItems.magicpotion))
         {
             gotMaterial = true;
         }
@@ -158,15 +161,15 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
             predicate = (entity, eff) -> !AbstractEntityAIGuard.isAttackableTarget(user, entity);
         }
 
-        PotionUtils.setCustomEffects(stack, Collections.singleton(new MobEffectInstance(effect, time, gotMaterial ? 2 : 0)));
-        DruidPotionEntity.throwPotionAt(stack, target, user, user.getCommandSenderWorld(), POTION_VELOCITY, inaccuracy, predicate);
+        stack.set(DataComponents.POTION_CONTENTS, PotionContents.EMPTY.withEffectAdded((new MobEffectInstance(effect, time, gotMaterial ? 2 : 0))));
+        DruidPotionEntity.throwPotionAt(stack, target, user, user.level(), POTION_VELOCITY, inaccuracy, predicate);
 
         if (gotMaterial)
         {
-            InventoryUtils.extract(user.getCitizenData().getInventory(), new ItemStack(ModItems.magicpotion, 1), 1);
+            InventoryUtils.removeStackFromItemHandler(user.getCitizenData().getInventory(), new ItemStack(ModItems.magicpotion, 1), 1);
         }
 
-        this.instantEffect = effect.isInstantenous();
+        this.instantEffect = effect.value().isInstantaneous();
 
         user.setItemInHand(InteractionHand.MAIN_HAND, stack);
 
@@ -204,7 +207,7 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
     {
         if (BlockPosUtil.getDistanceSquared(target.blockPosition(), user.blockPosition()) <= 4.0)
         {
-            final PathJobMoveAwayFromLocation job = new PathJobMoveAwayFromLocation(user.level,
+            final PathJobMoveAwayFromLocation job = new PathJobMoveAwayFromLocation(user.level(),
               PathfindingUtils.prepareStart(target),
               target.blockPosition(),
               12,
@@ -216,12 +219,12 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
         }
         else if (BlockPosUtil.getDistance2D(target.blockPosition(), user.blockPosition()) >= 20)
         {
-            final PathJobMoveToLocation job = new PathJobMoveToLocation(user.level, PathfindingUtils.prepareStart(user), target.blockPosition(), 200, user);
+            final PathJobMoveToLocation job = new PathJobMoveToLocation(user.level(), PathfindingUtils.prepareStart(user), target.blockPosition(), 200, user);
             final PathResult pathResult = ((MinecoloniesAdvancedPathNavigate) user.getNavigation()).setPathJob(job, null, getCombatMovementSpeed(), true);
             job.setPathingOptions(combatPathingOptions);
             return pathResult;
         }
-        final PathJobCanSee job = new PathJobCanSee(user, target, user.level, ((AbstractBuildingGuards) user.getCitizenData().getWorkBuilding()).getGuardPos(user), 40);
+        final PathJobCanSee job = new PathJobCanSee(user, target, user.level(), ((AbstractBuildingGuards) user.getCitizenData().getWorkBuilding()).getGuardPos(user), 40);
         final PathResult pathResult = ((MinecoloniesAdvancedPathNavigate) user.getNavigation()).setPathJob(job, null, getCombatMovementSpeed(), true);
         job.setPathingOptions(combatPathingOptions);
         return pathResult;
@@ -259,7 +262,7 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
             return true;
         }
 
-        final List<LivingEntity> entities = user.level.getEntitiesOfClass(LivingEntity.class, getSearchArea());
+        final List<LivingEntity> entities = user.level().getEntitiesOfClass(LivingEntity.class, getSearchArea());
 
         if (entities.isEmpty())
         {
@@ -305,8 +308,8 @@ public class DruidCombatAI extends AttackMoveAI<EntityCitizen>
      */
     private boolean wasAffectedByDruid(final LivingEntity entity)
     {
-        return entity.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) || entity.hasEffect(MobEffects.SATURATION) || entity.hasEffect(MobEffects.DAMAGE_BOOST)
-                 || entity.hasEffect(MobEffects.WEAKNESS) || entity.hasEffect(MobEffects.DAMAGE_RESISTANCE) || entity.hasEffect(MobEffects.HEAL);
+        return entity.hasEffect(MobEffects.SLOWNESS) || entity.hasEffect(MobEffects.SATURATION) || entity.hasEffect(MobEffects.STRENGTH)
+                 || entity.hasEffect(MobEffects.WEAKNESS) || entity.hasEffect(MobEffects.RESISTANCE) || entity.hasEffect(MobEffects.INSTANT_HEALTH);
     }
 
     @Override

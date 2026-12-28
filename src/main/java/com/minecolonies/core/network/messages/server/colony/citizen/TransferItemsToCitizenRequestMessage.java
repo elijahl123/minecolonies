@@ -1,23 +1,28 @@
 package com.minecolonies.core.network.messages.server.colony.citizen;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColony;
-import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
-import com.minecolonies.api.colony.requestsystem.token.IToken;
+import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.Utils;
+import com.minecolonies.api.util.constant.Constants;
+import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.network.messages.server.AbstractColonyServerMessage;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -25,33 +30,22 @@ import java.util.Optional;
  */
 public class TransferItemsToCitizenRequestMessage extends AbstractColonyServerMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "transfer_items_to_citizen_request", TransferItemsToCitizenRequestMessage::new);
+
     /**
      * The id of the building.
      */
-    private int citizenId;
+    private final int citizenId;
 
     /**
      * How many item need to be transfer from the player inventory to the building chest.
      */
-    private ItemStack itemStack;
+    private final ItemStack itemStack;
 
     /**
      * How many item need to be transfer from the player inventory to the building chest.
      */
-    private int quantity;
-
-    /**
-     * The requestId
-     */
-    private IToken<?> token;
-
-    /**
-     * Empty constructor used when registering the
-     */
-    public TransferItemsToCitizenRequestMessage()
-    {
-        super();
-    }
+    private final int quantity;
 
     /**
      * Creates a Transfer Items request
@@ -61,40 +55,33 @@ public class TransferItemsToCitizenRequestMessage extends AbstractColonyServerMe
      * @param quantity        of item needed to be transfered
      * @param colony          the colony of the network message
      */
-    public TransferItemsToCitizenRequestMessage(
-        final IColony colony,
-        @NotNull final ICitizenDataView citizenDataView,
-        final ItemStack itemStack,
-        final int quantity,
-        final IToken<?> requestId)
+    public TransferItemsToCitizenRequestMessage(final IColony colony, @NotNull final ICitizenDataView citizenDataView, final ItemStack itemStack, final int quantity)
     {
-        super(colony);
+        super(TYPE, colony);
         this.citizenId = citizenDataView.getId();
         this.itemStack = itemStack;
         this.quantity = quantity;
-        this.token = requestId;
     }
 
-    @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected TransferItemsToCitizenRequestMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         citizenId = buf.readInt();
-        itemStack = buf.readItem();
+        itemStack = Utils.deserializeCodecMess(buf);
         quantity = buf.readInt();
-        token = StandardFactoryController.getInstance().deserialize(buf.readNbt());
     }
 
     @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
+        super.toBytes(buf);
         buf.writeInt(citizenId);
-        buf.writeItem(itemStack);
+        Utils.serializeCodecMess(buf, itemStack);
         buf.writeInt(quantity);
-        buf.writeNbt(StandardFactoryController.getInstance().serialize(token));
     }
 
     @Override
-    protected void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony)
     {
         final ICitizenData citizenData = colony.getCitizenManager().getCivilian(citizenId);
         if (citizenData == null)
@@ -110,12 +97,6 @@ public class TransferItemsToCitizenRequestMessage extends AbstractColonyServerMe
             return;
         }
 
-        final Player player = ctxIn.getSender();
-        if (player == null)
-        {
-            return;
-        }
-
         final boolean isCreative = player.isCreative();
         if (quantity <= 0 && !isCreative)
         {
@@ -123,28 +104,65 @@ public class TransferItemsToCitizenRequestMessage extends AbstractColonyServerMe
             return;
         }
 
-        itemStack.setCount(quantity);
-
-        final AbstractEntityCitizen citizen = optionalEntityCitizen.get();
-        if (!player.isCreative())
+        // Inventory content before
+        Map<ItemStorage, ItemStorage> previousContent = null;
+        final int amountToTake;
+        if (isCreative)
         {
-            final int movedItems = InventoryUtils.transfer(new InvWrapper(player.getInventory()),
-                citizen.getInventoryCitizen(),
-                stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack),
-                quantity);
-            if (movedItems < quantity)
-            {
-                player.displayClientMessage(Component.translatable("com.minecolonies.coremod.citizeninvfull"), true);
-            }
+            amountToTake = quantity;
         }
         else
         {
-            InventoryUtils.insert(citizen.getInventoryCitizen(), itemStack);
+            amountToTake = Math.min(quantity,
+              InventoryUtils.getItemCountInItemHandler(new InvWrapper(player.getInventory()), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack)));
         }
 
-        if (token != null)
+        final List<ItemStack> itemsToPut = new ArrayList<>();
+        int tempAmount = amountToTake;
+
+        while (tempAmount > 0)
         {
-            colony.getRequestManager().overruleRequest(token, itemStack);
+            final int count = Math.min(itemStack.getMaxStackSize(), tempAmount);
+            final ItemStack stack = itemStack.copy();
+            stack.setCount(count);
+            itemsToPut.add(stack);
+            tempAmount -= count;
+        }
+
+        final AbstractEntityCitizen citizen = optionalEntityCitizen.get();
+
+        if (!isCreative && MineColonies.getConfig().getServer().debugInventories.get())
+        {
+            previousContent = InventoryUtils.getAllItemsForProviders(citizen.getInventoryCitizen(), new InvWrapper(player.getInventory()));
+        }
+
+        tempAmount = 0;
+        for (final ItemStack insertStack : itemsToPut)
+        {
+            final ItemStack remainingItemStack = InventoryUtils.addItemStackToItemHandlerWithResult(citizen.getInventoryCitizen(), insertStack);
+            if (!ItemStackUtils.isEmpty(remainingItemStack))
+            {
+                tempAmount += (insertStack.getCount() - remainingItemStack.getCount());
+                break;
+            }
+            tempAmount += insertStack.getCount();
+        }
+
+        if (!isCreative)
+        {
+            int amountToRemoveFromPlayer = tempAmount;
+            while (amountToRemoveFromPlayer > 0)
+            {
+                final int slot =
+                  InventoryUtils.findFirstSlotInItemHandlerWith(new InvWrapper(player.getInventory()), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack));
+                final ItemStack itemsTaken = player.getInventory().removeItem(slot, amountToRemoveFromPlayer);
+                amountToRemoveFromPlayer -= ItemStackUtils.getSize(itemsTaken);
+            }
+        }
+
+        if (!isCreative && previousContent != null && MineColonies.getConfig().getServer().debugInventories.get())
+        {
+            InventoryUtils.doStorageSetsMatch(previousContent, InventoryUtils.getAllItemsForProviders(citizen.getInventoryCitizen(), new InvWrapper(player.getInventory())), true);
         }
     }
 }

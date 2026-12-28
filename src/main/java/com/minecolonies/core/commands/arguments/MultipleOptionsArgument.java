@@ -1,18 +1,15 @@
 package com.minecolonies.core.commands.arguments;
 
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fml.loading.FMLLoader;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -34,7 +31,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * @param <TValue> the generic type of the value that the parser should return (this must be shared across all options).
  */
-public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<MultipleOptionsArgument.OptionContainer<TValue>>
+public abstract class MultipleOptionsArgument<TValue> implements SerializableArgument.ContextFree<MultipleOptionsArgument.OptionContainer<TValue>>
 {
     /**
      * Container class carrying the chosen option + original input value to the resolver method.
@@ -75,8 +72,17 @@ public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<Mu
     @SuppressWarnings("unchecked")
     protected static <TValue> TValue getValue(final CommandContext<CommandSourceStack> context, final String name) throws CommandSyntaxException
     {
+        return getValue(context, context.getSource(), name);
+    }
+
+    /**
+     * Same as {@link #getValue(CommandContext, String)}, resolved for an explicit command source.
+     */
+    @SuppressWarnings("unchecked")
+    protected static <TValue> TValue getValue(final CommandContext<?> context, final CommandSourceStack source, final String name) throws CommandSyntaxException
+    {
         final OptionContainer<TValue> container = context.getArgument(name, OptionContainer.class);
-        return container.option.resolveValue(context.getSource(), container.value);
+        return container.option.resolveValue(source, container.value);
     }
 
     @Override
@@ -84,16 +90,7 @@ public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<Mu
     {
         if (reader.canRead())
         {
-            final String argumentValue;
-            if (reader.peek() == '@')
-            {
-                reader.skip();
-                argumentValue = "@" + reader.readString();
-            }
-            else
-            {
-                argumentValue = reader.readString();
-            }
+            final String argumentValue = reader.readString();
             for (final ArgumentOption<TValue> allowedOption : allowedOptions)
             {
                 if (allowedOption.matches(argumentValue))
@@ -108,18 +105,15 @@ public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<Mu
     }
 
     @Override
-    public <S> CompletableFuture<Suggestions> listSuggestions(final CommandContext<S> context, final SuggestionsBuilder builder)
+    public CompletableFuture<Suggestions> listSuggestions(final CommandContext<? extends SuggestionContext> context, final SuggestionsBuilder builder)
     {
-        if (context.getSource() instanceof final CommandSourceStack source)
+        final SuggestionContext source = context.getSource();
+        if (source.level() != null)
         {
             for (final ArgumentOption<TValue> allowedOption : allowedOptions)
             {
-                allowedOption.createSuggestions(source.getLevel(), source, builder);
+                allowedOption.createSuggestions(source.level(), source, builder);
             }
-        }
-        else if (FMLLoader.getDist().isClient())
-        {
-            ClientSuggester.loadClientSuggestions(context.getSource(), builder, allowedOptions);
         }
 
         return builder.buildFuture();
@@ -159,34 +153,6 @@ public abstract class MultipleOptionsArgument<TValue> implements ArgumentType<Mu
          * @param suggestionProvider the suggestion provider, allowing access to excess suggestion data.
          * @param builder            the suggestion builder.
          */
-        void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder);
-    }
-
-    /**
-     * Special client side class to prevent side aware classloading issues.
-     */
-    private static class ClientSuggester
-    {
-        /**
-         * Load the suggestions for the client side suggestion provider.
-         *
-         * @param source             The command context source.
-         * @param builder            the suggestion builder.
-         * @param allowedOptions     the list of allowed options.
-         * @param <TValue>           the generic argument of the option value.
-         */
-        private static <TValue> void loadClientSuggestions(
-            final Object source,
-            final SuggestionsBuilder builder,
-            final List<MultipleOptionsArgument.ArgumentOption<TValue>> allowedOptions)
-        {
-            if (source instanceof ClientSuggestionProvider clientSuggestionProvider)
-            {
-                for (final ArgumentOption<TValue> allowedOption : allowedOptions)
-                {
-                    allowedOption.createSuggestions(Minecraft.getInstance().level, clientSuggestionProvider, builder);
-                }
-            }
-        }
+        void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder);
     }
 }

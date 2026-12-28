@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.events.raid;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
@@ -42,7 +43,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.Mth;
@@ -50,6 +51,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -360,17 +363,17 @@ public class RaidManager implements IRaiderManager
             }
 
             // No rotation till spawners are moved into schematics
-            final int shipRotation = colony.getWorld().random.nextInt(4);
+            final RotationMirror shipRotMir = RotationMirror.of(Rotation.values()[colony.getWorld().getRandom().nextInt(4)], Mirror.NONE);
             final Holder<Biome> biome = colony.getWorld().getBiome(colony.getCenter());
-            final int rand = colony.getWorld().random.nextInt(100);
+            final int rand = colony.getWorld().getRandom().nextInt(100);
             if (raidSettings.allowShips() && (raidSettings.raidType() == null && (biome.is(BiomeTags.IS_TAIGA) || rand < IGNORE_BIOME_CHANCE)
                 || Objects.equals(raidSettings.raidType(), NorsemenRaidEvent.NORSEMEN_RAID_EVENT_TYPE_ID.getPath()))
-                && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotation, NorsemenShipRaidEvent.SHIP_NAME))
+                && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotMir, NorsemenShipRaidEvent.SHIP_NAME))
             {
                 final NorsemenShipRaidEvent event = new NorsemenShipRaidEvent(colony);
                 event.setSpawnPoint(targetSpawnPoint);
                 event.setShipSize(ShipSize.getShipForRaiderAmount(amount));
-                event.setShipRotation(shipRotation);
+                event.setShipRotation(shipRotMir);
                 event.setSpawnPath(createSpawnPath(targetSpawnPoint, false));
                 event.setMaxRaiderCount(amount * 2);
                 raidEvent = event;
@@ -378,24 +381,24 @@ public class RaidManager implements IRaiderManager
             }
             else if (raidSettings.allowShips() && (raidSettings.raidType() == null && (biome.is(BiomeTags.IS_OCEAN))
                 || Objects.equals(raidSettings.raidType(), DrownedPirateRaidEvent.PIRATE_RAID_EVENT_TYPE_ID.getPath()))
-                && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotation, DrownedPirateRaidEvent.SHIP_NAME, DrownedPirateRaidEvent.DEPTH_REQ))
+                && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotMir, DrownedPirateRaidEvent.SHIP_NAME, DrownedPirateRaidEvent.DEPTH_REQ))
             {
                 final DrownedPirateRaidEvent event = new DrownedPirateRaidEvent(colony);
                 event.setSpawnPoint(targetSpawnPoint);
                 event.setShipSize(ShipSize.getShipForRaiderAmount(amount));
-                event.setShipRotation(shipRotation);
+                event.setShipRotation(shipRotMir);
                 event.setSpawnPath(createSpawnPath(targetSpawnPoint, true));
                 event.setMaxRaiderCount(amount * 2);
                 raidEvent = event;
                 colony.getEventManager().addEvent(event);
             }
-            else if (raidSettings.allowShips() && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotation, PirateRaidEvent.SHIP_NAME)
+            else if (raidSettings.allowShips() && ShipBasedRaiderUtils.canSpawnShipAt(colony, targetSpawnPoint, amount, shipRotMir, PirateRaidEvent.SHIP_NAME)
                 && (raidSettings.raidType() == null || raidSettings.raidType().equals(PirateRaidEvent.PIRATE_RAID_EVENT_TYPE_ID.getPath())))
             {
                 final PirateRaidEvent event = new PirateRaidEvent(colony);
                 event.setSpawnPoint(targetSpawnPoint);
                 event.setShipSize(ShipSize.getShipForRaiderAmount(amount));
-                event.setShipRotation(shipRotation);
+                event.setShipRotation(shipRotMir);
                 event.setSpawnPath(createSpawnPath(targetSpawnPoint, false));
                 event.setMaxRaiderCount(amount * 2);
                 raidEvent = event;
@@ -508,7 +511,7 @@ public class RaidManager implements IRaiderManager
         final BlockPos calcCenter = new BlockPos(locationSum.getX() / amount, locationSum.getY() / amount, locationSum.getZ() / amount);
 
         // Get a random point on a circle around the colony,far out for the direction
-        final int degree = colony.getWorld().random.nextInt(360);
+        final int degree = colony.getWorld().getRandom().nextInt(360);
         int x = (int) Math.round(500 * Math.cos(Math.toRadians(degree)));
         int z = (int) Math.round(500 * Math.sin(Math.toRadians(degree)));
         final BlockPos advanceTowards = calcCenter.offset(x, 0, z);
@@ -575,7 +578,7 @@ public class RaidManager implements IRaiderManager
       final BlockPos start,
       final BlockPos advancePos)
     {
-        BlockPos spawnPos = new BlockPos(start);
+        BlockPos spawnPos = start.immutable();
         BlockPos tempPos = new BlockPos(spawnPos.getX(), spawnPos.getY(), spawnPos.getZ());
         final Collection<IBuilding> buildings = colony.getServerBuildingManager().getBuildings().values();
 
@@ -689,7 +692,7 @@ public class RaidManager implements IRaiderManager
             return List.of();
         }
 
-        final RaidHistory last = raidHistories.get(raidHistories.size() - 1);
+        final RaidHistory last = raidHistories.getLast();
         return last.spawnData.stream().map(raidSpawnInfo -> raidSpawnInfo.spawnpos).collect(Collectors.toList());
     }
 
@@ -714,7 +717,7 @@ public class RaidManager implements IRaiderManager
           (int) ((raidLevel / SPAWN_MODIFIER)
                    * getRaidDifficultyModifier()
                    * (1.0 + nearbyColonyPlayers * INCREASE_PER_PLAYER)
-              * ((ColonyConstants.rand.nextDouble() * 0.3) + 0.85)));
+                   * ((ColonyConstants.rand.nextDouble() * 0.3) + 0.85)));
     }
 
     @Override
@@ -872,7 +875,7 @@ public class RaidManager implements IRaiderManager
             return true;
         }
 
-        return world.random.nextDouble() < 1.0 / (MineColonies.getConfig().getServer().averageNumberOfNightsBetweenRaids.get() - MineColonies.getConfig()
+        return world.getRandom().nextDouble() < 1.0 / (MineColonies.getConfig().getServer().averageNumberOfNightsBetweenRaids.get() - MineColonies.getConfig()
                                                                                                                                    .getServer().minimumNumberOfNightsBetweenRaids.get());
     }
 
@@ -888,7 +891,7 @@ public class RaidManager implements IRaiderManager
             final Object[] buildingArray = buildingList.toArray();
             if (buildingArray.length != 0)
             {
-                final int rand = colony.getWorld().random.nextInt(buildingArray.length);
+                final int rand = colony.getWorld().getRandom().nextInt(buildingArray.length);
                 final IBuilding building = (IBuilding) buildingArray[rand];
 
                 if (lastBuilding != null)
@@ -993,7 +996,7 @@ public class RaidManager implements IRaiderManager
     {
         if (compound.contains(TAG_RAIDABLE))
         {
-            setCanHaveRaiderEvents(compound.getBoolean(TAG_RAIDABLE));
+            setCanHaveRaiderEvents(compound.getBooleanOr(TAG_RAIDABLE, false));
         }
         else
         {
@@ -1002,20 +1005,20 @@ public class RaidManager implements IRaiderManager
 
         if (compound.contains(TAG_NIGHTS_SINCE_LAST_RAID))
         {
-            setNightsSinceLastRaid(compound.getInt(TAG_NIGHTS_SINCE_LAST_RAID));
+            setNightsSinceLastRaid(compound.getIntOr(TAG_NIGHTS_SINCE_LAST_RAID, 0));
         }
 
         if (compound.contains(TAG_RAID_DELAY))
         {
-            extraDaysToNextRaid = compound.getInt(TAG_RAID_DELAY);
+            extraDaysToNextRaid = compound.getIntOr(TAG_RAID_DELAY, 0);
         }
 
-        raidDifficulty = Mth.clamp(compound.getInt(TAG_RAID_DIFFICULTY), MIN_RAID_DIFFICULTY, MAX_RAID_DIFFICULTY);
+        raidDifficulty = Math.clamp(compound.getIntOr(TAG_RAID_DIFFICULTY, 0), MIN_RAID_DIFFICULTY, MAX_RAID_DIFFICULTY);
 
         if (compound.contains(TAG_RAID_HISTORY))
         {
             raidHistories.clear();
-            ListTag nbtList = compound.getList(TAG_RAID_HISTORY, Tag.TAG_COMPOUND);
+            ListTag nbtList = compound.getListOrEmpty(TAG_RAID_HISTORY);
             for (final Tag tag : nbtList)
             {
                 raidHistories.add(RaidHistory.fromNBT((CompoundTag) tag));
@@ -1055,7 +1058,8 @@ public class RaidManager implements IRaiderManager
             }
         }
 
-        if (((double) getLastRaid().lostCitizens / colony.getCitizenManager().getMaxCitizens()) > 0.5)
+        final RaidHistory lastRaid = getLastRaid();
+        if (lastRaid != null && ((double) lastRaid.lostCitizens / colony.getCitizenManager().getMaxCitizens()) > 0.5)
         {
             MessageUtils.format(RAID_END_MERCY, colony.getName()).sendTo(colony).forManagers();
             extraDaysToNextRaid = MineColonies.getConfig().getServer().averageNumberOfNightsBetweenRaids.get() * 2;
@@ -1072,7 +1076,7 @@ public class RaidManager implements IRaiderManager
             MessageUtils.format(msgID, colony.getName()).sendTo(colony).forManagers();
         }
 
-        PlayAudioMessage audio = new PlayAudioMessage(raidHistories.get(0).raiderAmount <= SMALL_HORDE_SIZE ? RaidSounds.VICTORY_EARLY : RaidSounds.VICTORY, SoundSource.HOSTILE);
+        PlayAudioMessage audio = new PlayAudioMessage(lastRaid != null && lastRaid.raiderAmount <= SMALL_HORDE_SIZE ? RaidSounds.VICTORY_EARLY : RaidSounds.VICTORY, SoundSource.HOSTILE);
         PlayAudioMessage.sendToAll(colony, false, true, audio);
 
         if (colony.getRaiderManager().getLostCitizen() == 0)
@@ -1180,10 +1184,10 @@ public class RaidManager implements IRaiderManager
 
         private static RaidHistory fromNBT(final CompoundTag tag)
         {
-            RaidHistory history = new RaidHistory(tag.getInt(TAG_RAIDERAMOUNT), tag.getLong(TAG_RAIDTIME));
-            history.lostCitizens = tag.getInt(TAG_LOST_CITIZENS);
-            history.difficulty = tag.getDouble(TAG_DIFFICULTY);
-            ListTag nbtList = tag.getList(TAG_SPAWNINFO, Tag.TAG_COMPOUND);
+            RaidHistory history = new RaidHistory(tag.getIntOr(TAG_RAIDERAMOUNT, 0), tag.getLongOr(TAG_RAIDTIME, 0L));
+            history.lostCitizens = tag.getIntOr(TAG_LOST_CITIZENS, 0);
+            history.difficulty = tag.getDoubleOr(TAG_DIFFICULTY, 0.0D);
+            ListTag nbtList = tag.getListOrEmpty(TAG_SPAWNINFO);
             for (final Tag entry : nbtList)
             {
                 history.spawnData.add(RaidSpawnInfo.fromNBT((CompoundTag) entry));
@@ -1217,14 +1221,14 @@ public class RaidManager implements IRaiderManager
         /**
          * Id of the raid type
          */
-        public final ResourceLocation raidType;
+        public final Identifier raidType;
 
         /**
          * Position of the raid spawn
          */
         public final BlockPos spawnpos;
 
-        public RaidSpawnInfo(final ResourceLocation raidType, final BlockPos spawnpos)
+        public RaidSpawnInfo(final Identifier raidType, final BlockPos spawnpos)
         {
             this.raidType = raidType;
             this.spawnpos = spawnpos;
@@ -1242,7 +1246,7 @@ public class RaidManager implements IRaiderManager
 
         public static RaidSpawnInfo fromNBT(final CompoundTag tag)
         {
-            return new RaidSpawnInfo(new ResourceLocation(tag.getString(TAG_RAIDTYPE)), new BlockPos(tag.getInt("x"), tag.getInt("y"), tag.getInt("z")));
+            return new RaidSpawnInfo(Identifier.parse(tag.getStringOr(TAG_RAIDTYPE, "")), new BlockPos(tag.getIntOr("x", 0), tag.getIntOr("y", 0), tag.getIntOr("z", 0)));
         }
 
         public String toString()

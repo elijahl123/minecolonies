@@ -73,10 +73,10 @@ public class RaiderWalkAI implements IStateAI
             }
             raider.setTempEnvDamageImmunity(false);
 
-            if (targetBlock == null || raider.level.getGameTime() > walkTimer)
+            if (targetBlock == null || raider.level().getGameTime() > walkTimer)
             {
                 targetBlock = raider.getColony().getRaiderManager().getRandomBuilding();
-                walkTimer = raider.level.getGameTime() + TICKS_SECOND * 240;
+                walkTimer = raider.level().getGameTime() + TICKS_SECOND * 240;
 
                 final List<BlockPos> wayPoints = ((IColonyRaidEvent) event).getWayPoints();
                 final BlockPos moveToPos = ShipBasedRaiderUtils.chooseWaypointFor(wayPoints, raider.blockPosition(), targetBlock);
@@ -99,7 +99,7 @@ public class RaiderWalkAI implements IStateAI
             }
             else if (raider.blockPosition().distSqr(targetBlock) < 25)
             {
-                walkTimer = raider.level.getGameTime() + TICKS_SECOND * 30;
+                walkTimer = raider.level().getGameTime() + TICKS_SECOND * 30;
                 walkInBuilding = raider.getColony().getServerBuildingManager().getBuilding(targetBlock);
             }
             else if (raider.getNavigation().isDone())
@@ -128,7 +128,7 @@ public class RaiderWalkAI implements IStateAI
      */
     private void walkToCampFire()
     {
-        if (raider.level.getGameTime() - walkTimer < 0)
+        if (raider.level().getGameTime() - walkTimer < 0)
         {
             return;
         }
@@ -140,7 +140,7 @@ public class RaiderWalkAI implements IStateAI
             return;
         }
 
-        walkTimer = raider.level.getGameTime() + raider.level.random.nextInt(1000);
+        walkTimer = raider.level().getGameTime() + raider.level().getRandom().nextInt(1000);
         EntityNavigationUtils.walkToRandomPosAround(raider, campFire, 10, 0.7);
     }
 }

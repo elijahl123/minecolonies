@@ -1,11 +1,12 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
+import com.ldtteam.shim.util.RegistryCompat;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePackMeta;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.util.BlockInfo;
-import com.ldtteam.structurize.util.RotationMirror;
-import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -17,39 +18,39 @@ import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.compatibility.newstruct.BlueprintMapping;
 import com.minecolonies.api.inventory.api.CombinedItemHandler;
 import com.minecolonies.api.inventory.container.ContainerBuildingInventory;
+import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.tileentities.AbstractTileEntityRack;
 import com.minecolonies.api.tileentities.ITickable;
 import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
-import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandlerModifiable;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -59,8 +60,7 @@ import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.BuildingConstants.DEACTIVATED;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_BUILDING_TYPE;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_NAME;
+import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 import static com.minecolonies.api.util.constant.SchematicTagConstants.BUILDING_SIGN;
 
 /**
@@ -96,7 +96,8 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     /**
      * Check if the building has a mirror.
      */
-    private boolean mirror;
+    @Nullable
+    private RotationMirror rotationMirror;
 
     /**
      * The style of the building.
@@ -111,12 +112,12 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     /**
      * The name of the building location.
      */
-    public ResourceLocation registryName;
+    public Identifier registryName;
 
     /**
      * Create the combined inv wrapper for the building.
      */
-    private LazyOptional<CombinedItemHandler> combinedInv;
+    private CombinedItemHandler combinedInv;
 
     /**
      * Pending blueprint future.
@@ -178,7 +179,7 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
             {
                 colony = IColonyManager.getInstance().getColonyByPosFromWorld(getLevel(), this.getBlockPos());
             }
-            else if (level.isClientSide)
+            else if (level.isClientSide())
             {
                 colony = IColonyManager.getInstance().getColonyView(colonyId, getLevel().dimension());
             }
@@ -188,14 +189,14 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
             }
 
             // It's most probably previewed building, please don't spam it here.
-            if (colony == null && !getLevel().isClientSide)
+            if (colony == null && !getLevel().isClientSide())
             {
                 //log on the server
                 //Log.getLogger().info(String.format("TileEntityColonyBuilding at %s:[%d,%d,%d] had colony.",getWorld().getWorldInfo().getWorldName(), pos.getX(), pos.getY(), pos.getZ()));
             }
         }
 
-        if (building == null && colony != null && !getLevel().isClientSide)
+        if (building == null && colony != null && !getLevel().isClientSide())
         {
             building = colony.getServerBuildingManager().getBuilding(getPosition());
             if (building != null)
@@ -237,9 +238,9 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
                 if (WorldUtil.isBlockLoaded(level, pos))
                 {
                     final BlockEntity entity = getLevel().getBlockEntity(pos);
-                    if (entity instanceof AbstractTileEntityRack tileEntityRack)
+                    if (entity instanceof final AbstractTileEntityRack rack)
                     {
-                        if (tileEntityRack.hasItemStack(notEmptyPredicate))
+                        if (rack.hasItemStack(notEmptyPredicate))
                         {
                             return pos;
                         }
@@ -281,28 +282,18 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
-        return saveWithId();
+        return saveWithoutMetadata(provider);
     }
 
-    @Override
-    public void handleUpdateTag(final CompoundTag tag)
-    {
-        this.load(tag);
-    }
+
 
     @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
+    public void setLevel(final net.minecraft.world.level.Level level)
     {
-        final CompoundTag compound = packet.getTag();
-        colonyId = compound.getInt(TAG_COLONY);
-        super.onDataPacket(net, packet);
-    }
-
-    @Override
-    public void onLoad()
-    {
+        // Former NeoForge BlockEntity#onLoad.
+        super.setLevel(level);
         if (building != null)
         {
             building.setTileEntity(null);
@@ -355,20 +346,27 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     }
 
     @Override
-    public void load(@NotNull final CompoundTag compound)
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.load(compound);
+        super.loadAdditional(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
+
         if (compound.contains(TAG_COLONY))
         {
-            colonyId = compound.getInt(TAG_COLONY);
+            colonyId = compound.getIntOr(TAG_COLONY, 0);
         }
-        mirror = compound.getBoolean(TAG_MIRROR);
+
+        if (compound.contains(TAG_ROTATION_MIRROR))
+        {
+            rotationMirror = RotationMirror.values()[compound.getByteOr(TAG_ROTATION_MIRROR, (byte) 0)];
+        }
 
         String packName;
         String path;
-        if (compound.contains(TAG_STYLE) && !compound.getString(TAG_STYLE).isEmpty())
+        if (compound.contains(TAG_STYLE) && !compound.getStringOr(TAG_STYLE, "").isEmpty())
         {
-            packName = BlueprintMapping.getStyleMapping(compound.getString(TAG_STYLE));
+            packName = BlueprintMapping.getStyleMapping(compound.getStringOr(TAG_STYLE, ""));
 
             if (this.getSchematicName().isEmpty())
             {
@@ -377,48 +375,45 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
             else
             {
                 final String level = this.getSchematicName().substring(this.getSchematicName().length() - 1);
-                path = BlueprintMapping.getPathMapping(compound.getString(TAG_STYLE), this.getSchematicName().substring(0, this.getSchematicName().length() - 1)) + level
+                path = BlueprintMapping.getPathMapping(compound.getStringOr(TAG_STYLE, ""), this.getSchematicName().substring(0, this.getSchematicName().length() - 1)) + level
                          + ".blueprint";
             }
         }
         else
         {
-            packName = compound.getString(TAG_PACK);
-            path = compound.getString(TAG_PATH);
+            packName = compound.getStringOr(TAG_PACK, "");
+            path = compound.getStringOr(TAG_PATH, "");
         }
 
-        if (getBlockState().getBlock() instanceof AbstractBlockHut<?>)
+        if (packName == null || packName.isEmpty())
         {
-            if (packName == null || packName.isEmpty())
+            final List<String> tags = new ArrayList<>(getPositionedTags().getOrDefault(BlockPos.ZERO, new ArrayList<>()));
+            if (!tags.isEmpty())
             {
-                final List<String> tags = new ArrayList<>(getPositionedTags().getOrDefault(BlockPos.ZERO, new ArrayList<>()));
+                tags.remove(DEACTIVATED);
                 if (!tags.isEmpty())
                 {
-                    tags.remove(DEACTIVATED);
-                    if (!tags.isEmpty())
+                    packName = BlueprintMapping.getStyleMapping(tags.get(0));
+                    if (path == null || path.isEmpty())
                     {
-                        packName = BlueprintMapping.getStyleMapping(tags.get(0));
-                        if (path == null || path.isEmpty())
-                        {
-                            path = BlueprintMapping.getPathMapping(tags.get(0), ((AbstractBlockHut<?>) getBlockState().getBlock()).getBlueprintName()) + "1.blueprint";
-                        }
+                        path = BlueprintMapping.getPathMapping(tags.get(0), ((AbstractBlockHut) getBlockState().getBlock()).getBlueprintName()) + "1.blueprint";
                     }
                 }
-                else if (StructurePacks.selectedPack != null)
-                {
-                    packName = StructurePacks.selectedPack.getName();
-                }
             }
-
-            if (path == null || path.isEmpty() || path.contains("null"))
+            else if (StructurePacks.selectedPack != null)
             {
-                path = BlueprintMapping.getPathMapping("", ((AbstractBlockHut<?>) getBlockState().getBlock()).getBlueprintName()) + "1.blueprint";
+                packName = StructurePacks.selectedPack.getName();
             }
+        }
 
-            if (!path.endsWith(".blueprint"))
-            {
-                path += ".blueprint";
-            }
+        if ((path == null || path.isEmpty() || path.contains("null")) && getBlockState().getBlock() instanceof AbstractBlockHut<?> abstractBlockHut)
+        {
+            path = BlueprintMapping.getPathMapping("", abstractBlockHut.getBlueprintName()) + "1.blueprint";
+        }
+
+        if (!path.endsWith(".blueprint"))
+        {
+            path += ".blueprint";
         }
 
         this.packMeta = packName;
@@ -426,34 +421,46 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
 
         if (compound.contains(TAG_BUILDING_TYPE))
         {
-            registryName = new ResourceLocation(compound.getString(TAG_BUILDING_TYPE));
+            registryName = Identifier.parse(compound.getStringOr(TAG_BUILDING_TYPE, ""));
         }
         buildingPos = worldPosition;
-    }
+        }
 
     @Override
-    public void saveAdditional(@NotNull final CompoundTag compound)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compound, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
+    }
+
+    private void saveAdditionalTag(final CompoundTag compound, final HolderLookup.Provider provider)
+    {
+
         compound.putInt(TAG_COLONY, colonyId);
-        compound.putBoolean(TAG_MIRROR, mirror);
+        if (rotationMirror != null)
+        {
+            compound.putByte(TAG_ROTATION_MIRROR, (byte) rotationMirror.ordinal());
+        }
         compound.putString(TAG_PACK, packMeta == null ? "" : packMeta);
         compound.putString(TAG_PATH, path == null ? "" : path);
         if (registryName != null)
         {
             compound.putString(TAG_BUILDING_TYPE, registryName.toString());
         }
-    }
+        }
 
     @Override
     public void tick()
     {
         if (combinedInv != null)
         {
-            combinedInv.invalidate();
+            // NeoForge invalidateCapabilities(): capability lookups are not cached on Fabric, nothing to invalidate.
             combinedInv = null;
         }
-        if (!getLevel().isClientSide && colonyId == 0)
+        if (!getLevel().isClientSide() && colonyId == 0)
         {
             final IColony tempColony = IColonyManager.getInstance().getColonyByPosFromWorld(getLevel(), this.getPosition());
             if (tempColony != null)
@@ -475,24 +482,25 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
                             final BlockEntity blockEntity = colony.getWorld().getBlockEntity(buildingSignPos);
                             if (blockEntity instanceof SignBlockEntity signBlockEntity)
                             {
-                                SignText signText = new SignText();
+                                final SignText.Mutable mutableText = SignText.EMPTY.asMutable();
                                 final String nameText = Component.translatable(buildingView.getBuildingDisplayName()).getString();
 
                                 final List<FormattedText> lines = Minecraft.getInstance().font.getSplitter().splitLines(nameText, 60, Style.EMPTY);
                                 int i;
                                 for (i = 0; i < Math.min(lines.size(), 3); i++)
                                 {
-                                    signText = signText.setMessage(i,  Component.literal(lines.get(i).getString()));
+                                    mutableText.setLine(i, Component.literal(lines.get(i).getString(FormattedText.DEFAULT_MAX_ITERATION)));
                                 }
 
-                                signText = signText.setMessage(i, Component.literal(buildingView.getBuildingLevel() + ""));
-                                if (!signBlockEntity.getText(true).equals(signText))
+                                mutableText.setLine(i, Component.literal(buildingView.getBuildingLevel() + ""));
+                                final SignText signText = mutableText.asImmutable();
+                                if (!signBlockEntity.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).equals(signText))
                                 {
-                                    signBlockEntity.setText(signText, true);
+                                    signBlockEntity.setText(signText, net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
                                 }
-                                if (!signBlockEntity.getText(false).equals(signText))
+                                if (!signBlockEntity.getText(net.minecraft.world.level.block.entity.SignTextSlot.BACK).equals(signText))
                                 {
-                                    signBlockEntity.setText(signText, false);
+                                    signBlockEntity.setText(signText, net.minecraft.world.level.block.entity.SignTextSlot.BACK);
                                 }
                             }
                         }
@@ -538,26 +546,20 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
         return building == null || building.getColony().getPermissions().hasPermission(player, Action.ACCESS_HUTS);
     }
 
-    /**
-     * Set if the entity is mirrored.
-     *
-     * @param mirror true if so.
-     */
     @Override
-    public void setMirror(final boolean mirror)
+    public void setRotationMirror(final RotationMirror rotationMirror)
     {
-        this.mirror = mirror;
+        this.rotationMirror = rotationMirror;
     }
 
-    /**
-     * Check if building is mirrored.
-     *
-     * @return true if so.
-     */
     @Override
-    public boolean isMirrored()
+    public RotationMirror getRotationMirror()
     {
-        return mirror;
+        if (rotationMirror == null)
+        {
+            calcRotation(StructurePacks.getBlueprint(this.packMeta, this.path.replace("0.blueprint", "1.blueprint"), level.registryAccess()));
+        }
+        return rotationMirror;
     }
 
     /**
@@ -606,13 +608,13 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     }
 
     @Override
-    public ResourceLocation getBuildingName()
+    public Identifier getBuildingName()
     {
         if (registryName != null && !registryName.getPath().isEmpty())
         {
-            return registryName;
+            return Identifier.fromNamespaceAndPath(registryName.getNamespace(), registryName.getPath().replace("home", "residence"));
         }
-        return getBlockState().getBlock() instanceof AbstractColonyBlock<?> ? ((AbstractColonyBlock<?>) getBlockState().getBlock()).getBuildingEntry().getRegistryName() : null;
+        return getBlockState().getBlock() instanceof AbstractBlockHut<?> ? ((AbstractBlockHut<?>) getBlockState().getBlock()).getBuildingEntry().getRegistryName() : null;
     }
 
     @Override
@@ -621,11 +623,10 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
         // Do nothing
     }
 
-    @NotNull
     @Override
-    public <T> LazyOptional<T> getCapability(@NotNull final Capability<T> capability, @Nullable final Direction side)
+    public IItemHandler getItemHandlerCap(final Direction side)
     {
-        if (!remove && capability == ForgeCapabilities.ITEM_HANDLER && getBuilding() != null)
+        if (!remove && getBuilding() != null)
         {
             if (combinedInv == null)
             {
@@ -641,10 +642,10 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
                             final BlockEntity te = world.getBlockEntity(pos);
                             if (te != null)
                             {
-                                if (te instanceof AbstractTileEntityRack)
+                                if (te instanceof final AbstractTileEntityRack rack)
                                 {
-                                    handlers.add(((AbstractTileEntityRack) te).getInventory());
-                                    ((AbstractTileEntityRack) te).setBuildingPos(this.getBlockPos());
+                                    handlers.add(rack.getInventory());
+                                    rack.setBuildingPos(this.getBlockPos());
                                 }
                                 else
                                 {
@@ -656,11 +657,11 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
                 }
                 handlers.add(this.getInventory());
 
-                combinedInv = LazyOptional.of(() -> new CombinedItemHandler(building.getSchematicName(), handlers.toArray(new IItemHandlerModifiable[0])));
+                combinedInv = new CombinedItemHandler(building.getSchematicName(), handlers.toArray(new IItemHandlerModifiable[0]));
             }
-            return (LazyOptional<T>) combinedInv;
+            return combinedInv;
         }
-        return super.getCapability(capability, side);
+        return super.getItemHandlerCap(side);
     }
 
     @Nullable
@@ -680,7 +681,7 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
         tags.remove(DEACTIVATED);
         if (tags.isEmpty())
         {
-            this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(this.packMeta, this.path);
+            this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(this.packMeta, this.path, level.registryAccess());
             return;
         }
 
@@ -703,12 +704,12 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
 
         if (!StructurePacks.hasPack(packName))
         {
-            this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(this.packMeta, this.path);
+            this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(this.packMeta, this.path, level.registryAccess());
             return;
         }
 
         this.setStructurePack(StructurePacks.getStructurePack(packName));
-        this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(packName, blueprintPath);
+        this.pendingBlueprintFuture = StructurePacks.getBlueprintFuture(packName, blueprintPath, level.registryAccess());
     }
 
     /**
@@ -720,44 +721,68 @@ public class TileEntityColonyBuilding extends AbstractTileEntityColonyBuilding i
     {
         if (blueprint == null)
         {
-            Log.getLogger().error("Invalid building details for reactivation");
+            return;
+        }
+
+        calcRotation(blueprint);
+
+        final BlockInfo info = blueprint.getBlockInfoAsMap().getOrDefault(blueprint.getPrimaryBlockOffset(), null);
+
+        if (info.getTileEntityData() != null)
+        {
+            final CompoundTag teCompound = info.getTileEntityData().copy();
+            final CompoundTag tagData = teCompound.getCompoundOrEmpty(TAG_BLUEPRINTDATA);
+
+            tagData.putString(TAG_PACK, blueprint.getPackName());
+            final String location = StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(blueprint.getFilePath().resolve(blueprint.getFileName()));
+            tagData.putString(TAG_NAME, location);
+            this.readSchematicDataFromNBT(teCompound);
+        }
+    }
+
+    /**
+     * Calculates the rotation from the given blueprint or defaults to none
+     *
+     * @param blueprint
+     */
+    private void calcRotation(final Blueprint blueprint)
+    {
+        if (blueprint == null)
+        {
+            rotationMirror = RotationMirror.NONE;
             return;
         }
 
         final BlockState structureState = blueprint.getBlockState(blueprint.getPrimaryBlockOffset());
-        if (structureState != null)
+        if (structureState == null || !(structureState.getBlock() instanceof AbstractBlockHut) || !(level.getBlockState(this.getPosition()).getBlock() instanceof AbstractBlockHut))
         {
-            if (!(structureState.getBlock() instanceof AbstractBlockHut) || !(level.getBlockState(this.getPosition()).getBlock() instanceof AbstractBlockHut))
-            {
-                Log.getLogger().error(String.format("Schematic %s doesn't have a correct Primary Offset", blueprint.getName()));
-                return;
-            }
-            final int structureRotation = structureState.getValue(AbstractBlockHut.FACING).get2DDataValue();
-            final int worldRotation = level.getBlockState(this.getPosition()).getValue(AbstractBlockHut.FACING).get2DDataValue();
-
-            final int rotation;
-            if (structureRotation <= worldRotation)
-            {
-                rotation = worldRotation - structureRotation;
-            }
-            else
-            {
-                rotation = 4 + worldRotation - structureRotation;
-            }
-
-            blueprint.setRotationMirror(RotationMirror.of(BlockPosUtil.getRotationFromRotations(rotation), this.isMirrored() ? Mirror.FRONT_BACK : Mirror.NONE), level);
-            final BlockInfo info = blueprint.getBlockInfoAsMap().getOrDefault(blueprint.getPrimaryBlockOffset(), null);
-
-            if (info.getTileEntityData() != null)
-            {
-                final CompoundTag teCompound = info.getTileEntityData().copy();
-                final CompoundTag tagData = teCompound.getCompound(TAG_BLUEPRINTDATA);
-
-                tagData.putString(TAG_PACK, blueprint.getPackName());
-                final String location = StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(blueprint.getFilePath().resolve(blueprint.getFileName()));
-                tagData.putString(TAG_NAME, location);
-                this.readSchematicDataFromNBT(teCompound);
-            }
+            rotationMirror = RotationMirror.NONE;
+            return;
         }
+
+        final int structureRotation = structureState.getValue(AbstractBlockHut.FACING).get2DDataValue();
+        final int worldRotation = level.getBlockState(this.getPosition()).getValue(AbstractBlockHut.FACING).get2DDataValue();
+
+        final int rotation;
+        if (structureRotation <= worldRotation)
+        {
+            rotation = worldRotation - structureRotation;
+        }
+        else
+        {
+            rotation = 4 + worldRotation - structureRotation;
+        }
+
+        rotationMirror = RotationMirror.of(Rotation.values()[rotation], rotationMirror == null ? Mirror.NONE : rotationMirror.mirror());
+        blueprint.setRotationMirror(rotationMirror, level);
+    }
+
+    /**
+     * Write the colony id to the itemstack.
+     * @param stack the stack to write it to.
+     */
+    public void writeColonyToItemStack(final ItemStack stack)
+    {
+        new ColonyId(getColonyId(), getLevel().dimension()).writeToItemStack(stack);
     }
 }

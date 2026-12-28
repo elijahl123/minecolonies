@@ -1,9 +1,9 @@
 package com.minecolonies.api.blocks;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blocks.interfaces.*;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.placement.structure.AbstractStructureHandler;
-import com.ldtteam.structurize.util.PlacementSettings;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.blocks.interfaces.IBuildingBrowsableBlock;
@@ -13,6 +13,7 @@ import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.items.ItemBlockHut;
+import com.minecolonies.api.items.component.ModDataComponents;
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.Constants;
@@ -21,26 +22,25 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
-import net.minecraftforge.registries.IForgeRegistry;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,8 +56,7 @@ import static com.minecolonies.api.util.constant.TranslationConstants.*;
  * Extending this class enables all the blueprint functionalities.
  */
 @SuppressWarnings("PMD.ExcessiveImports")
-public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends AbstractColonyBlock<B> implements
-                                                                                                                        IAnchorBlock,
+public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends AbstractColonyBlock<B> implements IAnchorBlock,
                                                                                                                         INamedBlueprintAnchorBlock,
                                                                                                                         ILeveledBlueprintAnchorBlock,
                                                                                                                         IRequirementsBlueprintAnchorBlock,
@@ -98,7 +97,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
      * @param state   the state the placed block is in.
      * @param placer  the player placing the block.
      * @param stack   the itemstack from where the block was placed.
-     * @param mirror  the mirror used.
+     * @param rotMir  the mirror used.
      * @param style   the style of the building
      */
     public void onBlockPlacedByBuildTool(
@@ -107,16 +106,16 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
       final BlockState state,
       final LivingEntity placer,
       final ItemStack stack,
-      final boolean mirror,
+      final RotationMirror rotMir,
       final String style,
       final String blueprintPath)
     {
         final BlockEntity tileEntity = worldIn.getBlockEntity(pos);
-        if (tileEntity instanceof AbstractTileEntityColonyBuilding)
+        if (tileEntity instanceof final AbstractTileEntityColonyBuilding hut)
         {
-            ((AbstractTileEntityColonyBuilding) tileEntity).setMirror(mirror);
-            ((AbstractTileEntityColonyBuilding) tileEntity).setPackName(style);
-            ((AbstractTileEntityColonyBuilding) tileEntity).setBlueprintPath(blueprintPath);
+            hut.setRotationMirror(rotMir);
+            hut.setPackName(style);
+            hut.setBlueprintPath(blueprintPath);
         }
 
         setPlacedBy(worldIn, pos, state, placer, stack);
@@ -125,29 +124,29 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
     @Override
     public boolean isVisible(@Nullable final CompoundTag beData)
     {
-        final Map<BlockPos, List<String>> data = readTagPosMapFrom(beData.getCompound(TAG_BLUEPRINTDATA));
+        final Map<BlockPos, List<String>> data = readTagPosMapFrom(beData.getCompoundOrEmpty(TAG_BLUEPRINTDATA));
         return !data.getOrDefault(BlockPos.ZERO, new ArrayList<>()).contains("invisible");
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public List<MutableComponent> getRequirements(final ClientLevel level, final BlockPos pos, final LocalPlayer player)
     {
         final List<MutableComponent> requirements = new ArrayList<>();
         final IColonyView colonyView = IColonyManager.getInstance().getClosestColonyView(level, pos);
         if (colonyView == null)
         {
-            requirements.add(Component.translatable("com.minecolonies.coremod.hut.incolony").setStyle((Style.EMPTY).withColor(ChatFormatting.RED)));
+            requirements.add(Component.translatableEscape("com.minecolonies.coremod.hut.incolony").setStyle((Style.EMPTY).withColor(ChatFormatting.RED)));
             return requirements;
         }
 
-        if (InventoryUtils.getMatchingSlot(new PlayerMainInvWrapper(player.getInventory()), this) == -1)
+        if (InventoryUtils.findFirstSlotInItemHandlerWith(new InvWrapper(player.getInventory()), this) == -1)
         {
-            requirements.add(Component.translatable("com.minecolonies.coremod.hut.cost", Component.translatable("block." + Constants.MOD_ID + "." + getHutName())).setStyle((Style.EMPTY).withColor(ChatFormatting.RED)));
+            requirements.add(Component.translatableEscape("com.minecolonies.coremod.hut.cost", Component.translatableEscape("block." + Constants.MOD_ID + "." + getHutName())).setStyle((Style.EMPTY).withColor(ChatFormatting.RED)));
             return requirements;
         }
 
-        final ResourceLocation effectId = colonyView.getResearchManager().getResearchEffectIdFrom(this);
+        final Identifier effectId = colonyView.getResearchManager().getResearchEffectIdFrom(this);
         if (colonyView.getResearchManager().getResearchEffects().getEffectStrength(effectId) > 0)
         {
             return requirements;
@@ -155,15 +154,15 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
 
         if (MinecoloniesAPIProxy.getInstance().getGlobalResearchTree().getResearchForEffect(effectId) != null)
         {
-            requirements.add(Component.translatable(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_1, getName()));
-            requirements.add(Component.translatable(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_2, getName()));
+            requirements.add(Component.translatableEscape(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_1, getName()));
+            requirements.add(Component.translatableEscape(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_2, getName()));
         }
 
         return requirements;
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean areRequirementsMet(final ClientLevel level, final BlockPos pos, final LocalPlayer player)
     {
         if (player.isCreative())
@@ -177,15 +176,15 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
     public List<MutableComponent> getDesc()
     {
         final List<MutableComponent> desc = new ArrayList<>();
-        desc.add(Component.translatable(getBuildingEntry().getTranslationKey()));
-        desc.add(Component.translatable(getBuildingEntry().getTranslationKey() + ".desc"));
+        desc.add(Component.translatableEscape(getBuildingEntry().getTranslationKey()));
+        desc.add(Component.translatableEscape(getBuildingEntry().getTranslationKey() + ".desc"));
         return desc;
     }
 
     @Override
     public Component getBlueprintDisplayName()
     {
-        return Component.translatable(getBuildingEntry().getTranslationKey());
+        return Component.translatableEscape(getBuildingEntry().getTranslationKey());
     }
 
     @Override
@@ -198,7 +197,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
 
         try
         {
-            return Integer.parseInt(beData.getCompound(TAG_BLUEPRINTDATA).getString(TAG_SCHEMATIC_NAME).replaceAll("[^0-9]", ""));
+            return Integer.parseInt(beData.getCompoundOrEmpty(TAG_BLUEPRINTDATA).getStringOr(TAG_SCHEMATIC_NAME, "").replaceAll("[^0-9]", ""));
         }
         catch (final NumberFormatException exception)
         {
@@ -208,9 +207,9 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
     }
 
     @Override
-    public AbstractStructureHandler getStructureHandler(final Level level, final BlockPos blockPos, final Blueprint blueprint, final PlacementSettings placementSettings, final boolean b)
+    public AbstractStructureHandler getStructureHandler(final Level level, final BlockPos blockPos, final Blueprint blueprint, final RotationMirror rotationMirror, final boolean b)
     {
-        return new CreativeBuildingStructureHandler(level, blockPos, blueprint, placementSettings, b);
+        return new CreativeBuildingStructureHandler(level, blockPos, blueprint, rotationMirror, b);
     }
 
     @Override
@@ -219,7 +218,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
       final Level world,
       final BlockPos pos,
       final Blueprint blueprint,
-      final PlacementSettings settings,
+      final RotationMirror rotationMirror,
       final boolean fancyPlacement,
       final String pack,
       final String path)
@@ -241,7 +240,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
           anchor,
           player,
           null,
-          settings.getMirror() != Mirror.NONE,
+          rotationMirror,
           pack,
           path);
 
@@ -278,7 +277,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
             }
 
             final String adjusted = path.replace(".blueprint", "");
-            final String num = adjusted.substring(adjusted.length() - 1);
+            final String num = adjusted.substring(path.replace(".blueprint", "").length() - 2, adjusted.length() - 1);
 
             building.setStructurePack(pack);
             building.setBlueprintPath(path);
@@ -291,7 +290,7 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
                 building.setBuildingLevel(1);
             }
 
-            building.setIsMirrored(settings.mirror != Mirror.NONE);
+            building.setRotationMirror(rotationMirror);
             building.onUpgradeComplete(blueprint, building.getBuildingLevel());
         }
         return true;
@@ -348,10 +347,20 @@ public abstract class AbstractBlockHut<B extends AbstractBlockHut<B>> extends Ab
         return getBuildingEntry().getRegistryName().getPath();
     }
 
-    @Override
-    public void registerBlockItem(final IForgeRegistry<Item> registry, final Item.Properties properties)
+    /**
+     * FABRIC-PORT: Block#appendHoverText was removed in 26.x; the hut block item (ItemBlockHut) must call this from its Item#appendHoverText.
+     */
+    public void appendHoverText(@NotNull final ItemStack stack, @NotNull final Item.TooltipContext context,
+        @NotNull final net.minecraft.world.item.component.TooltipDisplay display, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flags)
     {
-        registry.register(getRegistryName(), new ItemBlockHut(this, properties));
+        stack.addToTooltip(ModDataComponents.HUT_COMPONENT.get(), context, display, tooltip, flags);
+        stack.addToTooltip(ModDataComponents.COLONY_ID_COMPONENT.get(), context, display, tooltip, flags);
+    }
+
+    @Override
+    public void registerBlockItem(final Registry<Item> registry, final Item.Properties properties)
+    {
+        Registry.register(registry, getRegistryName(), new ItemBlockHut(this, properties.setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, getRegistryName())).useBlockDescriptionPrefix()));
     }
 
     /**

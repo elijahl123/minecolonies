@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -96,7 +96,9 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
      */
     private void extractFuelFromFurnace(final FurnaceBlockEntity furnace)
     {
-        InventoryUtils.transferFromSlot(new InvWrapper(furnace), worker.getInventoryCitizen(), FUEL_SLOT);
+        InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(
+          new InvWrapper(furnace), FUEL_SLOT,
+          worker.getInventoryCitizen());
     }
 
     /**
@@ -114,7 +116,8 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
      */
     protected boolean reachedMaxToKeep()
     {
-        return building.countEmptySlots() <= STORAGE_BUFFER;
+        final int count = InventoryUtils.countEmptySlotsInBuilding(building);
+        return count <= STORAGE_BUFFER;
     }
 
     /**
@@ -134,7 +137,7 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
                 final int countInResultSlot = ItemStackUtils.isEmpty(furnace.getItem(RESULT_SLOT)) ? 0 : furnace.getItem(RESULT_SLOT).getCount();
                 final int countInInputSlot = ItemStackUtils.isEmpty(furnace.getItem(SMELTABLE_SLOT)) ? 0 : furnace.getItem(SMELTABLE_SLOT).getCount();
 
-                if ((!furnace.isLit() && countInResultSlot > 0)
+                if ((!(((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) && countInResultSlot > 0)
                       || countInResultSlot > RETRIEVE_SMELTABLE_IF_MORE_THAN
                       || (countInResultSlot > 0 && countInInputSlot == 0))
                 {
@@ -191,7 +194,7 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(FURNACE_USER_NO_FUEL), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(FURNACE_USER_NO_FUEL), ChatPriority.BLOCKING));
             }
         }
 
@@ -224,12 +227,12 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
             return RETRIEVING_END_PRODUCT_FROM_FURNACE;
         }
 
-        final int amountOfSmeltableInBuilding = building.getItemCount(this::isSmeltable);
-        final int amountOfSmeltableInInv = InventoryUtils.getItemCount((worker.getInventoryCitizen()), this::isSmeltable);
+        final int amountOfSmeltableInBuilding = InventoryUtils.getCountFromBuilding(building, this::isSmeltable);
+        final int amountOfSmeltableInInv = InventoryUtils.getItemCountInItemHandler((worker.getInventoryCitizen()), this::isSmeltable);
 
-        final int amountOfFuelInBuilding = building.getItemCount(itemListModule.getList());
+        final int amountOfFuelInBuilding = InventoryUtils.getCountFromBuilding(building, itemListModule.getList());
         final int amountOfFuelInInv =
-          InventoryUtils.getItemCount((worker.getInventoryCitizen()), stack -> itemListModule.isItemInList(new ItemStorage(stack)));
+          InventoryUtils.getItemCountInItemHandler((worker.getInventoryCitizen()), stack -> itemListModule.isItemInList(new ItemStorage(stack)));
 
         if (amountOfSmeltableInBuilding + amountOfSmeltableInInv <= 0 && !reachedMaxToKeep())
         {
@@ -237,7 +240,7 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
         }
 
         if (amountOfFuelInBuilding + amountOfFuelInInv <= 0 && !building.hasWorkerOpenRequestsFiltered(worker.getCitizenData().getId(),
-          req -> req.getShortDisplayString().getSiblings().contains(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE))))
+          req -> req.getShortDisplayString().getSiblings().contains(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE))))
         {
             worker.getCitizenData()
               .createRequestAsync(new StackList(getAllowedFuel(), RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE, STACKSIZE * furnaceModule.getFurnaces().size(), 1));
@@ -291,9 +294,9 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
                     final FurnaceBlockEntity furnace = (FurnaceBlockEntity) entity;
                     for (int i = 0; i < accelerationTicks; i++)
                     {
-                        if (furnace.isLit())
+                        if ((((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0))
                         {
-                            furnace.serverTick(world, pos, world.getBlockState(pos), furnace);
+                            furnace.serverTick((net.minecraft.server.level.ServerLevel) world, pos, world.getBlockState(pos), furnace);
                         }
                     }
                 }
@@ -453,7 +456,7 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
             if (worker.getCitizenData() != null)
             {
                 worker.getCitizenData()
-                  .triggerInteraction(new StandardInteraction(Component.translatable(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
+                  .triggerInteraction(new StandardInteraction(Component.translatableEscape(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
             }
             return START_WORKING;
         }
@@ -474,17 +477,21 @@ public abstract class AbstractEntityAIUsesFurnace<J extends AbstractJob<?, J>, B
         {
             final FurnaceBlockEntity furnace = (FurnaceBlockEntity) entity;
 
-            if (InventoryUtils.hasItem((worker.getInventoryCitizen()), this::isSmeltable)
+            if (InventoryUtils.hasItemInItemHandler((worker.getInventoryCitizen()), this::isSmeltable)
                   && (hasFuelInFurnaceAndNoSmeltable(furnace) || hasNeitherFuelNorSmeltAble(furnace)))
             {
-                InventoryUtils.transferToSlot(worker.getInventoryCitizen(), new InvWrapper(furnace), this::isSmeltable, STACKSIZE, SMELTABLE_SLOT);
+                InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoInItemHandler(
+                  (worker.getInventoryCitizen()), this::isSmeltable, STACKSIZE,
+                  new InvWrapper(furnace), SMELTABLE_SLOT);
             }
 
             final ItemListModule module = building.getModule(ITEMLIST_FUEL);
-            if (InventoryUtils.hasItem((worker.getInventoryCitizen()), stack -> module.isItemInList(new ItemStorage(stack)))
+            if (InventoryUtils.hasItemInItemHandler((worker.getInventoryCitizen()), stack -> module.isItemInList(new ItemStorage(stack)))
                   && (hasSmeltableInFurnaceAndNoFuel(furnace) || hasNeitherFuelNorSmeltAble(furnace)))
             {
-                InventoryUtils.transferToSlot(worker.getInventoryCitizen(), new InvWrapper(furnace), stack -> module.isItemInList(new ItemStorage(stack)), STACKSIZE, FUEL_SLOT);
+                InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoInItemHandler(
+                  (worker.getInventoryCitizen()), stack -> module.isItemInList(new ItemStorage(stack)), STACKSIZE,
+                  new InvWrapper(furnace), FUEL_SLOT);
             }
         }
         walkTo = null;

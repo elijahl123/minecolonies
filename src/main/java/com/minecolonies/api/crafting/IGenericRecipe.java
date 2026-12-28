@@ -3,10 +3,12 @@ package com.minecolonies.api.crafting;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.util.OptionalPredicate;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,7 +44,7 @@ public interface IGenericRecipe
      * @return Null, or the original recipe id.
      */
     @Nullable
-    ResourceLocation getRecipeId();
+    Identifier getRecipeId();
 
     /**
      * Gets the primary output item of this recipe.
@@ -119,7 +121,7 @@ public interface IGenericRecipe
      * @return The loot table identifier, or null.
      */
     @Nullable
-    ResourceLocation getLootTable();
+    ResourceKey<LootTable> getLootTable();
 
     /**
      * Gets the tool required for this craft, if any.

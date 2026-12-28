@@ -5,9 +5,10 @@ import com.minecolonies.api.research.requirements.BuildingAlternatesResearchRequ
 import com.minecolonies.api.research.requirements.BuildingResearchRequirement;
 import com.minecolonies.api.research.requirements.ResearchResearchRequirement;
 import com.minecolonies.api.util.constant.Constants;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+import com.minecolonies.apiimp.CommonMinecoloniesAPIImpl;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.registries.DeferredHolder;
+import com.ldtteam.shim.neoforge.registries.DeferredRegister;
 
 import static com.minecolonies.api.research.ModResearchRequirements.*;
 
@@ -16,8 +17,7 @@ import static com.minecolonies.api.research.ModResearchRequirements.*;
  */
 public class ModResearchRequirementInitializer
 {
-    public final static DeferredRegister<ResearchRequirementEntry> DEFERRED_REGISTER =
-        DeferredRegister.create(new ResourceLocation(Constants.MOD_ID, "researchrequirementtypes"), Constants.MOD_ID);
+    public final static DeferredRegister<ResearchRequirementEntry> DEFERRED_REGISTER = DeferredRegister.create(CommonMinecoloniesAPIImpl.RESEARCH_REQUIREMENT_TYPES, Constants.MOD_ID);
     static
     {
         buildingResearchRequirement = create(BUILDING_RESEARCH_REQ_ID, BuildingResearchRequirement::new, BuildingResearchRequirement::new);
@@ -39,8 +39,8 @@ public class ModResearchRequirementInitializer
      * @param readFromJson function to read this item from NBT.
      * @return the finalized registry object.
      */
-    private static RegistryObject<ResearchRequirementEntry> create(
-        final ResourceLocation registryName,
+    private static DeferredHolder<ResearchRequirementEntry, ResearchRequirementEntry> create(
+        final Identifier registryName,
         final ReadFromNBTFunction readFromNBT,
         final ReadFromJsonFunction readFromJson)
     {

@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:nether_star",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:nether_star"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:black_banner",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:black_banner"
     }
   ],
   "effects": [

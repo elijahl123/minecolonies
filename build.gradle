@@ -1,1 +1,554 @@
-apply from: 'https://raw.githubusercontent.com/ldtteam/OperaPublicaCreator/main/gradle/mod.gradle'
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { name = 'JEI'; url = 'https://maven.blamejared.com/' }
+    maven { name = 'JourneyMap'; url = 'https://jm.gserv.me/repository/maven-public/' }
+    maven {
+        name = 'TerraformersMC'
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+// MineColonies, plus its LDT Team library mods (Structurize, BlockUI, Domum Ornamentum) are
+// all compiled into a single Fabric mod jar. The library sources live in vendor/ - see vendor/SOURCES.txt.
+sourceSets {
+    main {
+        java {
+            srcDirs = [
+                'src/main/java',
+                'src/fabric/java',
+                'vendor/structurize/main/java',
+                'vendor/blockui/main/java',
+                'vendor/domumornamentum/main/java',
+                'vendor/domumornamentum/api/java',
+            ]
+        }
+        resources {
+            srcDirs = [
+                'src/main/resources',
+                'src/fabric/resources',
+                'src/datagen/generated/minecolonies',
+                'vendor/structurize/main/resources',
+                'vendor/structurize/datagen/generated/structurize',
+                'vendor/blockui/main/resources',
+                'vendor/domumornamentum/main/resources',
+                'vendor/domumornamentum/datagen/generated/domum_ornamentum/client',
+                'vendor/domumornamentum/datagen/generated/domum_ornamentum/server',
+            ]
+            // NeoForge-only metadata, replaced by fabric.mod.json / the access widener.
+            exclude 'META-INF/neoforge.mods.toml', 'META-INF/accesstransformer.cfg', '**/.cache/**'
+        }
+    }
+}
+
+// Optional integrations (JEI, JourneyMap, Mod Menu). -PoptionalIntegrations=false builds without them, for when their mavens
+// can't be reached or they have no release for this Minecraft version yet.
+def optionalIntegrations = project.findProperty('optionalIntegrations')?.toString() != 'false'
+if (!optionalIntegrations) {
+    sourceSets.main.java {
+        exclude 'com/minecolonies/core/compatibility/jei/**'
+        exclude 'com/minecolonies/core/compatibility/journeymap/**'
+        exclude 'com/ldtteam/domumornamentum/jei/**'
+        exclude 'com/ldtteam/shim/fabric/client/config/ShimModMenuIntegration.java'
+    }
+}
+
+loom {
+    accessWidenerPath = file('src/fabric/resources/minecolonies.classtweaker')
+
+    runs {
+        client {
+            runDir 'run'
+            // Fixed dev name: the offline player UUID is derived from it. A random name each launch makes you a stranger
+            // in colonies founded earlier (no ownership, no colony messages). Player875 owns the current test colony.
+            programArgs '--username', 'Player875'
+        }
+        server {
+            runDir 'run-server'
+        }
+    }
+}
+
+// End-to-end tests in their own source set and test mod (src/gametest, mod id minecolonies-gametest); not part of the mod jar.
+// See docs/e2e-tests/framework.md and docs/e2e-tests/AGENT-GUIDE.md.
+//   ./gradlew runGameTest                    server game tests, headless (not part of ./gradlew build: run them on purpose)
+//   ./gradlew runGameTest -Pe2eWatch         the same server game tests in a game window, to watch them (watch mode)
+//   ./gradlew runClientGameTest              UI tests: MineColonies windows in a game window, with screenshots (not part of build)
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'minecolonies-gametest'
+        enableGameTests = true
+        enableClientGameTests = true
+        eula = true
+        // Fixed name: the client player of watch mode and UI tests (the colony owner is still the fake player E2EOwner).
+        username = 'E2EViewer'
+    }
+}
+
+// Run only some tests: -Pe2eFilter=<prefix>, e.g. -Pe2eFilter=colony_connections_robustness_tests.
+// A value without ':' matches test ids "minecolonies-gametest:<prefix>*"; a value with ':' is passed on as a vanilla test selector
+// (namespaced id with * and ? wildcards, e.g. "minecolonies-gametest:*_col01_*"). See docs/e2e-tests/AGENT-GUIDE.md.
+def e2eFilter = project.findProperty('e2eFilter')
+def e2eSelector = e2eFilter ? (e2eFilter.toString().contains(':') ? e2eFilter.toString() : "minecolonies-gametest:${e2eFilter}*") : null
+def e2eWatch = project.hasProperty('e2eWatch') && project.findProperty('e2eWatch')?.toString() != 'false'
+
+loom.runs.matching { it.name == 'gameTest' }.configureEach {
+    // JUnit-style report listing every test that ran.
+    vmArg "-Dfabric-api.gametest.report-file=${layout.buildDirectory.file('gametest-report.xml').get().asFile.absolutePath}"
+    if (e2eSelector) {
+        vmArg "-Dfabric-api.gametest.filter=${e2eSelector}"
+    }
+}
+
+loom.runs.matching { it.name == 'clientGameTest' }.configureEach {
+    vmArg '-Xmx3G'
+    // UI tests: screenshots and report (docs/e2e-tests/ui.md). Only some: -Pe2eUiFilter=UI-01,UI-03.
+    vmArg "-Dminecolonies.e2e.screenshotDir=${layout.buildDirectory.dir('e2e-screenshots').get().asFile.absolutePath}"
+    vmArg "-Dminecolonies.e2e.uiReport=${layout.buildDirectory.file('e2e-ui-report.xml').get().asFile.absolutePath}"
+    def e2eUiFilter = project.findProperty('e2eUiFilter')
+    if (e2eUiFilter) {
+        vmArg "-Dminecolonies.e2e.uiFilter=${e2eUiFilter}"
+    }
+    // Watch mode: the client game test run runs the server game tests instead of the UI tests (WatchClientGameTest).
+    if (e2eWatch) {
+        vmArg '-Dminecolonies.e2e.watch=true'
+        vmArg "-Dminecolonies.e2e.watchReport=${layout.buildDirectory.file('gametest-report.xml').get().asFile.absolutePath}"
+        def speed = project.findProperty('e2eWatchSpeed')
+        if (speed) {
+            vmArg "-Dminecolonies.e2e.watchSpeed=${speed}"
+        }
+        if (e2eSelector) {
+            vmArg "-Dminecolonies.e2e.watchFilter=${e2eSelector}"
+        }
+    }
+}
+
+// Watch mode: ./gradlew runGameTest -Pe2eWatch [-Pe2eFilter=...] [-Pe2eWatchSpeed=2] runs the server game tests in a game window
+// (runClientGameTest in watch mode) instead of the headless server. Without -Pe2eWatch nothing changes.
+if (e2eWatch) {
+    tasks.matching { it.name == 'runGameTest' }.configureEach {
+        dependsOn 'runClientGameTest'
+        enabled = false
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // The two libraries below are bundled as nested jars on purpose (docs/Isolation-rules.md, rule 8) and not relocated: they are
+    // pure libraries without game state, and Fabric Loader picks one copy (the newest) when other mods nest them too. Both keep
+    // their API stable within a major version, so sharing a copy is safe.
+
+    // NeoForge-style TOML configs (ModConfigSpec) - bundled into the mod jar.
+    implementation "com.electronwill.night-config:core:${project.night_config_version}"
+    implementation "com.electronwill.night-config:toml:${project.night_config_version}"
+    include "com.electronwill.night-config:core:${project.night_config_version}"
+    include "com.electronwill.night-config:toml:${project.night_config_version}"
+
+    // Lambda event-type resolution for the NeoForge-style event bus shim (IEventBus#addListener(Consumer)) - bundled.
+    implementation "net.jodah:typetools:0.6.3"
+    include "net.jodah:typetools:0.6.3"
+
+    // @Nullable / @Nonnull annotations used throughout the codebase.
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+
+    // Optional integrations - compiled against, but not required at runtime.
+    if (optionalIntegrations) {
+        compileOnly "mezz.jei:jei-${project.jei_mc_version}-fabric-api:${project.jei_version}"
+        compileOnly "info.journeymap:journeymap-api-fabric:${project.journeymap_api_version}"
+        // Mod Menu: the config screen entry (modmenu entrypoint, com.ldtteam.shim.fabric.client.config.ShimModMenuIntegration).
+        compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    }
+}
+
+// en_us.json is git-ignored (Crowdin uses it as the translation source) and generated: hand-written strings (manual_en_us.json) plus the
+// datagen ones. The NeoForge build did this with the LDT gradle plugin's translation merge (translationMergeSources in the old
+// gradle.properties); without the file MineColonies crashes at start-up (LanguageHandler NPE). Rewritten only when the content changes.
+def mergeTranslations = tasks.register('mergeTranslations') {
+    group = 'build'
+    description = 'Generates src/main/resources/assets/minecolonies/lang/en_us.json from manual_en_us.json and the datagen lang files.'
+    def sources = [
+        'src/main/resources/assets/minecolonies/lang/manual_en_us.json',
+        'src/datagen/generated/minecolonies/assets/minecolonies/lang/default.json',
+        'src/datagen/generated/minecolonies/assets/minecolonies/lang/tag.item.json',
+        'src/datagen/generated/minecolonies/assets/minecolonies/lang/quests.json',
+    ].collect { file(it) }
+    def destination = file('src/main/resources/assets/minecolonies/lang/en_us.json')
+    inputs.files(sources)
+    outputs.file(destination)
+    doLast {
+        def merged = new TreeMap<String, Object>()
+        sources.each { merged.putAll(new groovy.json.JsonSlurper().parse(it, 'UTF-8') as Map) }
+        def json = groovy.json.JsonOutput.prettyPrint(new groovy.json.JsonGenerator.Options().disableUnicodeEscaping().build().toJson(merged))
+        if (!destination.exists() || destination.getText('UTF-8') != json) {
+            destination.setText(json, 'UTF-8')
+        }
+    }
+}
+
+processResources {
+    dependsOn mergeTranslations
+    def version = project.version
+    inputs.property 'version', version
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+
+    inputs.property 'optionalIntegrations', optionalIntegrations
+    filesMatching('fabric.mod.json') {
+        expand 'version': version
+    }
+    if (!optionalIntegrations) {
+        // Their classes are left out (see optionalIntegrations above), so the entrypoints would crash next to those mods.
+        doLast {
+            def modJson = new File(destinationDir, 'fabric.mod.json')
+            def json = new groovy.json.JsonSlurper().parse(modJson)
+            ['jei_mod_plugin', 'journeymap', 'modmenu'].each { json.entrypoints.remove(it) }
+            ['jei', 'journeymap', 'modmenu'].each { json.suggests.remove(it) }
+            modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json))
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    // Report every error at once rather than stopping at the first 100.
+    options.compilerArgs += ['-Xmaxerrs', '100000', '-Xmaxwarns', '0']
+}
+
+jar {
+    from('LICENSE') {
+        rename { "${it}_minecolonies" }
+    }
+}
+
+// Isolation check (docs/Isolation-rules.md, rules 5 and 8): the jar may only contain classes in the packages listed here, and its mixin
+// configs must have mod-specific names. Libraries bundled on purpose go in as nested jars (META-INF/jars) and are not affected.
+def checkJarIsolation = tasks.register('checkJarIsolation') {
+    group = 'verification'
+    description = 'Fails if the mod jar contains classes outside the allowed packages or mixin configs without a mod-specific name.'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file(jarFile)
+    doLast {
+        def allowedPackages = [
+            'com/minecolonies/',
+            'com/ldtteam/shim/',
+            // Vendored LDT Team libraries, compiled into this jar on purpose (see vendor/SOURCES.txt). Not relocated: com.ldtteam is LDT's own
+            // prefix, not a generic one (same reasoning as com.ldtteam.shim). fabric.mod.json "provides" their mod ids, so Fabric Loader
+            // treats a separate Structurize/BlockUI/Domum Ornamentum jar as a duplicate mod instead of loading two copies of the classes.
+            'com/ldtteam/structurize/',
+            'com/ldtteam/blockui/',
+            'com/ldtteam/common/',
+            'com/ldtteam/domumornamentum/',
+        ]
+        def strayClasses = []
+        def badMixinConfigs = []
+        new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                def name = entry.name
+                if (name.endsWith('.class') && !allowedPackages.any { name.startsWith(it) }) {
+                    strayClasses << name
+                }
+                if (!name.contains('/') && name.endsWith('.mixins.json') && !name.startsWith('minecolonies')) {
+                    badMixinConfigs << name
+                }
+            }
+        }
+        def problems = []
+        if (strayClasses) {
+            problems << "${strayClasses.size()} class(es) outside the allowed packages, e.g.:\n  " + strayClasses.take(20).join('\n  ')
+        }
+        if (badMixinConfigs) {
+            problems << "Mixin config(s) without the 'minecolonies' prefix:\n  " + badMixinConfigs.join('\n  ')
+        }
+        if (problems) {
+            throw new GradleException("Jar isolation check failed (docs/Isolation-rules.md):\n" + problems.join('\n'))
+        }
+    }
+}
+
+// Isolation check (docs/Isolation-rules.md, rule 4): every member our mixins add to a vanilla class (methods declared in the mixin,
+// methods of interfaces the mixin implements, accessors/invokers, fields) must either carry a mod-specific prefix or come from an
+// interface listed in neoForgeNamedInterfaces (kept under the exact NeoForge signature on purpose). All of them must not clash with
+// a method of the target class hierarchy or of an interface another mod on the compile classpath (Fabric API, JEI, JourneyMap)
+// injects into it. Added fields must be @Unique.
+def checkInjectedMembers = tasks.register('checkInjectedMembers') {
+    group = 'verification'
+    description = 'Fails if mixins add unprefixed or clashing members to vanilla classes.'
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    def classpath = sourceSets.main.compileClasspath
+    inputs.file(jarFile)
+    inputs.files(classpath)
+    doLast {
+        def prefixes = ['minecolonies$', 'structurize$', 'blockui$', 'domum$']
+        def neoForgeNamedInterfaces = [
+            'com/ldtteam/shim/neoforge/common/IShearable',
+        ]
+        def mixinPkg = 'Lorg/spongepowered/asm/mixin/'
+        def shadowLike = [mixinPkg + 'Shadow;', mixinPkg + 'Overwrite;'] as Set
+        def accessorLike = [mixinPkg + 'gen/Accessor;', mixinPkg + 'gen/Invoker;'] as Set
+
+        def openZips = []
+        try {
+            def modJar = new java.util.zip.ZipFile(jarFile.get().asFile)
+            openZips << modJar
+            // class name -> zip, for the mod jar and every jar on the compile classpath
+            def classIndex = [:]
+            // target class -> [[iface, modId]] from loom:injected_interfaces of other mods on the classpath
+            def injected = [:].withDefault { [] }
+            classpath.files.findAll { it.name.endsWith('.jar') && it.isFile() }.each { file ->
+                def zip = new java.util.zip.ZipFile(file)
+                openZips << zip
+                zip.entries().each { e ->
+                    if (e.name.endsWith('.class')) {
+                        classIndex.putIfAbsent(e.name[0..-7], zip)
+                    }
+                }
+                def modJson = zip.getEntry('fabric.mod.json')
+                if (modJson) {
+                    def json = new groovy.json.JsonSlurper().parse(zip.getInputStream(modJson))
+                    // Older format: custom.loom:injected_interfaces in fabric.mod.json.
+                    def ifaces = json?.custom?.get('loom:injected_interfaces')
+                    ifaces?.each { target, list -> list.each { injected[target] << [it, json.id] } }
+                    // 26.x format: (transitive-)inject-interface lines in the mod's class tweaker / access widener.
+                    def tweaker = json?.accessWidener ? zip.getEntry(json.accessWidener) : null
+                    if (tweaker) {
+                        zip.getInputStream(tweaker).withReader('UTF-8') { reader ->
+                            reader.eachLine { line ->
+                                def parts = line.trim().split(/\s+/)
+                                if (parts.length >= 3 && (parts[0] == 'inject-interface' || parts[0] == 'transitive-inject-interface')) {
+                                    injected[parts[1]] << [parts[2].replaceAll(/<.*$/, ''), json.id]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            modJar.entries().each { e ->
+                if (e.name.endsWith('.class')) {
+                    classIndex[e.name[0..-7]] = modJar
+                }
+            }
+
+            def nodeCache = [:]
+            def readClass = { String name ->
+                if (nodeCache.containsKey(name)) {
+                    return nodeCache[name]
+                }
+                def stream = classIndex[name] ? classIndex[name].getInputStream(classIndex[name].getEntry(name + '.class'))
+                    : ClassLoader.getSystemResourceAsStream(name + '.class')
+                def node = null
+                if (stream) {
+                    stream.withCloseable {
+                        node = new org.objectweb.asm.tree.ClassNode()
+                        new org.objectweb.asm.ClassReader(it).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE)
+                    }
+                }
+                nodeCache[name] = node
+                return node
+            }
+            def annotationsOf = { node -> ((node.visibleAnnotations ?: []) + (node.invisibleAnnotations ?: [])) }
+            def hasAnnotation = { node, Set descs -> annotationsOf(node).any { descs.contains(it.desc) } }
+            def isPrivate = { access -> (access & org.objectweb.asm.Opcodes.ACC_PRIVATE) != 0 }
+            def isStatic = { access -> (access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0 }
+            def isSyntheticOrBridge = { access -> (access & (org.objectweb.asm.Opcodes.ACC_SYNTHETIC | org.objectweb.asm.Opcodes.ACC_BRIDGE)) != 0 }
+
+            // All instance methods (name + desc) of an interface and its super-interfaces.
+            def interfaceMethods
+            interfaceMethods = { String name ->
+                def node = readClass(name)
+                if (node == null) {
+                    return [] as Set
+                }
+                def result = node.methods.findAll { !isStatic(it.access) && !isPrivate(it.access) && !it.name.startsWith('<') }
+                    .collect { it.name + it.desc } as Set
+                node.interfaces.each { result.addAll(interfaceMethods(it)) }
+                return result
+            }
+            // name+desc -> owner for every method visible on the class: own, superclasses, interfaces, and injected interfaces.
+            def hierarchyMethods
+            hierarchyMethods = { String name, Map into, Set seen ->
+                if (name == null || !seen.add(name)) {
+                    return into
+                }
+                def node = readClass(name)
+                if (node != null) {
+                    node.methods.findAll { !it.name.startsWith('<') }.each { into.putIfAbsent(it.name + it.desc, name) }
+                    hierarchyMethods(node.superName, into, seen)
+                    node.interfaces.each { hierarchyMethods(it, into, seen) }
+                }
+                injected[name].each { pair ->
+                    interfaceMethods(pair[0]).each { into.putIfAbsent(it, "${pair[0]} (injected by ${pair[1]})") }
+                }
+                return into
+            }
+
+            def mixinClasses = []
+            modJar.entries().findAll { !it.name.contains('/') && it.name.endsWith('.mixins.json') }.each { entry ->
+                def json = new groovy.json.JsonSlurper().parse(modJar.getInputStream(entry))
+                def pkg = json.package.replace('.', '/')
+                ((json.mixins ?: []) + (json.client ?: []) + (json.server ?: [])).each { mixinClasses << pkg + '/' + it.replace('.', '/') }
+            }
+
+            def problems = []
+            mixinClasses.each { mixinName ->
+                def mixin = readClass(mixinName)
+                if (mixin == null) {
+                    problems << "Mixin class $mixinName listed in a mixin config but missing from the jar"
+                    return
+                }
+                def mixinAnn = annotationsOf(mixin).find { it.desc == mixinPkg + 'Mixin;' }
+                def targets = []
+                if (mixinAnn?.values) {
+                    for (int i = 0; i < mixinAnn.values.size(); i += 2) {
+                        def key = mixinAnn.values[i]
+                        def value = mixinAnn.values[i + 1]
+                        if (key == 'value') {
+                            value.each { targets << it.internalName }
+                        } else if (key == 'targets') {
+                            value.each { targets << it.replace('.', '/') }
+                        }
+                    }
+                }
+
+                // name+desc -> where it comes from
+                def added = [:]
+                def addedViaInterface = [:]
+                mixin.interfaces.each { iface ->
+                    interfaceMethods(iface).each { addedViaInterface[it] = iface }
+                }
+                mixin.methods.each { m ->
+                    if (m.name.startsWith('<') || isPrivate(m.access) || isSyntheticOrBridge(m.access) || hasAnnotation(m, shadowLike)) {
+                        return
+                    }
+                    if (addedViaInterface.containsKey(m.name + m.desc)) {
+                        return
+                    }
+                    added[m.name + m.desc] = [name: m.name, source: mixinName, accessor: hasAnnotation(m, accessorLike)]
+                }
+
+                mixin.fields.each { f ->
+                    if (!hasAnnotation(f, shadowLike) && !hasAnnotation(f, [mixinPkg + 'Unique;'] as Set)) {
+                        problems << "$mixinName: field ${f.name} is added to ${targets.join(', ')} without @Unique"
+                    }
+                }
+
+                targets.each { target ->
+                    def existing = hierarchyMethods(target, [:], [] as Set)
+                    added.each { key, info ->
+                        if (!info.accessor && existing.containsKey(key)) {
+                            return // overrides a method the target already has (intended)
+                        }
+                        if (!prefixes.any { info.name.startsWith(it) }) {
+                            problems << "$mixinName adds ${info.name} to $target without a mod-specific prefix (${prefixes.join(', ')})"
+                        } else if (existing.containsKey(key)) {
+                            problems << "$mixinName adds ${info.name} to $target, which already gets it from ${existing[key]}"
+                        }
+                    }
+                    addedViaInterface.each { key, iface ->
+                        if (existing[key] == iface) {
+                            return // the target already implements this interface
+                        }
+                        def name = key.substring(0, key.indexOf('('))
+                        if (!neoForgeNamedInterfaces.contains(iface) && !prefixes.any { name.startsWith(it) }) {
+                            problems << "$mixinName makes $target implement $iface, whose method $name has no mod-specific prefix"
+                        }
+                        if (existing.containsKey(key)) {
+                            problems << "$mixinName makes $target implement $iface, but $key clashes with ${existing[key]}"
+                        }
+                    }
+                }
+            }
+
+            if (problems) {
+                throw new GradleException("Injected member check failed (docs/Isolation-rules.md, rule 4):\n  " + problems.unique().join('\n  '))
+            }
+            logger.lifecycle("checkInjectedMembers: ${mixinClasses.size()} mixins checked, no unprefixed or clashing members")
+        } finally {
+            openZips.each { it.close() }
+        }
+    }
+}
+
+tasks.named('check') {
+    // Fabric Loom's configureTests (enableGameTests) makes check depend on runGameTest. The game tests are for working on a behavior
+    // or an occasional full run (docs/e2e-tests/AGENT-GUIDE.md), not for every build, so that dependency is removed again here.
+    setDependsOn(dependsOn.findAll { dep ->
+        def name = (dep instanceof Task || dep instanceof TaskProvider) ? dep.name : dep.toString()
+        !(name in ['runGameTest', 'runClientGameTest'])
+    })
+    dependsOn checkJarIsolation
+    dependsOn checkInjectedMembers
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------
+// Standard commands, the same in every port (see FABRIC_TESTING.md, "Standard Gradle commands"):
+//   ./gradlew uiTest        UI tests in a game window (client game tests). Real keyboard/mouse input is ignored, the window never captures
+//                           the mouse and doesn't take the focus, and the sound engine is off (src/gametest mixins, docs/e2e-tests/framework.md).
+//   ./gradlew nonUiTest     everything that needs no window: the build checks (jar isolation, injected members) and the headless server
+//                           game tests. JUnit XML reports land in build/test-results/ (for CI).
+//   ./gradlew buildFabric   the release Fabric jar, copied to build/dist/fabric/.
+// There is no NeoForge/Forge build of this port, so there is no buildForge.
+// ------------------------------------------------------------------------------------------------------------------------------------------
+
+// The game test runs write their JUnit-style reports to fixed files (see above); a copy goes to build/test-results/<task>/ where CI picks up
+// JUnit XML. Finalizers, so the report is collected when tests failed too.
+def collectGameTestReport = tasks.register('collectGameTestReport', Copy) {
+    from(layout.buildDirectory.file('gametest-report.xml'))
+    into(layout.buildDirectory.dir('test-results/runGameTest'))
+    rename { 'TEST-minecolonies-gametest.xml' }
+}
+def collectUiTestReport = tasks.register('collectUiTestReport', Copy) {
+    from(layout.buildDirectory.file('e2e-ui-report.xml'))
+    into(layout.buildDirectory.dir('test-results/runClientGameTest'))
+    rename { 'TEST-minecolonies-ui.xml' }
+}
+tasks.matching { it.name == 'runGameTest' }.configureEach {
+    // A stale report from an earlier run must not be reported as this run's result.
+    doFirst { delete(layout.buildDirectory.file('gametest-report.xml'), layout.buildDirectory.dir('test-results/runGameTest')) }
+    finalizedBy collectGameTestReport
+}
+tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+    doFirst { delete(layout.buildDirectory.file('e2e-ui-report.xml'), layout.buildDirectory.dir('test-results/runClientGameTest')) }
+    finalizedBy collectUiTestReport
+}
+
+tasks.register('uiTest') {
+    group = 'standard'
+    description = 'Runs all UI tests (Fabric client game tests) in a game window that ignores real input, never captures the mouse and plays no sound.'
+    dependsOn 'runClientGameTest'
+}
+
+tasks.register('nonUiTest') {
+    group = 'standard'
+    description = 'Runs every test that needs no window: build checks and the headless server game tests (JUnit XML in build/test-results/).'
+    dependsOn 'check', 'runGameTest'
+}
+
+tasks.register('buildFabric', Sync) {
+    group = 'standard'
+    description = 'Builds the release Fabric mod jar and copies it to build/dist/fabric/.'
+    from(tasks.named('jar'))
+    into(layout.buildDirectory.dir('dist/fabric'))
+}

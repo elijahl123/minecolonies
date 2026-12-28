@@ -5,18 +5,17 @@ import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.items.IBlockOverlayItem;
 import com.minecolonies.api.items.IScepter;
+import com.minecolonies.api.items.component.ModDataComponents;
+import com.minecolonies.api.items.component.PermissionMode;
 import com.minecolonies.api.util.MessageUtils;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.server.colony.ChangeFreeToInteractBlockMessage;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,8 +24,6 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,21 +39,6 @@ import static com.minecolonies.api.util.constant.translation.ToolTranslationCons
  */
 public class ItemScepterPermission extends AbstractItemMinecolonies implements IBlockOverlayItem, IScepter
 {
-    /**
-     * The NBT tag of the mode
-     */
-    private static final String TAG_ITEM_MODE = "scepterMode";
-
-    /**
-     * the scepters block mode tag value
-     */
-    private static final String TAG_VALUE_MODE_BLOCK = "modeBlock";
-
-    /**
-     * the scepters location mode tag value
-     */
-    private static final String TAG_VALUE_MODE_LOCATION = "modeLocation";
-
     private static final int GREEN_OVERLAY = 0xFF00FF00;
     private static final int BLOCK_OVERLAY_RANGE_XZ = 32;
     private static final int BLOCK_OVERLAY_RANGE_Y = 6;
@@ -70,7 +52,7 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
      */
     public ItemScepterPermission(final Item.Properties properties)
     {
-        super("scepterpermission", properties.stacksTo(1).durability(2));
+        super("scepterpermission", properties.stacksTo(1).durability(2).component(ModDataComponents.PERMISSION_MODE.get(), PermissionMode.EMPTY));
     }
 
     @NotNull
@@ -83,14 +65,14 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
         final BlockState blockState = iColonyView.getWorld().getBlockState(pos);
         final Block block = blockState.getBlock();
 
-        final ChangeFreeToInteractBlockMessage.MessageType type = Screen.hasControlDown()
+        final ChangeFreeToInteractBlockMessage.MessageType type = net.minecraft.client.Minecraft.getInstance().hasControlDown()
                 ? ChangeFreeToInteractBlockMessage.MessageType.REMOVE_BLOCK
                 : ChangeFreeToInteractBlockMessage.MessageType.ADD_BLOCK;
         final ChangeFreeToInteractBlockMessage message = new ChangeFreeToInteractBlockMessage(
           iColonyView,
           block,
           type);
-        Network.getNetwork().sendToServer(message);
+        message.sendToServer();
 
         return InteractionResult.SUCCESS;
     }
@@ -102,11 +84,11 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
       final BlockPos pos,
       final IColonyView iColonyView)
     {
-        final ChangeFreeToInteractBlockMessage.MessageType type = Screen.hasControlDown()
+        final ChangeFreeToInteractBlockMessage.MessageType type = net.minecraft.client.Minecraft.getInstance().hasControlDown()
                 ? ChangeFreeToInteractBlockMessage.MessageType.REMOVE_BLOCK
                 : ChangeFreeToInteractBlockMessage.MessageType.ADD_BLOCK;
         final ChangeFreeToInteractBlockMessage message = new ChangeFreeToInteractBlockMessage(iColonyView, pos, type);
-        Network.getNetwork().sendToServer(message);
+        message.sendToServer();
 
         return InteractionResult.SUCCESS;
     }
@@ -120,23 +102,17 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
     @NotNull
     public InteractionResult useOn(final UseOnContext ctx)
     {
-        if (!ctx.getLevel().isClientSide)
+        if (!ctx.getLevel().isClientSide())
         {
             return InteractionResult.SUCCESS;
         }
         final ItemStack scepter = ctx.getPlayer().getItemInHand(ctx.getHand());
-        if (!scepter.hasTag())
-        {
-            scepter.setTag(new CompoundTag());
-        }
-
         final IColonyView iColonyView = IColonyManager.getInstance().getClosestColonyView(ctx.getLevel(), ctx.getClickedPos());
         if (iColonyView == null)
         {
             return InteractionResult.FAIL;
         }
-        final CompoundTag compound = scepter.getTag();
-        return handleItemAction(compound, ctx.getPlayer(), ctx.getLevel(), ctx.getClickedPos(), iColonyView);
+        return handleItemAction(scepter, ctx.getPlayer(), ctx.getLevel(), ctx.getClickedPos(), iColonyView);
     }
 
     /**
@@ -149,40 +125,32 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
      */
     @Override
     @NotNull
-    public InteractionResultHolder<ItemStack> use(
+    public InteractionResult use(
       final Level worldIn,
       final Player playerIn,
       final InteractionHand hand)
     {
         final ItemStack scepter = playerIn.getItemInHand(hand);
-        if (worldIn.isClientSide)
+        if (worldIn.isClientSide())
         {
-            return new InteractionResultHolder<>(InteractionResult.SUCCESS, scepter);
+            return InteractionResult.SUCCESS;
         }
-        if (!scepter.hasTag())
-        {
-            scepter.setTag(new CompoundTag());
-        }
-        final CompoundTag compound = scepter.getTag();
 
-        toggleItemMode(playerIn, compound);
+        toggleItemMode(playerIn, scepter);
 
-        return new InteractionResultHolder<>(InteractionResult.SUCCESS, scepter);
+        return InteractionResult.SUCCESS;
     }
 
-    private static void toggleItemMode(final Player playerIn, final CompoundTag compound)
+    private static void toggleItemMode(final Player playerIn, final ItemStack stack)
     {
-        final String itemMode = compound.getString(TAG_ITEM_MODE);
-
-        switch (itemMode)
+        switch (PermissionMode.readFromItemStack(stack))
         {
-            case TAG_VALUE_MODE_BLOCK:
-                compound.putString(TAG_ITEM_MODE, TAG_VALUE_MODE_LOCATION);
+            case BLOCK:
+                PermissionMode.LOCATION.writeToItemStack(stack);
                 MessageUtils.format(TOOL_PERMISSION_SCEPTER_SET_MODE, MessageUtils.format(TOOL_PERMISSION_SCEPTER_MODE_LOCATION).create()).sendTo(playerIn);
                 break;
-            case TAG_VALUE_MODE_LOCATION:
-            default:
-                compound.putString(TAG_ITEM_MODE, TAG_VALUE_MODE_BLOCK);
+            case LOCATION:
+                PermissionMode.BLOCK.writeToItemStack(stack);
                 MessageUtils.format(TOOL_PERMISSION_SCEPTER_SET_MODE, MessageUtils.format(TOOL_PERMISSION_SCEPTER_MODE_BLOCK).create()).sendTo(playerIn);
                 break;
         }
@@ -199,24 +167,22 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
             return boxes;
         }
 
-        final String itemMode = stack.getOrCreateTag().getString(TAG_ITEM_MODE);
-        switch (itemMode)
+        switch (PermissionMode.readFromItemStack(stack))
         {
-            case TAG_VALUE_MODE_BLOCK:
+            case BLOCK:
                 final Set<Block> freeBlocks = new HashSet<>(colony.getFreeBlocks());
-                for (final BlockPos pos : BlockPos.withinManhattan(player.blockPosition(), BLOCK_OVERLAY_RANGE_XZ, BLOCK_OVERLAY_RANGE_Y, BLOCK_OVERLAY_RANGE_XZ))
+                for (final BlockPos pos : BlockPos.betweenClosed(player.blockPosition().offset(-BLOCK_OVERLAY_RANGE_XZ, -BLOCK_OVERLAY_RANGE_Y, -BLOCK_OVERLAY_RANGE_XZ), player.blockPosition().offset(BLOCK_OVERLAY_RANGE_XZ, BLOCK_OVERLAY_RANGE_Y, BLOCK_OVERLAY_RANGE_XZ)))
                 {
                     if (world.isLoaded(pos) && freeBlocks.contains(world.getBlockState(pos).getBlock()))
                     {
-                        boxes.add(new OverlayBox(AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(pos)), GREEN_OVERLAY, 0.02f, true));
+                        boxes.add(new OverlayBox(pos.immutable(), GREEN_OVERLAY, 0.02f, true));
                     }
                 }
                 break;
-            case TAG_VALUE_MODE_LOCATION:
-            default:
+            case LOCATION:
                 for (final BlockPos pos : colony.getFreePositions())
                 {
-                    boxes.add(new OverlayBox(AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(pos)), GREEN_OVERLAY, 0.02f, true));
+                    boxes.add(new OverlayBox(pos.immutable(), GREEN_OVERLAY, 0.02f, true));
                 }
                 break;
         }
@@ -225,45 +191,30 @@ public class ItemScepterPermission extends AbstractItemMinecolonies implements I
     }
 
     @Override
-    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final Level level,
-                                @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flags)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flags)
     {
-        final String itemMode = stack.getOrCreateTag().getString(TAG_ITEM_MODE);
-        final MutableComponent mode;
-        switch (itemMode)
+        final MutableComponent mode = switch (PermissionMode.readFromItemStack(stack))
         {
-            case TAG_VALUE_MODE_BLOCK:
-                mode = Component.translatable(TOOL_PERMISSION_SCEPTER_MODE_BLOCK);
-                break;
-            case TAG_VALUE_MODE_LOCATION:
-            default:
-                mode = Component.translatable(TOOL_PERMISSION_SCEPTER_MODE_LOCATION);
-                break;
-        }
-        tooltip.add(Component.translatable(TOOL_PERMISSION_SCEPTER_MODE, mode.withStyle(ChatFormatting.YELLOW)));
+            case BLOCK -> Component.translatable(TOOL_PERMISSION_SCEPTER_MODE_BLOCK);
+            case LOCATION -> Component.translatable(TOOL_PERMISSION_SCEPTER_MODE_LOCATION);
+        };
+        tooltip.accept(Component.translatable(TOOL_PERMISSION_SCEPTER_MODE, mode.withStyle(ChatFormatting.YELLOW)));
 
-        super.appendHoverText(stack, level, tooltip, flags);
+        super.appendHoverText(stack, ctx, tooltipDisplay, tooltip, flags);
     }
 
     @NotNull
     private static InteractionResult handleItemAction(
-      final CompoundTag compound,
+      final ItemStack stack,
       final Player playerIn,
       final Level worldIn,
       final BlockPos pos,
       final IColonyView iColonyView)
     {
-        final String tagItemMode = compound.getString(TAG_ITEM_MODE);
-
-        switch (tagItemMode)
+        return switch (PermissionMode.readFromItemStack(stack))
         {
-            case TAG_VALUE_MODE_BLOCK:
-                return handleAddBlockType(playerIn, worldIn, pos, iColonyView);
-            case TAG_VALUE_MODE_LOCATION:
-                return handleAddLocation(playerIn, worldIn, pos, iColonyView);
-            default:
-                toggleItemMode(playerIn, compound);
-                return handleItemAction(compound, playerIn, worldIn, pos, iColonyView);
-        }
+            case BLOCK -> handleAddBlockType(playerIn, worldIn, pos, iColonyView);
+            case LOCATION -> handleAddLocation(playerIn, worldIn, pos, iColonyView);
+        };
     }
 }

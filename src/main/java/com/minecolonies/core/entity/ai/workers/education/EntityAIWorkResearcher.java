@@ -99,7 +99,7 @@ public class EntityAIWorkResearcher extends AbstractEntityAIInteract<JobResearch
         worker.decreaseSaturationForContinuousAction();
         worker.getCitizenExperienceHandler().addExperience(XP_PER_STUDYPOS);
         studyPos = null;
-        worker.queueSound(SoundEvents.BOOK_PAGE_TURN, worker.blockPosition().above(), 80, 15, 0.25f, 1.5f);
+        worker.queueSound(SoundEvents.BOOK_PAGE_TURN.value(), worker.blockPosition().above(), 80, 15, 0.25f, 1.5f);
         setDelay(STUDY_DELAY);
         return START_WORKING;
     }

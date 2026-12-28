@@ -1,13 +1,18 @@
 package com.minecolonies.core.blocks.decorative;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.decorative.AbstractColonyFlagBanner;
 import com.minecolonies.api.util.constant.Constants;
-import net.minecraft.resources.ResourceLocation;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.core.Direction;
@@ -32,7 +37,17 @@ public class BlockColonyFlagBanner extends AbstractColonyFlagBanner<BlockColonyF
 
     public BlockColonyFlagBanner()
     {
-        super();
+        super(DyeColor.WHITE,
+            Properties.of().mapColor(MapColor.WOOD)
+              .sound(BlockSoundSets.WOOD)
+                .noCollision()
+                .strength(1F)
+                .sound(BlockSoundSets.WOOD));
+    }
+
+    public BlockColonyFlagBanner(final DyeColor dyeColor, final Properties properties)
+    {
+        super(dyeColor, properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(ROTATION, Integer.valueOf(0)));
     }
 
@@ -56,11 +71,11 @@ public class BlockColonyFlagBanner extends AbstractColonyFlagBanner<BlockColonyF
     }
 
     @Override
-    public BlockState updateShape(BlockState stateIn, Direction facing, BlockState facingState, LevelAccessor worldIn, BlockPos currentPos, BlockPos facingPos)
+    public BlockState updateShape(final BlockState stateIn, final net.minecraft.world.level.LevelReader worldIn, final net.minecraft.world.level.ScheduledTickAccess scheduledTickAccess, final BlockPos currentPos, final Direction facing, final BlockPos facingPos, final BlockState facingState, final net.minecraft.util.RandomSource randomSource)
     {
         return facing == Direction.DOWN && !stateIn.canSurvive(worldIn, currentPos)
                 ? Blocks.AIR.defaultBlockState()
-                : super.updateShape(stateIn, facing, facingState, worldIn, currentPos, facingPos);
+                : super.updateShape(stateIn, worldIn, scheduledTickAccess, currentPos, facing, facingPos, facingState, randomSource);
     }
 
     @Override
@@ -81,8 +96,8 @@ public class BlockColonyFlagBanner extends AbstractColonyFlagBanner<BlockColonyF
     }
 
     @Override
-    public ResourceLocation getRegistryName()
+    public Identifier getRegistryName()
     {
-        return new ResourceLocation(Constants.MOD_ID, REGISTRY_NAME);
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, REGISTRY_NAME);
     }
 }

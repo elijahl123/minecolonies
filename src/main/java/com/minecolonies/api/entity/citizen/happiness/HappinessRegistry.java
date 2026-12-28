@@ -5,10 +5,11 @@ import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.IForgeRegistry;
-import net.minecraftforge.registries.RegistryObject;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.registries.DeferredHolder;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.function.Function;
@@ -24,7 +25,7 @@ public class HappinessRegistry
      *
      * @return the reward registry.
      */
-    static IForgeRegistry<HappinessFactorTypeEntry> getHappinessTypeRegistry()
+    static Registry<HappinessFactorTypeEntry> getHappinessTypeRegistry()
     {
         return IMinecoloniesAPI.getInstance().getHappinessTypeRegistry();
     }
@@ -34,7 +35,7 @@ public class HappinessRegistry
      *
      * @return the reward registry.
      */
-    static IForgeRegistry<HappinessFunctionEntry> getHappinessFunctionRegistry()
+    static Registry<HappinessFunctionEntry> getHappinessFunctionRegistry()
     {
         return IMinecoloniesAPI.getInstance().getHappinessFunctionRegistry();
     }
@@ -69,18 +70,18 @@ public class HappinessRegistry
      * @param persist  whether we're reading from persisted data or from networking.
      * @return the modifier instance.
      */
-    public static IHappinessModifier loadFrom(@NotNull final CompoundTag compound, final boolean persist)
+    public static IHappinessModifier loadFrom(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound, final boolean persist)
     {
-        final ResourceLocation modifierType = compound.contains(NbtTagConstants.TAG_MODIFIER_TYPE)
-                                                ? new ResourceLocation(compound.getString(NbtTagConstants.TAG_MODIFIER_TYPE))
-                                                : new ResourceLocation(Constants.MOD_ID, "null");
+        final Identifier modifierType = compound.contains(NbtTagConstants.TAG_MODIFIER_TYPE)
+                                                ? Identifier.parse(compound.getStringOr(NbtTagConstants.TAG_MODIFIER_TYPE, ""))
+                                                : Identifier.fromNamespaceAndPath(Constants.MOD_ID, "null");
         final IHappinessModifier modifier = getHappinessTypeRegistry().getValue(modifierType).create();
 
         if (modifier != null)
         {
             try
             {
-                modifier.read(compound, persist);
+                modifier.read(provider, compound, persist);
             }
             catch (final RuntimeException ex)
             {
@@ -126,37 +127,36 @@ public class HappinessRegistry
         }
     }
 
-    public static ResourceLocation STATIC_MODIFIER      = new ResourceLocation(Constants.MOD_ID, "static");
-    public static ResourceLocation EXPIRATION_MODIFIER  = new ResourceLocation(Constants.MOD_ID, "expiration");
-    public static ResourceLocation TIME_PERIOD_MODIFIER = new ResourceLocation(Constants.MOD_ID, "time");
+    public static Identifier STATIC_MODIFIER      = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "static");
+    public static Identifier EXPIRATION_MODIFIER  = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "expiration");
+    public static Identifier TIME_PERIOD_MODIFIER = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "time");
 
-    public static RegistryObject<HappinessFactorTypeEntry> staticHappinessModifier;
-    public static RegistryObject<HappinessFactorTypeEntry> expirationBasedHappinessModifier;
-    public static RegistryObject<HappinessFactorTypeEntry> timeBasedHappinessModifier;
+    public static Identifier SCHOOL_FUNCTION        = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "school");
+    public static Identifier SECURITY_FUNCTION      = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "security");
+    public static Identifier SOCIAL_FUNCTION        = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "social");
+    public static Identifier MYSTICAL_SITE_FUNCTION = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "mystical");
 
-    public static ResourceLocation SCHOOL_FUNCTION        = new ResourceLocation(Constants.MOD_ID, "school");
-    public static ResourceLocation SECURITY_FUNCTION      = new ResourceLocation(Constants.MOD_ID, "security");
-    public static ResourceLocation SOCIAL_FUNCTION        = new ResourceLocation(Constants.MOD_ID, "social");
-    public static ResourceLocation MYSTICAL_SITE_FUNCTION = new ResourceLocation(Constants.MOD_ID, "mystical");
+    public static Identifier HOUSING_FUNCTION      = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "housing");
+    public static Identifier UNEMPLOYMENT_FUNCTION = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "unemployment");
+    public static Identifier HEALTH_FUNCTION       = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "health");
+    public static Identifier IDLEATJOB_FUNCTION    = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "idleatjob");
+    public static Identifier SLEPTTONIGHT_FUNCTION = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "slepttonight");
+    public static Identifier FOOD_FUNCTION         = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "food");
 
-    public static ResourceLocation HOUSING_FUNCTION      = new ResourceLocation(Constants.MOD_ID, "housing");
-    public static ResourceLocation UNEMPLOYMENT_FUNCTION = new ResourceLocation(Constants.MOD_ID, "unemployment");
-    public static ResourceLocation HEALTH_FUNCTION       = new ResourceLocation(Constants.MOD_ID, "health");
-    public static ResourceLocation IDLEATJOB_FUNCTION    = new ResourceLocation(Constants.MOD_ID, "idleatjob");
-    public static ResourceLocation SLEPTTONIGHT_FUNCTION = new ResourceLocation(Constants.MOD_ID, "slepttonight");
-    public static ResourceLocation FOOD_FUNCTION         = new ResourceLocation(Constants.MOD_ID, "food");
+    public static DeferredHolder<HappinessFactorTypeEntry, HappinessFactorTypeEntry> staticHappinessModifier;
+    public static DeferredHolder<HappinessFactorTypeEntry, HappinessFactorTypeEntry> expirationBasedHappinessModifier;
+    public static DeferredHolder<HappinessFactorTypeEntry, HappinessFactorTypeEntry> timeBasedHappinessModifier;
 
-    public static RegistryObject<HappinessFunctionEntry> schoolFunction;
-    public static RegistryObject<HappinessFunctionEntry> securityFunction;
-    public static RegistryObject<HappinessFunctionEntry> socialFunction;
-    public static RegistryObject<HappinessFunctionEntry> mysticalSiteFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> schoolFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> securityFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> socialFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> mysticalSiteFunction;
 
-    public static RegistryObject<HappinessFunctionEntry> housingFunction;
-    public static RegistryObject<HappinessFunctionEntry> unemploymentFunction;
-    public static RegistryObject<HappinessFunctionEntry> healthFunction;
-    public static RegistryObject<HappinessFunctionEntry> idleatjobFunction;
-    public static RegistryObject<HappinessFunctionEntry> sleptTonightFunction;
-    public static RegistryObject<HappinessFunctionEntry> foodFunction;
-    public static RegistryObject<HappinessFunctionEntry> greatFoodFunction;
-
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> housingFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> unemploymentFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> healthFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> idleatjobFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> sleptTonightFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> foodFunction;
+    public static DeferredHolder<HappinessFunctionEntry, HappinessFunctionEntry> greatFoodFunction;
 }

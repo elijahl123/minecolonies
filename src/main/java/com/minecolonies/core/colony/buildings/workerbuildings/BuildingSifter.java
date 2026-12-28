@@ -5,6 +5,7 @@ import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.NotNull;
@@ -46,7 +47,7 @@ public class BuildingSifter extends AbstractBuilding
     {
         super(c, l);
 
-        keepX.put(stack -> stack.is(ModTags.meshes), new net.minecraft.util.Tuple<>(4, false));
+        keepX.put(stack -> stack.is(ModTags.meshes), new com.minecolonies.api.util.Tuple<>(4, false));
     }
 
     @NotNull
@@ -105,17 +106,17 @@ public class BuildingSifter extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
-        this.currentDailyQuantity = compound.getInt(TAG_CURRENT_DAILY);
+        this.currentDailyQuantity = compound.getIntOr(TAG_CURRENT_DAILY, 0);
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         compound.putInt(TAG_CURRENT_DAILY, currentDailyQuantity);
 

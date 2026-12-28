@@ -1,25 +1,27 @@
 package com.minecolonies.core;
 
+import com.ldtteam.common.config.Configurations;
+import com.ldtteam.common.language.LanguageHandler;
+import com.ldtteam.structurize.api.TagManager;
 import com.ldtteam.structurize.storage.SurvivalBlueprintHandlers;
-import com.ldtteam.structurize.util.LanguageHandler;
-import com.ldtteam.structurize.util.TagManager;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.advancements.AdvancementTriggers;
-import com.minecolonies.api.colony.IChunkmanagerCapability;
-import com.minecolonies.api.colony.IColonyTagCapability;
-import com.minecolonies.api.configuration.Configuration;
-import com.minecolonies.api.crafting.CountedIngredient;
+import com.minecolonies.api.configuration.ClientConfiguration;
+import com.minecolonies.api.configuration.CommonConfiguration;
+import com.minecolonies.api.configuration.ServerConfiguration;
 import com.minecolonies.api.creativetab.ModCreativeTabs;
-import com.minecolonies.api.enchants.ModEnchants;
 import com.minecolonies.api.entity.ModEntities;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesRaider;
 import com.minecolonies.api.entity.mobs.RaiderMobUtils;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
-import com.minecolonies.api.items.ModBannerPatterns;
+import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.items.ModTags;
+import com.minecolonies.api.items.component.ModDataComponents;
 import com.minecolonies.api.loot.ModLootConditions;
 import com.minecolonies.api.sounds.ModSoundEvents;
+import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
+import com.minecolonies.api.util.IItemHandlerCapProvider;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.SchematicTagConstants;
@@ -31,40 +33,64 @@ import com.minecolonies.core.blocks.BlockPlantationField;
 import com.minecolonies.core.blocks.huts.BlockHutGateHouse;
 import com.minecolonies.core.blocks.huts.BlockHutMiner;
 import com.minecolonies.core.blocks.huts.BlockHutSchool;
-import com.minecolonies.core.colony.IColonyManagerCapability;
+import com.minecolonies.core.colony.crafting.CustomRecipeManagerMessage;
 import com.minecolonies.core.colony.requestsystem.init.RequestSystemInitializer;
 import com.minecolonies.core.colony.requestsystem.init.StandardFactoryControllerInitializer;
 import com.minecolonies.core.commands.arguments.ModArgumentTypes;
+import com.minecolonies.core.debug.messages.DebugEnableMessage;
+import com.minecolonies.core.debug.messages.DebugEnablePathfindingMessage;
+import com.minecolonies.core.debug.messages.DebugOutputMessage;
+import com.minecolonies.core.debug.messages.QueryCitizenAIHistoryMessage;
 import com.minecolonies.core.entity.mobs.EntityMercenary;
 import com.minecolonies.core.event.*;
-import com.minecolonies.core.loot.SupplyLoot;
+import com.minecolonies.core.network.messages.PermissionsMessage;
+import com.minecolonies.core.network.messages.client.*;
+import com.minecolonies.core.network.messages.client.colony.*;
+import com.minecolonies.core.network.messages.server.*;
+import com.minecolonies.core.network.messages.server.colony.*;
+import com.minecolonies.core.network.messages.server.colony.building.*;
+import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderSelectWorkOrderMessage;
+import com.minecolonies.core.network.messages.server.colony.building.enchanter.EnchanterWorkerSetMessage;
+import com.minecolonies.core.network.messages.server.colony.building.fields.AssignFieldMessage;
+import com.minecolonies.core.network.messages.server.colony.building.fields.AssignmentModeMessage;
+import com.minecolonies.core.network.messages.server.colony.building.fields.FarmFieldPlotResizeMessage;
+import com.minecolonies.core.network.messages.server.colony.building.fields.FarmFieldUpdateSeedMessage;
+import com.minecolonies.core.network.messages.server.colony.building.guard.GuardSetMinePosMessage;
+import com.minecolonies.core.network.messages.server.colony.building.home.AssignUnassignMessage;
+import com.minecolonies.core.network.messages.server.colony.building.miner.MinerRepairLevelMessage;
+import com.minecolonies.core.network.messages.server.colony.building.miner.MinerSetLevelMessage;
+import com.minecolonies.core.network.messages.server.colony.building.postbox.PostBoxRequestMessage;
+import com.minecolonies.core.network.messages.server.colony.building.university.TryResearchMessage;
+import com.minecolonies.core.network.messages.server.colony.building.warehouse.SortBuildingMessage;
+import com.minecolonies.core.network.messages.server.colony.building.warehouse.UpgradeWarehouseMessage;
+import com.minecolonies.core.network.messages.server.colony.building.worker.*;
+import com.minecolonies.core.network.messages.server.colony.citizen.*;
 import com.minecolonies.core.placementhandlers.PlacementHandlerInitializer;
 import com.minecolonies.core.placementhandlers.main.SuppliesHandler;
 import com.minecolonies.core.placementhandlers.main.SurvivalHandler;
-import com.minecolonies.core.recipes.FoodIngredient;
-import com.minecolonies.core.recipes.PlantIngredient;
+import com.minecolonies.core.research.GlobalResearchTreeMessage;
 import com.minecolonies.core.structures.MineColoniesStructures;
-import net.minecraft.world.entity.animal.horse.Horse;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.common.capabilities.CapabilityToken;
-import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
-import net.minecraftforge.common.crafting.CraftingHelper;
-import net.minecraftforge.event.TagsUpdatedEvent;
-import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.NewRegistryEvent;
-import net.minecraftforge.registries.RegisterEvent;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.item.crafting.BrewingRecipe;
+import com.minecolonies.api.crafting.registry.ModRecipeSerializer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.bus.api.EventPriority;
+import com.ldtteam.shim.bus.api.IEventBus;
+import com.ldtteam.shim.bus.api.SubscribeEvent;
+import com.ldtteam.shim.fml.ModList;
+import com.ldtteam.shim.fml.common.Mod;
+import com.ldtteam.shim.fml.event.lifecycle.FMLCommonSetupEvent;
+import com.ldtteam.shim.fml.event.lifecycle.FMLLoadCompleteEvent;
+import com.ldtteam.shim.fml.javafmlmod.FMLModContainer;
+import com.ldtteam.shim.neoforge.capabilities.Capabilities.ItemHandler;
+import com.ldtteam.shim.neoforge.capabilities.RegisterCapabilitiesEvent;
+import com.ldtteam.shim.neoforge.common.NeoForge;
+import com.ldtteam.shim.neoforge.event.TagsUpdatedEvent;
+import com.ldtteam.shim.neoforge.event.entity.EntityAttributeCreationEvent;
+import com.ldtteam.shim.neoforge.network.event.RegisterPayloadHandlersEvent;
+import com.ldtteam.shim.neoforge.network.registration.PayloadRegistrar;
+import com.ldtteam.shim.neoforge.registries.NewRegistryEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.function.Consumer;
@@ -74,65 +100,65 @@ import static com.minecolonies.api.util.constant.SchematicTagConstants.*;
 @Mod(Constants.MOD_ID)
 public class MineColonies
 {
-    public static final Capability<IChunkmanagerCapability> CHUNK_STORAGE_UPDATE_CAP = CapabilityManager.get(new CapabilityToken<>() {});
-
-    public static final Capability<IColonyManagerCapability> COLONY_MANAGER_CAP = CapabilityManager.get(new CapabilityToken<>() {});
-
     /**
      * The config instance.
      */
-    private static Configuration config;
+    private static Configurations<ClientConfiguration, ServerConfiguration, CommonConfiguration> config;
 
-    public MineColonies()
+    public MineColonies(final FMLModContainer modContainer, final Dist dist)
     {
-        ModEquipmentTypes.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        TileEntityInitializer.BLOCK_ENTITIES.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModEnchants.ENCHANTMENTS.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModContainerInitializers.CONTAINERS.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModBuildingsInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModBuildingExtensionsInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModGuardTypesInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModColonyEventDescriptionTypeInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModResearchRequirementInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModRecipeSerializerInitializer.RECIPE_SERIALIZER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModRecipeSerializerInitializer.RECIPE_TYPES.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModColonyEventTypeInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModCraftingTypesInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModJobsInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModRecipeTypesInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        RaiderMobUtils.ATTRIBUTES.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModSoundEvents.SOUND_EVENTS.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModInteractionsInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModResearchEffectInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModResearchCostInitializer.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModLootConditions.DEFERRED_REGISTER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        SupplyLoot.GLM.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModBannerPatterns.BANNER_PATTERNS.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModArgumentTypes.ARGUMENT_TYPES.register(FMLJavaModLoadingContext.get().getModEventBus());
+        final IEventBus modBus = modContainer.getEventBus();
+        final IEventBus forgeBus = NeoForge.EVENT_BUS;
 
-        ModQuestInitializer.DEFERRED_REGISTER_OBJECTIVE.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModQuestInitializer.DEFERRED_REGISTER_TRIGGER.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModQuestInitializer.DEFERRED_REGISTER_REWARD.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModQuestInitializer.DEFERRED_REGISTER_ANSWER_RESULT.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModHappinessFactorTypeInitializer.DEFERRED_REGISTER_HAPPINESS_FACTOR.register(FMLJavaModLoadingContext.get().getModEventBus());
-        ModHappinessFactorTypeInitializer.DEFERRED_REGISTER_HAPPINESS_FUNCTION.register(FMLJavaModLoadingContext.get().getModEventBus());
+        LanguageHandler.loadLangPath("assets/minecolonies/lang/%s.json");
+        config = new Configurations<>(modContainer, modBus, ClientConfiguration::new, ServerConfiguration::new, CommonConfiguration::new);
 
-        ModCreativeTabs.TAB_REG.register(FMLJavaModLoadingContext.get().getModEventBus());
+        ModArgumentTypes.register();
+        TileEntityInitializer.BLOCK_ENTITIES.register(modBus);
+        AdvancementTriggers.DEFERRED_REGISTER.register(modBus);
+        ModIngredientTypeInitializer.DEFERRED_REGISTER.register(modBus);
+        ModContainerInitializers.CONTAINERS.register(modBus);
+        ModBuildingsInitializer.DEFERRED_REGISTER.register(modBus);
+        ModBuildingExtensionsInitializer.DEFERRED_REGISTER.register(modBus);
+        ModGuardTypesInitializer.DEFERRED_REGISTER.register(modBus);
+        ModColonyEventDescriptionTypeInitializer.DEFERRED_REGISTER.register(modBus);
+        ModResearchRequirementInitializer.DEFERRED_REGISTER.register(modBus);
+        ModRecipeSerializerInitializer.RECIPE_SERIALIZER.register(modBus);
+        ModRecipeSerializerInitializer.RECIPE_TYPES.register(modBus);
+        ModColonyEventTypeInitializer.DEFERRED_REGISTER.register(modBus);
+        ModCraftingTypesInitializer.DEFERRED_REGISTER.register(modBus);
+        ModJobsInitializer.DEFERRED_REGISTER.register(modBus);
+        ModRecipeTypesInitializer.DEFERRED_REGISTER.register(modBus);
+        RaiderMobUtils.ATTRIBUTES.register(modBus);
+        ModSoundEvents.SOUND_EVENTS.register(modBus);
+        ModInteractionsInitializer.DEFERRED_REGISTER.register(modBus);
+        ModResearchEffectInitializer.DEFERRED_REGISTER.register(modBus);
+        ModLootConditions.DEFERRED_REGISTER.register(modBus);
+        // FABRIC-PORT: armor materials are no longer registered in 26.x (ModItemsInitializer.DEFERRED_REGISTER removed).
+        ModEquipmentTypes.DEFERRED_REGISTER.register(modBus);
 
-        ModEnchantInitializer.init();
+        ModQuestInitializer.DEFERRED_REGISTER_OBJECTIVE.register(modBus);
+        ModQuestInitializer.DEFERRED_REGISTER_TRIGGER.register(modBus);
+        ModQuestInitializer.DEFERRED_REGISTER_REWARD.register(modBus);
+        ModQuestInitializer.DEFERRED_REGISTER_ANSWER_RESULT.register(modBus);
+        ModHappinessFactorTypeInitializer.DEFERRED_REGISTER_HAPPINESS_FACTOR.register(modBus);
+        ModHappinessFactorTypeInitializer.DEFERRED_REGISTER_HAPPINESS_FUNCTION.register(modBus);
+        ModDataComponents.REGISTRY.register(modBus);
 
-        LanguageHandler.loadLangPath("assets/minecolonies/lang/%s.json"); // hotfix config comments, it's ugly bcs it's gonna be replaced
-        config = new Configuration();
+        ModCreativeTabs.TAB_REG.register(modBus);
 
         Consumer<TagsUpdatedEvent> onTagsLoaded = (event) -> ModTags.tagsLoaded = true;
-        MinecraftForge.EVENT_BUS.addListener(onTagsLoaded);
+        NeoForge.EVENT_BUS.addListener(onTagsLoaded);
 
-        Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(EventHandler.class);
-        Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(FMLEventHandler.class);
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(ClientEventHandler.class));
-        Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(DataPackSyncEventHandler.ServerEvents.class);
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(DataPackSyncEventHandler.ClientEvents.class));
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+        forgeBus.register(EventHandler.class);
+        forgeBus.register(FMLEventHandler.class);
+        forgeBus.register(DataPackSyncEventHandler.ServerEvents.class);
+        if (dist.isClient())
+        {
+            forgeBus.register(ClientEventHandler.class);
+            forgeBus.register(DataPackSyncEventHandler.ClientEvents.class);
+            modBus.register(ClientRegistryHandler.class);
+
             TagManager.registerGlobalTagOption(TAG_WORK);
             TagManager.registerGlobalTagOption(TAG_SIT_IN);
             TagManager.registerGlobalTagOption(TAG_SIT_OUT);
@@ -158,21 +184,18 @@ public class MineColonies
              {
                  TagManager.registerSpecificTagOption(fieldTag, b -> b instanceof BlockPlantationField);
              }
-        });
+        }
 
-        Mod.EventBusSubscriber.Bus.MOD.bus().get().addListener(GatherDataHandler::dataGeneratorSetup);
-
-        Mod.EventBusSubscriber.Bus.FORGE.bus().get().register(this.getClass());
-        Mod.EventBusSubscriber.Bus.MOD.bus().get().register(this.getClass());
-        Mod.EventBusSubscriber.Bus.MOD.bus().get().register(ClientRegistryHandler.class);
-        Mod.EventBusSubscriber.Bus.MOD.bus().get().register(ModCreativeTabs.class);
+        modBus.register(this.getClass());
 
         InteractionValidatorInitializer.init();
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> MinecoloniesAPIProxy.getInstance().setApiInstance(new ClientMinecoloniesAPIImpl()));
-        DistExecutor.unsafeRunWhenOn(Dist.DEDICATED_SERVER, () -> () -> MinecoloniesAPIProxy.getInstance().setApiInstance(new CommonMinecoloniesAPIImpl()));
+        switch (dist)
+        {
+            case CLIENT -> MinecoloniesAPIProxy.getInstance().setApiInstance(new ClientMinecoloniesAPIImpl());
+            case DEDICATED_SERVER -> MinecoloniesAPIProxy.getInstance().setApiInstance(new CommonMinecoloniesAPIImpl());
+        }
 
-        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
-        MineColoniesStructures.DEFERRED_REGISTRY_STRUCTURE.register(modEventBus);
+        MineColoniesStructures.DEFERRED_REGISTRY_STRUCTURE.register(modBus);
 
         SurvivalBlueprintHandlers.registerHandler(new SurvivalHandler());
         SurvivalBlueprintHandlers.registerHandler(new SuppliesHandler());
@@ -194,23 +217,39 @@ public class MineColonies
     @SubscribeEvent
     public static void preInit(@NotNull final FMLCommonSetupEvent event)
     {
-        Network.getNetwork().registerCommonMessages();
-
-        AdvancementTriggers.preInit();
-
         StandardFactoryControllerInitializer.onPreInit();
 
         event.enqueueWork(ModLootConditions::init);
         event.enqueueWork(ModTags::init);
-        event.enqueueWork(ModEquipmentTypes::initRegisterEquipmentTiers);
+        // FABRIC-PORT: item durabilities/components are data driven in 26.x and only bound once data is loaded, so equipment tiers
+        // are (re)computed after every data load on both sides instead of once during setup. Registration is idempotent.
+        net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> ModEquipmentTypes.initRegisterEquipmentTiers());
+
+        // FABRIC-PORT: 26.x does not sync recipes to the client anymore. The vanilla crafting/smelting and the Domum cutter serializers are
+        // synced by the Fabric entrypoint; additionally sync brewing (brewing teaching / crafting GUIs) and our own recipe types.
+        com.minecolonies.fabric.CrafterRecipeSync.synchronizeSerializer(BrewingRecipe.SERIALIZER);
+        com.minecolonies.fabric.CrafterRecipeSync.synchronizeSerializer(BuiltInRegistries.RECIPE_SERIALIZER.getValue(ModRecipeSerializer.CompostRecipeSerializer.getId()));
+        com.minecolonies.fabric.CrafterRecipeSync.synchronizeSerializer(BuiltInRegistries.RECIPE_SERIALIZER.getValue(ModRecipeSerializer.ZeroWasteRecipeSerializer.getId()));
     }
 
-    @SubscribeEvent
+    /**
+     * High event priority so we register before forge defaults.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void registerCaps(final RegisterCapabilitiesEvent event)
     {
-        event.register(IColonyTagCapability.class);
-        event.register(IChunkmanagerCapability.class);
-        event.register(IColonyManagerCapability.class);
+        // only register LivingEntities that have our own capability provider
+        // barbs (pirates, etc.) have cap registered automatically by forge
+        event.registerEntity(ItemHandler.ENTITY, ModEntities.CITIZEN, IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerEntity(ItemHandler.ENTITY, ModEntities.VISITOR, IItemHandlerCapProvider::getItemHandlerCap);
+
+        // BUILDING includes types: WAREHOUSE, ENCHANTER, STASH
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.BUILDING.get(), IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.ENCHANTER.get(), IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.RACK.get(), IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.GRAVE.get(), IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.WAREHOUSE.get(), IItemHandlerCapProvider::getItemHandlerCap);
+        event.registerBlockEntity(ItemHandler.BLOCK, MinecoloniesTileEntities.STASH.get(), IItemHandlerCapProvider::getItemHandlerCap);
     }
 
     @SubscribeEvent
@@ -256,19 +295,7 @@ public class MineColonies
         event.put(ModEntities.CAMP_DROWNED_PIRATE, AbstractEntityMinecoloniesRaider.getDefaultAttributes().build());
         event.put(ModEntities.CAMP_DROWNED_ARCHERPIRATE, AbstractEntityMinecoloniesRaider.getDefaultAttributes().build());
         event.put(ModEntities.CAMP_DROWNED_CHIEFPIRATE, AbstractEntityMinecoloniesRaider.getDefaultAttributes().build());
-
         event.put(ModEntities.CAVALRY_HORSE, Horse.createBaseHorseAttributes().build());
-    }
-
-    @SubscribeEvent
-    public static void registerRecipeSerializers(final RegisterEvent event)
-    {
-        if (event.getRegistryKey().equals(ForgeRegistries.Keys.RECIPE_SERIALIZERS))
-        {
-            CraftingHelper.register(CountedIngredient.ID, CountedIngredient.Serializer.getInstance());
-            CraftingHelper.register(FoodIngredient.ID, FoodIngredient.Serializer.getInstance());
-            CraftingHelper.register(PlantIngredient.ID, PlantIngredient.Serializer.getInstance());
-        }
     }
 
     /**
@@ -288,10 +315,181 @@ public class MineColonies
      *
      * @return the config handler.
      */
-    public static Configuration getConfig()
+    public static Configurations<ClientConfiguration, ServerConfiguration, CommonConfiguration> getConfig()
     {
         return config;
     }
+
+    @SubscribeEvent
+    public static void onNetworkRegistry(final RegisterPayloadHandlersEvent event)
+    {
+        final String modVersion = ModList.get().getModContainerById(Constants.MOD_ID).get().getModInfo().getVersion().toString();
+        final PayloadRegistrar registry = event.registrar(Constants.MOD_ID).versioned(modVersion);
+
+        //  ColonyView messages
+        ColonyViewMessage.TYPE.register(registry);
+        ColonyViewCitizenViewMessage.TYPE.register(registry);
+        ColonyViewRemoveCitizenMessage.TYPE.register(registry);
+        ColonyViewBuildingViewMessage.TYPE.register(registry);
+        ColonyViewRemoveBuildingMessage.TYPE.register(registry);
+        ColonyViewBuildingExtensionsUpdateMessage.TYPE.register(registry);
+        PermissionsMessage.View.TYPE.register(registry);
+        ColonyViewWorkOrderMessage.TYPE.register(registry);
+        ColonyViewRemoveWorkOrderMessage.TYPE.register(registry);
+        ColonyViewResearchManagerViewMessage.TYPE.register(registry);
+
+        //  Permission Request messages
+        PermissionsMessage.Permission.TYPE.register(registry);
+        PermissionsMessage.AddPlayer.TYPE.register(registry);
+        PermissionsMessage.RemovePlayer.TYPE.register(registry);
+        PermissionsMessage.ChangePlayerRank.TYPE.register(registry);
+        PermissionsMessage.AddPlayerOrFakePlayer.TYPE.register(registry);
+        PermissionsMessage.AddRank.TYPE.register(registry);
+        PermissionsMessage.RemoveRank.TYPE.register(registry);
+        PermissionsMessage.EditRankType.TYPE.register(registry);
+
+        //  Colony Request messages
+        BuildRequestMessage.TYPE.register(registry);
+        OpenInventoryMessage.TYPE.register(registry);
+        TownHallRenameMessage.TYPE.register(registry);
+        MinerSetLevelMessage.TYPE.register(registry);
+        RecallCitizenMessage.TYPE.register(registry);
+        HireFireMessage.TYPE.register(registry);
+        WorkOrderChangeMessage.TYPE.register(registry);
+        AssignFieldMessage.TYPE.register(registry);
+        AssignmentModeMessage.TYPE.register(registry);
+        GuardSetMinePosMessage.TYPE.register(registry);
+        RecallCitizenHutMessage.TYPE.register(registry);
+        TransferItemsRequestMessage.TYPE.register(registry);
+        MarkBuildingDirtyMessage.TYPE.register(registry);
+        ChangeFreeToInteractBlockMessage.TYPE.register(registry);
+        CreateColonyMessage.TYPE.register(registry);
+        ColonyDeleteOwnMessage.TYPE.register(registry);
+        ColonyViewRemoveMessage.TYPE.register(registry);
+        GiveToolMessage.TYPE.register(registry);
+        GetColonyInfoMessage.TYPE.register(registry);
+        MarkStoryReadOnItem.TYPE.register(registry);
+        PickUpTownhallMessage.TYPE.register(registry);
+        ColonyAbandonOwnMessage.TYPE.register(registry);
+
+        AssignUnassignMessage.TYPE.register(registry);
+        OpenCraftingGUIMessage.TYPE.register(registry);
+        AddRemoveRecipeMessage.TYPE.register(registry);
+        ChangeRecipePriorityMessage.TYPE.register(registry);
+        ChangeDeliveryPriorityMessage.TYPE.register(registry);
+        ForcePickupMessage.TYPE.register(registry);
+        UpgradeWarehouseMessage.TYPE.register(registry);
+        TransferItemsToCitizenRequestMessage.TYPE.register(registry);
+        UpdateRequestStateMessage.TYPE.register(registry);
+        BuildingSetStyleMessage.TYPE.register(registry);
+        RecallSingleCitizenMessage.TYPE.register(registry);
+        AssignFilterableItemMessage.TYPE.register(registry);
+        TeamColonyColorChangeMessage.TYPE.register(registry);
+        ColonyFlagChangeMessage.TYPE.register(registry);
+        ColonyStructureStyleMessage.TYPE.register(registry);
+        PauseCitizenMessage.TYPE.register(registry);
+        RestartCitizenMessage.TYPE.register(registry);
+        SortBuildingMessage.TYPE.register(registry);
+        PostBoxRequestMessage.TYPE.register(registry);
+        HireMercenaryMessage.TYPE.register(registry);
+        HutRenameMessage.TYPE.register(registry);
+        BuildingHiringModeMessage.TYPE.register(registry);
+        DecorationBuildRequestMessage.TYPE.register(registry);
+        DirectPlaceMessage.TYPE.register(registry);
+        TeleportToColonyMessage.TYPE.register(registry);
+        EnchanterWorkerSetMessage.TYPE.register(registry);
+        InteractionResponse.TYPE.register(registry);
+        TryResearchMessage.TYPE.register(registry);
+        HireSpiesMessage.TYPE.register(registry);
+        AddMinimumStockToBuildingModuleMessage.TYPE.register(registry);
+        RemoveMinimumStockFromBuildingModuleMessage.TYPE.register(registry);
+        FarmFieldPlotResizeMessage.TYPE.register(registry);
+        FarmFieldUpdateSeedMessage.TYPE.register(registry);
+        AdjustSkillCitizenMessage.TYPE.register(registry);
+        BuilderSelectWorkOrderMessage.TYPE.register(registry);
+        TriggerSettingMessage.TYPE.register(registry);
+        AssignFilterableEntityMessage.TYPE.register(registry);
+        BuildPickUpMessage.TYPE.register(registry);
+        SwitchBuildingWithToolMessage.TYPE.register(registry);
+        ColonyTextureStyleMessage.TYPE.register(registry);
+        MinerRepairLevelMessage.TYPE.register(registry);
+        PlantationFieldBuildRequestMessage.TYPE.register(registry);
+        PlayerAssistantBuildRequestMessage.TYPE.register(registry);
+        ResetFilterableItemMessage.TYPE.register(registry);
+        CourierHiringModeMessage.TYPE.register(registry);
+        QuarryHiringModeMessage.TYPE.register(registry);
+        ToggleRecipeMessage.TYPE.register(registry);
+        ColonyNameStyleMessage.TYPE.register(registry);
+        InteractionClose.TYPE.register(registry);
+        AlterRestaurantMenuItemMessage.TYPE.register(registry);
+        TriggerConnectionEventMessage.TYPE.register(registry);
+        QueryCitizenAIHistoryMessage.TYPE.register(registry);
+        DebugEnablePathfindingMessage.TYPE.register(registry);
+
+        //Client side only
+        BlockParticleEffectMessage.TYPE.register(registry);
+        CompostParticleMessage.TYPE.register(registry);
+        ItemParticleEffectMessage.TYPE.register(registry);
+        LocalizedParticleEffectMessage.TYPE.register(registry);
+        OpenSuggestionWindowMessage.TYPE.register(registry);
+        UpdateClientWithCompatibilityMessage.TYPE.register(registry);
+        CircleParticleEffectMessage.TYPE.register(registry);
+        StreamParticleEffectMessage.TYPE.register(registry);
+        SleepingParticleMessage.TYPE.register(registry);
+        VanillaParticleMessage.TYPE.register(registry);
+        StopMusicMessage.TYPE.register(registry);
+        PlayAudioMessage.TYPE.register(registry);
+        PlayMusicAtPosMessage.TYPE.register(registry);
+        ColonyVisitorViewDataMessage.TYPE.register(registry);
+        ColonyViewAnimalViewDataMessage.TYPE.register(registry);
+        SyncPathMessage.TYPE.register(registry);
+        SyncPathReachedMessage.TYPE.register(registry);
+        ReactivateBuildingMessage.TYPE.register(registry);
+        PlaySoundForCitizenMessage.TYPE.register(registry);
+        OpenDecoBuildWindowMessage.TYPE.register(registry);
+        OpenPlantationFieldBuildWindowMessage.TYPE.register(registry);
+        SaveStructureNBTMessage.TYPE.register(registry);
+        GlobalQuestSyncMessage.TYPE.register(registry);
+        GlobalDiseaseSyncMessage.TYPE.register(registry);
+        DebugEnableMessage.TYPE.register(registry);
+        DebugOutputMessage.TYPE.register(registry);
+
+        OpenBuildingUIMessage.TYPE.register(registry);
+        OpenCantFoundColonyWarningMessage.TYPE.register(registry);
+        OpenColonyFoundingCovenantMessage.TYPE.register(registry);
+        OpenDeleteAbandonColonyMessage.TYPE.register(registry);
+        OpenReactivateColonyMessage.TYPE.register(registry);
+
+        //JEI Messages
+        TransferRecipeCraftingTeachingMessage.TYPE.register(registry);
+
+        //Advancement Messages
+        OpenGuiWindowTriggerMessage.TYPE.register(registry);
+        ClickGuiButtonTriggerMessage.TYPE.register(registry);
+
+        // Colony-Independent items
+        RemoveFromRallyingListMessage.TYPE.register(registry);
+        ToggleBannerRallyGuardsMessage.TYPE.register(registry);
+
+        // Research-related messages.
+        GlobalResearchTreeMessage.TYPE.register(registry);
+
+        // Crafter Recipe-related messages
+        CustomRecipeManagerMessage.TYPE.register(registry);
+        SwitchRecipeCraftingTeachingMessage.TYPE.register(registry);
+
+        ColonyListMessage.TYPE.register(registry);
+
+        // Resource scroll NBT share message
+        ResourceScrollSaveWarehouseSnapshotMessage.TYPE.register(registry);
+
+        // Item Setting message
+        ItemSettingMessage.TYPE.register(registry);
+    }
+
+    // FABRIC-PORT: the spear's custom item renderer (was IClientItemExtensions#getCustomRenderer, a BlockEntityWithoutLevelRenderer) is a
+    // special model renderer in 26.x: SpearItemTileEntityRenderer, used by assets/minecolonies/items/spear.json and registered in
+    // ClientRegistryHandler#doClientStuff.
 
     /**
      * Report known incompatibilities to the log.

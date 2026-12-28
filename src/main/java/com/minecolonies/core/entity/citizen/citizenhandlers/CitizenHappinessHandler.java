@@ -10,10 +10,12 @@ import com.minecolonies.api.entity.citizen.happiness.*;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.core.colony.interactionhandling.StandardInteraction;
 import com.minecolonies.core.colony.jobs.AbstractJobGuard;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -121,13 +123,13 @@ public class CitizenHappinessHandler implements ICitizenHappinessHandler
             {
                 timeBasedHappinessModifier.dayEnd(citizenData);
             }
-            if (InteractionValidatorRegistry.hasValidator(Component.translatable(NO + happinessModifier.getId())))
+            if (InteractionValidatorRegistry.hasValidator(Component.translatableEscape(NO + happinessModifier.getId())))
             {
-                citizenData.triggerInteraction(new StandardInteraction(Component.translatable(NO + happinessModifier.getId()), ChatPriority.CHITCHAT));
+                citizenData.triggerInteraction(new StandardInteraction(Component.translatableEscape(NO + happinessModifier.getId()), ChatPriority.CHITCHAT));
             }
-            if (InteractionValidatorRegistry.hasValidator(Component.translatable(DEMANDS + happinessModifier.getId())))
+            if (InteractionValidatorRegistry.hasValidator(Component.translatableEscape(DEMANDS + happinessModifier.getId())))
             {
-                citizenData.triggerInteraction(new StandardInteraction(Component.translatable(DEMANDS + happinessModifier.getId()), ChatPriority.CHITCHAT));
+                citizenData.triggerInteraction(new StandardInteraction(Component.translatableEscape(DEMANDS + happinessModifier.getId()), ChatPriority.CHITCHAT));
             }
         }
         cachedHappiness = -1;
@@ -143,8 +145,6 @@ public class CitizenHappinessHandler implements ICitizenHappinessHandler
             for (final IHappinessModifier happinessModifier : happinessFactors.values())
             {
                 final double factor = happinessModifier.getFactor(citizenData);
-                if (factor == 1.0)
-                    continue;
                 total += factor * happinessModifier.getWeight();
                 totalWeight += happinessModifier.getWeight();
             }
@@ -157,23 +157,23 @@ public class CitizenHappinessHandler implements ICitizenHappinessHandler
     }
 
     @Override
-    public void read(final CompoundTag compound, final boolean persist)
+    public void read(@NotNull final HolderLookup.Provider provider, final CompoundTag compound, final boolean persist)
     {
         // Only deserialize for new version. Old can keep the above defaults just fine.
         if (compound.contains(TAG_NEW_HAPPINESS))
         {
-            final ListTag tag = compound.getList(TAG_NEW_HAPPINESS, Tag.TAG_COMPOUND);
+            final ListTag tag = compound.getListOrEmpty(TAG_NEW_HAPPINESS);
             for (int i = 0; i < tag.size(); i++)
             {
-                final CompoundTag compoundTag = tag.getCompound(i);
-                final String id = compoundTag.getString(TAG_ID);
+                final CompoundTag compoundTag = tag.getCompoundOrEmpty(i);
+                final String id = compoundTag.getStringOr(TAG_ID, "");
                 if (happinessFactors.containsKey(id))
                 {
-                    happinessFactors.get(id).read(compoundTag, persist);
+                    happinessFactors.get(id).read(provider, compoundTag, persist);
                 }
                 else if (VALID_HAPPINESS_MODIFIERS.contains(id))
                 {
-                    final IHappinessModifier modifier = HappinessRegistry.loadFrom(compoundTag, persist);
+                    final IHappinessModifier modifier = HappinessRegistry.loadFrom(provider, compoundTag, persist);
                     if (modifier != null)
                     {
                         happinessFactors.put(modifier.getId(), modifier);
@@ -184,13 +184,13 @@ public class CitizenHappinessHandler implements ICitizenHappinessHandler
     }
 
     @Override
-    public void write(final CompoundTag compound, final boolean persist)
+    public void write(@NotNull final HolderLookup.Provider provider, final CompoundTag compound, final boolean persist)
     {
         final ListTag listTag = new ListTag();
         for (final IHappinessModifier happinessModifier : happinessFactors.values())
         {
             final CompoundTag compoundNbt = new CompoundTag();
-            happinessModifier.write(compoundNbt, persist);
+            happinessModifier.write(provider, compoundNbt, persist);
             listTag.add(compoundNbt);
         }
 

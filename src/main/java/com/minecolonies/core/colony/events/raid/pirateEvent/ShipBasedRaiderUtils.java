@@ -1,9 +1,9 @@
 package com.minecolonies.core.colony.events.raid.pirateEvent;
 
 import com.google.common.collect.Lists;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.ldtteam.structurize.util.RotationMirror;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.colonyEvents.IColonyRaidEvent;
 import com.minecolonies.api.util.BlockPosUtil;
@@ -16,7 +16,6 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
@@ -91,11 +90,11 @@ public final class ShipBasedRaiderUtils
         world.setBlockAndUpdate(location, Blocks.SPAWNER.defaultBlockState());
         final SpawnerBlockEntity spawner = new SpawnerBlockEntity(location, Blocks.SPAWNER.defaultBlockState());
 
-        spawner.getSpawner().requiredPlayerRange = SPAWNER_DISTANCE;
+        ((com.minecolonies.fabric.mixin.colony.BaseSpawnerAccessor) spawner.getSpawner()).minecolonies$setRequiredPlayerRange(SPAWNER_DISTANCE);
         spawner.getSpawner().setEntityId(mob, world, world.getRandom(), location);
         // Sets nbt for mobs to spawn, assumes colony in same dimension as mob.
-        spawner.getSpawner().nextSpawnData.getEntityToSpawn().putInt(TAG_EVENT_ID, event.getID());
-        spawner.getSpawner().nextSpawnData.getEntityToSpawn().putInt(TAG_COLONY_ID, colonyId);
+        ((com.minecolonies.fabric.mixin.colony.BaseSpawnerAccessor) spawner.getSpawner()).minecolonies$getNextSpawnData().getEntityToSpawn().putInt(TAG_EVENT_ID, event.getID());
+        ((com.minecolonies.fabric.mixin.colony.BaseSpawnerAccessor) spawner.getSpawner()).minecolonies$getNextSpawnData().getEntityToSpawn().putInt(TAG_COLONY_ID, colonyId);
 
         event.addSpawner(location);
         world.setBlockEntity(spawner);
@@ -107,12 +106,12 @@ public final class ShipBasedRaiderUtils
      * @param colony     the colony.
      * @param spawnPoint the spawn point.
      * @param raidLevel  the raid level.
-     * @param rotation   the rotation.
+     * @param rotMir     the rotation and mirror.
      * @return true if successful.
      */
-    public static boolean canSpawnShipAt(final IColony colony, final BlockPos spawnPoint, final int raidLevel, final int rotation, final String shipName)
+    public static boolean canSpawnShipAt(final IColony colony, final BlockPos spawnPoint, final int raidLevel, final RotationMirror rotMir, final String shipName)
     {
-        return canSpawnShipAt(colony, spawnPoint, raidLevel, rotation, shipName, 3);
+        return canSpawnShipAt(colony, spawnPoint, raidLevel, rotMir, shipName, 3);
     }
 
     /**
@@ -121,11 +120,11 @@ public final class ShipBasedRaiderUtils
      * @param colony     the colony.
      * @param spawnPoint the spawn point.
      * @param raidLevel  the raid level.
-     * @param rotation   the rotation.
+     * @param rotMir     the rotation mirror.
      * @param neededDepth the required depth.
      * @return true if successful.
      */
-    public static boolean canSpawnShipAt(final IColony colony, final BlockPos spawnPoint, final int raidLevel, final int rotation, final String shipName, final int neededDepth)
+    public static boolean canSpawnShipAt(final IColony colony, final BlockPos spawnPoint, final int raidLevel, final RotationMirror rotMir, final String shipName, final int neededDepth)
     {
         if (spawnPoint.equals(colony.getCenter()))
         {
@@ -135,8 +134,8 @@ public final class ShipBasedRaiderUtils
         final Level world = colony.getWorld();
         final String shipSize = ShipSize.getShipForRaiderAmount(raidLevel).schematicPrefix + shipName;
 
-        final Blueprint blueprint = StructurePacks.getBlueprint(STORAGE_STYLE, "decorations" + SHIP_FOLDER + shipSize + ".blueprint");
-        blueprint.setRotationMirror(RotationMirror.of(BlockPosUtil.getRotationFromRotations(rotation), Mirror.NONE), colony.getWorld());
+        final Blueprint blueprint = StructurePacks.getBlueprint(STORAGE_STYLE, "decorations" + SHIP_FOLDER + shipSize + ".blueprint", colony.getWorld().registryAccess());
+        blueprint.setRotationMirror(rotMir, world);
 
         return canPlaceShipAt(spawnPoint, blueprint, world, neededDepth) || canPlaceShipAt(spawnPoint.below(), blueprint, world, neededDepth);
     }
@@ -169,7 +168,7 @@ public final class ShipBasedRaiderUtils
 
         allowedShipMaterials.add(BlockBehaviour.BlockStateBase::liquid);
         allowedShipMaterials.add(state -> state.is(BlockTags.ICE));
-        allowedShipMaterials.add(state -> !state.blocksMotion() && state.getFluidState().is(FluidTags.WATER));
+        allowedShipMaterials.add(state -> !(state.isSolid() && !state.is(net.minecraft.world.level.block.Blocks.COBWEB) && !state.is(net.minecraft.world.level.block.Blocks.BAMBOO_SAPLING)) && state.getFluidState().is(FluidTags.WATER));
 
         if (MineColonies.getConfig().getServer().skyRaiders.get())
         {
@@ -252,7 +251,8 @@ public final class ShipBasedRaiderUtils
                 {
                     for (int i = 1; i <= 5; i++)
                     {
-                        if (world.getBlockState(new BlockPos(from.getX() + (x * xDir), baseY + i, from.getZ() + (z * zDir))).blocksMotion())
+                        final BlockState motionState = world.getBlockState(new BlockPos(from.getX() + (x * xDir), baseY + i, from.getZ() + (z * zDir)));
+                        if (motionState.isSolid() && !motionState.is(Blocks.COBWEB) && !motionState.is(Blocks.BAMBOO_SAPLING))
                         {
                             suitableBlock = false;
                             break;
@@ -331,8 +331,8 @@ public final class ShipBasedRaiderUtils
                   startPos,
                   30,
                   3,
-                  (world, pos) -> (world.getBlockState(pos).isSolid() || world.getBlockState(pos).liquid()) && !world.getBlockState(
-                    pos.above()).blocksMotion() && !world.getBlockState(pos.above(2)).blocksMotion());
+                  (world, pos) -> (world.getBlockState(pos).isSolid() || world.getBlockState(pos).liquid()) && !com.minecolonies.core.colony.BlockCompat.blocksMotion(world.getBlockState(
+                    pos.above())) && !com.minecolonies.core.colony.BlockCompat.blocksMotion(world.getBlockState(pos.above(2))));
             }
             else
             {
@@ -351,7 +351,7 @@ public final class ShipBasedRaiderUtils
         final int sqMaxDist = maxDistance * maxDistance;
         final int sqMinDist = minDistance * minDistance;
 
-        BlockPos tempPos = new BlockPos(startPos);
+        BlockPos tempPos = startPos.immutable();
 
         for (int i = 0; i < accuracy; i++)
         {
@@ -386,7 +386,7 @@ public final class ShipBasedRaiderUtils
             {
                 for (int z = -radius; z <= radius; z++)
                 {
-                    if (!world.getBlockState(spawnPos.offset(x, y, z)).blocksMotion() && !world.getBlockState(spawnPos.offset(x, y + 1, z)).blocksMotion())
+                    if (!com.minecolonies.core.colony.BlockCompat.blocksMotion(world.getBlockState(spawnPos.offset(x, y, z))) && !com.minecolonies.core.colony.BlockCompat.blocksMotion(world.getBlockState(spawnPos.offset(x, y + 1, z))))
                     {
                         return spawnPos.offset(x, y, z);
                     }

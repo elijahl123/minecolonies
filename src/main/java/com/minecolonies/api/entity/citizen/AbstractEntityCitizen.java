@@ -17,22 +17,20 @@ import com.minecolonies.api.entity.other.MinecoloniesMinecart;
 import com.minecolonies.api.entity.pathfinding.registry.IPathNavigateRegistry;
 import com.minecolonies.api.inventory.InventoryCitizen;
 import com.minecolonies.api.sounds.EventType;
-import com.minecolonies.api.util.CompatibilityUtils;
-import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.SoundUtils;
+import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.ColonyConstants;
 import com.minecolonies.core.entity.pathfinding.navigation.AbstractAdvancedPathNavigate;
 import com.minecolonies.core.entity.pathfinding.navigation.PathingStuckHandler;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -40,26 +38,31 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeMap;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 import static com.minecolonies.api.util.constant.CitizenConstants.*;
+import static com.minecolonies.api.util.constant.GuardConstants.BASE_PHYSICAL_DAMAGE;
 
 /**
  * The abstract citizen entity.
  */
 @SuppressWarnings({"PMD.ExcessiveImports", "PMD.CouplingBetweenObjects"})
-public abstract class AbstractEntityCitizen extends AbstractCivilianEntity implements MenuProvider
+public abstract class AbstractEntityCitizen extends AbstractCivilianEntity implements MenuProvider, IItemHandlerCapProvider
 {
     public static final int ENTITY_AI_TICKRATE = 5;
 
@@ -85,7 +88,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
     /**
      * The default model.
      */
-    private ResourceLocation modelId = ModModelTypes.SETTLER_ID;
+    private Identifier modelId = ModModelTypes.SETTLER_ID;
 
     /**
      * The texture id.
@@ -105,7 +108,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
     /**
      * The texture.
      */
-    private ResourceLocation texture;
+    private Identifier texture;
 
     /**
      * Was the texture initiated with the citizen view.
@@ -155,10 +158,11 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public static AttributeSupplier.Builder getDefaultAttributes()
     {
-        return LivingEntity.createLivingAttributes()
-          .add(Attributes.MAX_HEALTH, BASE_MAX_HEALTH)
-          .add(Attributes.MOVEMENT_SPEED, BASE_MOVEMENT_SPEED)
-          .add(Attributes.FOLLOW_RANGE, BASE_PATHFINDING_RANGE);
+        return Mob.createLivingAttributes()
+            .add(Attributes.MAX_HEALTH, BASE_MAX_HEALTH)
+            .add(Attributes.ATTACK_DAMAGE, BASE_PHYSICAL_DAMAGE)
+            .add(Attributes.MOVEMENT_SPEED, BASE_MOVEMENT_SPEED)
+            .add(Attributes.FOLLOW_RANGE, BASE_PATHFINDING_RANGE);
     }
 
     public GoalSelector getTasks()
@@ -184,9 +188,10 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      * Disable vanilla steering logic for villagers
      */
     @Override
-    public boolean isControlledByLocalInstance()
+    protected boolean isLocalClientAuthoritative()
     {
-        return this.isEffectiveAi();
+        // FABRIC-PORT: replaces the 1.21.1 isControlledByLocalInstance override (returned isEffectiveAi(), i.e. never on the client).
+        return false;
     }
 
     /**
@@ -205,7 +210,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
 
     @NotNull
     @Override
-    public InteractionResult interactAt(final Player player, final Vec3 vec, final InteractionHand hand)
+    public InteractionResult interact(final Player player, final InteractionHand hand, final Vec3 vec)
     {
         if (!player.level().isClientSide())
         {
@@ -223,7 +228,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
             }
         }
 
-        return super.interactAt(player, vec, hand);
+        return super.interact(player, hand, vec);
     }
 
     /**
@@ -240,7 +245,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public void setTexture()
     {
-        if (!CompatibilityUtils.getWorldFromCitizen(this).isClientSide)
+        if (!CompatibilityUtils.getWorldFromCitizen(this).isClientSide())
         {
             return;
         }
@@ -270,7 +275,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      * @return location of the texture.
      */
     @NotNull
-    public ResourceLocation getTexture()
+    public Identifier getTexture()
     {
         if (texture == null
               || textureDirty
@@ -295,26 +300,26 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      *
      * @return the model.
      */
-    public ResourceLocation getModelType()
+    public Identifier getModelType()
     {
         return modelId;
     }
 
     @Override
-    protected void defineSynchedData()
+    protected void defineSynchedData(final SynchedEntityData.Builder builder)
     {
-        super.defineSynchedData();
-        entityData.define(DATA_TEXTURE_SUFFIX, "_b");
-        entityData.define(DATA_TEXTURE, 0);
-        entityData.define(DATA_LEVEL, 0);
-        entityData.define(DATA_STYLE, "default");
-        entityData.define(DATA_IS_FEMALE, 0);
-        entityData.define(DATA_MODEL, ModModelTypes.SETTLER_ID.toString());
-        entityData.define(DATA_RENDER_METADATA, "");
-        entityData.define(DATA_IS_ASLEEP, false);
-        entityData.define(DATA_IS_CHILD, false);
-        entityData.define(DATA_BED_POS, new BlockPos(0, 0, 0));
-        entityData.define(DATA_JOB, "");
+        super.defineSynchedData(builder);
+        builder.define(DATA_TEXTURE_SUFFIX, "_b");
+        builder.define(DATA_TEXTURE, 0);
+        builder.define(DATA_LEVEL, 0);
+        builder.define(DATA_STYLE, "default");
+        builder.define(DATA_IS_FEMALE, 0);
+        builder.define(DATA_MODEL, ModModelTypes.SETTLER_ID.toString());
+        builder.define(DATA_RENDER_METADATA, "");
+        builder.define(DATA_IS_ASLEEP, false);
+        builder.define(DATA_IS_CHILD, false);
+        builder.define(DATA_BED_POS, new BlockPos(0, 0, 0));
+        builder.define(DATA_JOB, "");
     }
 
     /**
@@ -372,7 +377,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
             return;
         }
 
-        if (this.vehicle instanceof MinecoloniesMinecart)
+        if (this.getVehicle() instanceof MinecoloniesMinecart)
         {
             return;
         }
@@ -403,7 +408,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
     @Override
     public boolean isPushable()
     {
-        if (this.vehicle instanceof MinecoloniesMinecart)
+        if (this.getVehicle() instanceof MinecoloniesMinecart)
         {
             return false;
         }
@@ -418,7 +423,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
         {
             entityStateController.tick();
         }
-        updateSwingTime();
+        // FABRIC-PORT: swing time is ticked by LivingEntity#baseTick in 26.x (updateSwingTime removed).
         if (collisionCounter > 0)
         {
             collisionCounter--;
@@ -441,7 +446,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      *
      * @param model the model.
      */
-    public void setModelId(final ResourceLocation model)
+    public void setModelId(final Identifier model)
     {
         this.modelId = model;
     }
@@ -520,7 +525,7 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public int getRecentlyHit()
     {
-        return lastHurtByPlayerTime;
+        return lastHurtByPlayerMemoryTime;
     }
 
     /**
@@ -639,7 +644,10 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public abstract void callForHelp(final Entity attacker, final int guardHelpRange);
 
-    @Override
+    /**
+     * FABRIC-PORT: LivingEntity#detectEquipmentUpdates is private in 26.x (was an AT override); vanilla now syncs equipment changes itself,
+     * this method is kept for explicit calls only.
+     */
     public void detectEquipmentUpdates()
     {
         if (this.isEquipmentDirty && tickCount % 20 == randomVariance)
@@ -653,14 +661,14 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
             list.add(new Pair<>(EquipmentSlot.LEGS, getItemBySlot(EquipmentSlot.LEGS)));
             list.add(new Pair<>(EquipmentSlot.OFFHAND, getItemBySlot(EquipmentSlot.OFFHAND)));
             list.add(new Pair<>(EquipmentSlot.MAINHAND, getItemBySlot(EquipmentSlot.MAINHAND)));
-            ((ServerLevel) this.level).getChunkSource().broadcast(this, new ClientboundSetEquipmentPacket(this.getId(), list));
+            ((ServerLevel) this.level()).getChunkSource().sendToTrackingPlayers(this, new ClientboundSetEquipmentPacket(this.getId(), list));
         }
     }
 
     @Override
     public void setItemSlot(final EquipmentSlot slot, @NotNull final ItemStack newItem)
     {
-        if (!level.isClientSide)
+        if (!level().isClientSide())
         {
             final ItemStack previous = getItemBySlot(slot);
             if (!ItemStackUtils.compareItemStacksIgnoreStackSize(previous, newItem, false, true))
@@ -677,7 +685,15 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public void onArmorRemove(final ItemStack stack, final EquipmentSlot equipmentSlot)
     {
-        this.getAttributes().removeAttributeModifiers(stack.getAttributeModifiers(equipmentSlot));
+        AttributeMap attributemap = this.getAttributes();
+        stack.forEachModifier(equipmentSlot, (attributeHolder, modifier) -> {
+            AttributeInstance attributeinstance = attributemap.getInstance(attributeHolder);
+            if (attributeinstance != null) {
+                attributeinstance.removeModifier(modifier);
+            }
+
+            EnchantmentHelper.stopLocationBasedEffects(stack, this, equipmentSlot);
+        });
     }
 
     /**
@@ -686,7 +702,17 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
      */
     public void onArmorAdd(final ItemStack stack, final EquipmentSlot equipmentSlot)
     {
-        this.getAttributes().addTransientAttributeModifiers(stack.getAttributeModifiers(equipmentSlot));
+        stack.forEachModifier(equipmentSlot, (attributeHolder, modifier) -> {
+            AttributeInstance attributeinstance = this.getAttributes().getInstance(attributeHolder);
+            if (attributeinstance != null) {
+                attributeinstance.removeModifier(modifier.id());
+                attributeinstance.addTransientModifier(modifier);
+            }
+
+            if (this.level() instanceof ServerLevel serverlevel) {
+                EnchantmentHelper.runLocationChangedEffects(serverlevel, stack, this, equipmentSlot);
+            }
+        });
     }
 
     /**
@@ -724,13 +750,22 @@ public abstract class AbstractEntityCitizen extends AbstractCivilianEntity imple
     }
 
     @Override
+    @Nullable
+    public IItemHandler getItemHandlerCap(final Direction facing)
+    {
+        final ICitizenData data = getCitizenData();
+        return data == null ? null : data.getInventory();
+    }
+
+    @Override
     public int getTeamColor()
     {
         if (getCitizenColonyHandler().getColony() == null)
         {
             return super.getTeamColor();
         }
-        return getCitizenColonyHandler().getColony().getTeamColonyColor().getColor();
+        final net.minecraft.network.chat.TextColor color = net.minecraft.network.chat.TextColor.fromLegacyFormat(getCitizenColonyHandler().getColony().getTeamColonyColor());
+        return color == null ? super.getTeamColor() : color.getValue();
     }
 
     @Override

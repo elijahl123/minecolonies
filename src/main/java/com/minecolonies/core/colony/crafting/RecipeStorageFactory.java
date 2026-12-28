@@ -10,18 +10,24 @@ import com.minecolonies.api.crafting.ModRecipeTypes;
 import com.minecolonies.api.crafting.RecipeStorage;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
+import com.minecolonies.api.util.Utils;
+import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.loot.LootTable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -97,24 +103,24 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
 
     @NotNull
     @Override
-    public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final RecipeStorage recipeStorage)
+    public CompoundTag serialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final RecipeStorage recipeStorage)
     {
         final CompoundTag compound = new CompoundTag();
         @NotNull final ListTag inputTagList = new ListTag();
         for (@NotNull final ItemStorage inputItem : recipeStorage.getInput())
         {
-            @NotNull final CompoundTag neededRes = StandardFactoryController.getInstance().serialize(inputItem);
+            @NotNull final CompoundTag neededRes = StandardFactoryController.getInstance().serializeTag(provider, inputItem);
             inputTagList.add(neededRes);
         }
         compound.put(INPUT_TAG, inputTagList);
-        recipeStorage.getPrimaryOutput().save(compound);
+        compound.put(NbtTagConstants.STACK, com.minecolonies.core.colony.NbtCompat.saveOptional(recipeStorage.getPrimaryOutput(), provider));
 
         if (recipeStorage.getIntermediate() != null)
         {
             compound.put(BLOCK_TAG, NbtUtils.writeBlockState(recipeStorage.getIntermediate().defaultBlockState()));
         }
         compound.putInt(TAG_GRID, recipeStorage.getGridSize());
-        compound.put(TAG_TOKEN, StandardFactoryController.getInstance().serialize(recipeStorage.getToken()));
+        compound.put(TAG_TOKEN, StandardFactoryController.getInstance().serializeTag(provider, recipeStorage.getToken()));
         if(recipeStorage.getRecipeSource() != null)
         {
             compound.putString(SOURCE_TAG, recipeStorage.getRecipeSource().toString());
@@ -124,24 +130,20 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
         @NotNull final ListTag altOutputTagList = new ListTag();
         for (@NotNull final ItemStack stack : recipeStorage.getAlternateOutputs())
         {
-            @NotNull final CompoundTag neededRes = new CompoundTag();
-            stack.save(neededRes);
-            altOutputTagList.add(neededRes);
+            altOutputTagList.add(com.minecolonies.core.colony.NbtCompat.saveOptional(stack, provider));
         }
         compound.put(ALTOUTPUT_TAG, altOutputTagList);
 
         @NotNull final ListTag secOutputTagList = new ListTag();
         for (@NotNull final ItemStack stack : recipeStorage.getCraftingToolsAndSecondaryOutputs())
         {
-            @NotNull final CompoundTag neededRes = new CompoundTag();
-            stack.save(neededRes);
-            secOutputTagList.add(neededRes);
+            secOutputTagList.add(com.minecolonies.core.colony.NbtCompat.saveOptional(stack, provider));
         }
         compound.put(SECOUTPUT_TAG, secOutputTagList);
 
         if(recipeStorage.getLootTable() != null)
         {
-            compound.putString(LOOT_TAG, recipeStorage.getLootTable().toString());
+            compound.putString(LOOT_TAG, recipeStorage.getLootTable().identifier().toString());
         }
 
         compound.putString(TOOL_TAG, recipeStorage.getRequiredTool().getRegistryName().toString());
@@ -151,55 +153,55 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
 
     @NotNull
     @Override
-    public RecipeStorage deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
+    public RecipeStorage deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
     {
         final List<ItemStorage> input = new ArrayList<>();
-        final ListTag inputTagList = nbt.getList(INPUT_TAG, Tag.TAG_COMPOUND);
+        final ListTag inputTagList = nbt.getListOrEmpty(INPUT_TAG);
         for (int i = 0; i < inputTagList.size(); ++i)
         {
-            final CompoundTag inputTag = inputTagList.getCompound(i);
+            final CompoundTag inputTag = inputTagList.getCompoundOrEmpty(i);
             if(inputTag.contains(NEW_NBT_TYPE) || inputTag.contains(NBT_TYPE)) //Check to see if it's something the factorycontroller can handle
             {
-                input.add(StandardFactoryController.getInstance().deserialize(inputTag));
+                input.add(StandardFactoryController.getInstance().deserializeTag(provider, inputTag));
             }
             else
             {
-                final ItemStorage newItem = new ItemStorage(ItemStack.of(inputTag));
+                final ItemStorage newItem = new ItemStorage(com.minecolonies.core.colony.NbtCompat.parseOptional(provider, inputTag.getCompoundOrEmpty(NbtTagConstants.STACK)));
                 input.add(newItem);
             }
         }
 
-        final ItemStack primaryOutput = ItemStack.of(nbt);
+        final ItemStack primaryOutput = com.minecolonies.core.colony.NbtCompat.parseOptional(provider, nbt.getCompoundOrEmpty(NbtTagConstants.STACK));
 
-        final Block intermediate = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), nbt.getCompound(BLOCK_TAG)).getBlock();
+        final Block intermediate = NbtUtils.readBlockState(BuiltInRegistries.BLOCK, nbt.getCompoundOrEmpty(BLOCK_TAG)).getBlock();
 
-        final int gridSize = nbt.getInt(TAG_GRID);
-        final IToken<?> token = StandardFactoryController.getInstance().deserialize(nbt.getCompound(TAG_TOKEN));
+        final int gridSize = nbt.getIntOr(TAG_GRID, 0);
+        final IToken<?> token = StandardFactoryController.getInstance().deserializeTag(provider, nbt.getCompoundOrEmpty(TAG_TOKEN));
 
-        final ResourceLocation source = nbt.contains(SOURCE_TAG) ? new ResourceLocation(nbt.getString(SOURCE_TAG)) : null; 
+        final Identifier source = nbt.contains(SOURCE_TAG) ? Identifier.parse(nbt.getStringOr(SOURCE_TAG, "")) : null;
 
-        final ResourceLocation type = nbt.contains(TYPE_TAG) ? new ResourceLocation(nbt.getString(TYPE_TAG).toLowerCase()): ModRecipeTypes.CLASSIC_ID;
+        final Identifier type = nbt.contains(TYPE_TAG) ? Identifier.parse(nbt.getStringOr(TYPE_TAG, "").toLowerCase()): ModRecipeTypes.CLASSIC_ID;
 
-        final ListTag altOutputTagList = nbt.getList(ALTOUTPUT_TAG, Tag.TAG_COMPOUND);
+        final ListTag altOutputTagList = nbt.getListOrEmpty(ALTOUTPUT_TAG);
 
         final List<ItemStack> altOutputs = new ArrayList<>();
         for (int i = 0; i < altOutputTagList.size(); ++i)
         {
-            final CompoundTag altOutputTag = altOutputTagList.getCompound(i);
-            altOutputs.add(ItemStack.of(altOutputTag));
+            final CompoundTag altOutputTag = altOutputTagList.getCompoundOrEmpty(i);
+            altOutputs.add(com.minecolonies.core.colony.NbtCompat.parseOptional(provider, altOutputTag));
         }
 
-        final ListTag secOutputTagList = nbt.getList(SECOUTPUT_TAG, Tag.TAG_COMPOUND);
+        final ListTag secOutputTagList = nbt.getListOrEmpty(SECOUTPUT_TAG);
 
         final List<ItemStack> secOutputs = new ArrayList<>();
         for (int i = 0; i < secOutputTagList.size(); ++i)
         {
-            final CompoundTag secOutputTag = secOutputTagList.getCompound(i);
-            secOutputs.add(ItemStack.of(secOutputTag));
+            final CompoundTag secOutputTag = secOutputTagList.getCompoundOrEmpty(i);
+            secOutputs.add(com.minecolonies.core.colony.NbtCompat.parseOptional(provider, secOutputTag));
         }
 
-        final ResourceLocation lootTable = nbt.contains(LOOT_TAG) ? new ResourceLocation(nbt.getString(LOOT_TAG)) : null;
-        final EquipmentTypeEntry requiredTool = ModEquipmentTypes.getRegistry().getValue(EquipmentTypeEntry.parseResourceLocation(nbt.getString(TOOL_TAG)));
+        final ResourceKey<LootTable> lootTable = nbt.contains(LOOT_TAG) ? ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse(nbt.getStringOr(LOOT_TAG, ""))) : null;
+        final EquipmentTypeEntry requiredTool = ModEquipmentTypes.getRegistry().getValue(EquipmentTypeEntry.parseResourceLocation(nbt.getStringOr(TOOL_TAG, "")));
 
         return RecipeStorage.builder()
                 .withToken(token)
@@ -217,11 +219,11 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
     }
 
     @Override
-    public void serialize(@NotNull final IFactoryController controller, final RecipeStorage input, final FriendlyByteBuf packetBuffer)
+    public void serialize(@NotNull final IFactoryController controller, final RecipeStorage input, final RegistryFriendlyByteBuf packetBuffer)
     {
         packetBuffer.writeVarInt(input.getInput().size());
         input.getInput().forEach(stack -> StandardFactoryController.getInstance().serialize(packetBuffer, stack));
-        packetBuffer.writeItem(input.getPrimaryOutput());
+        Utils.serializeCodecMess(packetBuffer, input.getPrimaryOutput());
 
         packetBuffer.writeBoolean(input.getIntermediate() != null);
         if (input.getIntermediate() != null)
@@ -231,26 +233,26 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
 
         packetBuffer.writeVarInt(input.getGridSize());
 
-        packetBuffer.writeResourceLocation(input.getRecipeType().getId());
+        packetBuffer.writeIdentifier(input.getRecipeType().getId());
 
         packetBuffer.writeVarInt(input.getAlternateOutputs().size());
-        input.getAlternateOutputs().forEach(stack -> packetBuffer.writeItem(stack));
+        input.getAlternateOutputs().forEach(stack -> Utils.serializeCodecMess(packetBuffer, stack));
 
         packetBuffer.writeVarInt(input.getCraftingToolsAndSecondaryOutputs().size());
-        input.getCraftingToolsAndSecondaryOutputs().forEach(stack -> packetBuffer.writeItem(stack));
+        input.getCraftingToolsAndSecondaryOutputs().forEach(stack -> Utils.serializeCodecMess(packetBuffer, stack));
 
-        packetBuffer.writeResourceLocation(input.getRequiredTool().getRegistryName());
+        packetBuffer.writeIdentifier(input.getRequiredTool().getRegistryName());
 
         packetBuffer.writeBoolean(input.getLootTable() != null);
         if(input.getLootTable() != null)
         {
-            packetBuffer.writeResourceLocation(input.getLootTable());
+            packetBuffer.writeResourceKey(input.getLootTable());
         }
 
         packetBuffer.writeBoolean(input.getRecipeSource() != null);
         if (input.getRecipeSource() != null)
         {
-            packetBuffer.writeResourceLocation(input.getRecipeSource());
+            packetBuffer.writeIdentifier(input.getRecipeSource());
         }
 
         controller.serialize(packetBuffer, input.getToken());
@@ -258,7 +260,7 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
 
     @NotNull
     @Override
-    public RecipeStorage deserialize(@NotNull final IFactoryController controller, final FriendlyByteBuf buffer) throws Throwable
+    public RecipeStorage deserialize(@NotNull final IFactoryController controller, final RegistryFriendlyByteBuf buffer) throws Throwable
     {
         final List<ItemStorage> input = new ArrayList<>();
         final int inputSize = buffer.readVarInt();
@@ -267,38 +269,38 @@ public class RecipeStorageFactory implements IRecipeStorageFactory
             input.add(StandardFactoryController.getInstance().deserialize(buffer));
         }
 
-        final ItemStack primaryOutput = buffer.readItem();
+        final ItemStack primaryOutput = Utils.deserializeCodecMess(buffer);
         final Block intermediate = buffer.readBoolean() ? Block.stateById(buffer.readVarInt()).getBlock() : Blocks.AIR;
         final int gridSize = buffer.readVarInt();
-        final ResourceLocation type = buffer.readResourceLocation();
+        final Identifier type = buffer.readIdentifier();
 
         final List<ItemStack> altOutputs = new ArrayList<>();
         final int altOutputSize = buffer.readVarInt();
         for (int i = 0; i < altOutputSize; ++i)
         {
-            altOutputs.add(buffer.readItem());
+            altOutputs.add(Utils.deserializeCodecMess(buffer));
         }
 
         final List<ItemStack> secOutputs = new ArrayList<>();
         final int secOutputSize = buffer.readVarInt();
         for (int i = 0; i < secOutputSize; ++i)
         {
-            secOutputs.add(buffer.readItem());
+            secOutputs.add(Utils.deserializeCodecMess(buffer));
         }
 
-        final ResourceLocation resLoc = EquipmentTypeEntry.parseResourceLocation(buffer.readResourceLocation());
+        final Identifier resLoc = EquipmentTypeEntry.parseResourceLocation(buffer.readIdentifier());
         final EquipmentTypeEntry requiredTool = ModEquipmentTypes.getRegistry().getValue(resLoc);
 
-        ResourceLocation lootTable = null;
+        ResourceKey<LootTable> lootTable = null;
         if(buffer.readBoolean())
         {
-            lootTable = buffer.readResourceLocation();
+            lootTable = buffer.readResourceKey(Registries.LOOT_TABLE);
         }
 
-        ResourceLocation source = null;
+        Identifier source = null;
         if(buffer.readBoolean())
         {
-            source = buffer.readResourceLocation();
+            source = buffer.readIdentifier();
         }
 
         final IToken<?> token = controller.deserialize(buffer);

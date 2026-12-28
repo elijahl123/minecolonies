@@ -64,7 +64,7 @@ public class PathJobEscapeWater extends AbstractPathJob implements IDestinationP
     @Override
     protected double computeHeuristic(final int x, final int y, final int z)
     {
-        return BlockPosUtil.dist(preferredDirection, x, y, z) * 2;
+        return BlockPosUtil.dist(preferredDirection, x, y, z) * 2 / (y / 10.0);
     }
 
     /**
@@ -77,8 +77,8 @@ public class PathJobEscapeWater extends AbstractPathJob implements IDestinationP
     protected boolean isAtDestination(@NotNull final MNode n)
     {
         return cachedBlockLookup.getBlockState(n.x, n.y, n.z).isAir() && cachedBlockLookup.getBlockState(n.x, n.y + 1, n.z).isAir()
-            && SurfaceType.getDangerSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
-            == SurfaceType.WALKABLE;
+                 && SurfaceType.getSurfaceType(world, cachedBlockLookup.getBlockState(n.x, n.y - 1, n.z), tempWorldPos.set(n.x, n.y - 1, n.z), getPathingOptions())
+                      == SurfaceType.WALKABLE;
     }
 
     @Override

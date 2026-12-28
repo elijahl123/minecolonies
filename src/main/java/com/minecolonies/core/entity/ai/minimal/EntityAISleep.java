@@ -12,7 +12,6 @@ import com.minecolonies.api.sounds.EventType;
 import com.minecolonies.api.util.CompatibilityUtils;
 import com.minecolonies.api.util.SoundUtils;
 import com.minecolonies.api.util.WorldUtil;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractAssignedCitizenModule;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
@@ -170,9 +169,9 @@ public class EntityAISleep implements IStateAI
                 if (index >= 0 && index < bedList.size())
                 {
                     final BlockPos pos = bedList.get(index);
-                    if (WorldUtil.isEntityBlockLoaded(citizen.level, pos))
+                    if (WorldUtil.isEntityBlockLoaded(citizen.level(), pos))
                     {
-                        final Level world = citizen.level;
+                        final Level world = citizen.level();
                         final BlockState state = world.getBlockState(pos);
                         final BlockState above = world.getBlockState(pos.above());
                         if (!state.is(BlockTags.BEDS))
@@ -196,10 +195,10 @@ public class EntityAISleep implements IStateAI
             if (EntityNavigationUtils.walkToPosInBuilding(citizen, usedBed, citizen.getCitizenData().getHomeBuilding(), 12))
             {
                 bedTicks++;
-                final BlockState state = citizen.level.getBlockState(usedBed);
-                if (state.isBed(citizen.level(), usedBed, citizen) && state.getValue(BedBlock.OCCUPIED))
+                final BlockState state = citizen.level().getBlockState(usedBed);
+                if (state.is(net.minecraft.tags.BlockTags.BEDS) && state.getValue(BedBlock.OCCUPIED))
                 {
-                    if (!this.citizen.level.getEntitiesOfClass(LivingEntity.class, new AABB(usedBed), LivingEntity::isSleeping).isEmpty())
+                    if (!this.citizen.level().getEntitiesOfClass(LivingEntity.class, new AABB(usedBed), LivingEntity::isSleeping).isEmpty())
                     {
                         usedBed = homePos;
                     }
@@ -237,7 +236,7 @@ public class EntityAISleep implements IStateAI
             findBedAndTryToSleep();
         }
 
-        Network.getNetwork().sendToTrackingEntity(new SleepingParticleMessage(citizen.getX(), citizen.getY() + 1.0d, citizen.getZ()), citizen);
+        new SleepingParticleMessage(citizen.getX(), citizen.getY() + 1.0d, citizen.getZ()).sendToTrackingEntity(citizen);
         //TODO make sleeping noises here.
         return null;
     }

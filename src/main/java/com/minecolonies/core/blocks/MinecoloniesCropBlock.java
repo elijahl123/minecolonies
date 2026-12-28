@@ -1,16 +1,17 @@
 package com.minecolonies.core.blocks;
 
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import com.minecolonies.api.blocks.AbstractBlockMinecolonies;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.util.InventoryUtils;
-import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.items.ItemCrop;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -20,14 +21,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.*;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -38,7 +35,6 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.registries.IForgeRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,7 +78,7 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
     private final Block preferredFarmland;
     private final List<Block> droppedFrom;
 
-    private final ResourceLocation blockId;
+    private final Identifier blockId;
     private final TagKey<Biome>    preferredBiome;
 
     /**
@@ -91,9 +87,9 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
      */
     public MinecoloniesCropBlock(final String blockName, final Block preferredFarmland, final List<Block> droppedFrom, @Nullable final TagKey<Biome> preferredBiome)
     {
-        super(BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).noCollission().instabreak().sound(SoundType.CROP).pushReaction(PushReaction.DESTROY));
+        super(BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).noCollision().instabreak().sound(BlockSoundSets.CROP).pushReaction(PushReaction.POPPED));
         this.registerDefaultState(this.stateDefinition.any().setValue(AGE, 0));
-        this.blockId = new ResourceLocation(Constants.MOD_ID, blockName);
+        this.blockId = Identifier.fromNamespaceAndPath(Constants.MOD_ID, blockName);
         this.preferredFarmland = preferredFarmland;
         this.droppedFrom = droppedFrom;
         this.preferredBiome = preferredBiome;
@@ -133,11 +129,11 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
      */
     public void attemptGrow(BlockState state, ServerLevel level, BlockPos pos)
     {
-        if (level.isAreaLoaded(pos, 1))
+        if (level.hasChunksAt(pos.offset(-1, -1, -1), pos.offset(1, 1, 1)))
         {
             if (level.getRawBrightness(pos, 0) >= 9)
             {
-                final BlockPos offset = pos.relative(Direction.Plane.HORIZONTAL.getRandomDirection(level.random));
+                final BlockPos offset = pos.relative(Direction.Plane.HORIZONTAL.getRandomDirection(level.getRandom()));
                 if (WorldUtil.isBlockLoaded(level, offset)
                     && level.getBlockState(offset.below()).getBlock() == level.getBlockState(pos.below()).getBlock()
                     && level.getBlockState(offset).isAir()
@@ -159,15 +155,15 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
     }
 
     @Override
-    public InteractionResult use(
+    protected InteractionResult useItemOn(
+        final ItemStack stack,
         final BlockState state,
         final Level level,
         final BlockPos pos,
         final Player player,
         final InteractionHand hand,
-        final BlockHitResult hitResult)
+        final BlockHitResult result)
     {
-        final ItemStack stack = player.getItemInHand(hand);
         if (stack.is(ItemTags.HOES) && hand == InteractionHand.MAIN_HAND)
         {
             final int i = state.getValue(AGE);
@@ -175,16 +171,16 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
             {
                 if (level instanceof ServerLevel serverLevel)
                 {
-                    for (final ItemStack dropStack : getDrops(state, serverLevel, pos, null))
+                    for (final ItemStack dropStack : getDrops(state, serverLevel, pos, null, null, ItemStack.EMPTY))
                     {
-                        ItemStackUtils.spawnItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, dropStack);
+                        InventoryUtils.spawnItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, dropStack);
                     }
-                    stack.hurtAndBreak(1, player, s -> {});
+                    stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
                 }
                 level.setBlock(pos, state.setValue(AGE, 0), 2);
             }
         }
-        return super.use(state, level, pos, player, hand, hitResult);
+        return super.useItemOn(stack, state, level, pos, player, hand, result);
     }
 
     @Override
@@ -201,33 +197,33 @@ public class MinecoloniesCropBlock extends AbstractBlockMinecolonies<Minecolonie
 
     @NotNull
     @Override
-    public BlockState updateShape(BlockState state, @NotNull Direction dir, @NotNull BlockState newState, @NotNull LevelAccessor level, @NotNull BlockPos pos, @NotNull BlockPos neighborPos)
+    public BlockState updateShape(final BlockState state, final net.minecraft.world.level.LevelReader level, final net.minecraft.world.level.ScheduledTickAccess scheduledTickAccess, final BlockPos pos, final Direction dir, final BlockPos neighborPos, final BlockState newState, final net.minecraft.util.RandomSource randomSource)
     {
-        return !state.canSurvive(level, pos) ? Blocks.AIR.defaultBlockState() : super.updateShape(state, dir, newState, level, pos, neighborPos);
+        return !state.canSurvive(level, pos) ? Blocks.AIR.defaultBlockState() : super.updateShape(state, level, scheduledTickAccess, pos, dir, neighborPos, newState, randomSource);
     }
 
     @Override
-    public boolean propagatesSkylightDown(BlockState state, @NotNull BlockGetter level, @NotNull BlockPos pos)
+    protected boolean propagatesSkylightDown(final BlockState state)
     {
         return state.getFluidState().isEmpty();
     }
 
     @Override
-    public boolean isPathfindable(@NotNull BlockState state, @NotNull BlockGetter level, @NotNull BlockPos pos, @NotNull PathComputationType pathComputationType)
+    public boolean isPathfindable(@NotNull BlockState state, @NotNull PathComputationType pathComputationType)
     {
-        return pathComputationType == PathComputationType.AIR && !this.hasCollision || super.isPathfindable(state, level, pos, pathComputationType);
+        return pathComputationType == PathComputationType.AIR && !this.hasCollision || super.isPathfindable(state, pathComputationType);
     }
 
     @Override
-    public ResourceLocation getRegistryName()
+    public Identifier getRegistryName()
     {
         return blockId;
     }
 
     @Override
-    public void registerBlockItem(final IForgeRegistry<Item> registry, final Item.Properties properties)
+    public void registerBlockItem(final Registry<Item> registry, final Item.Properties properties)
     {
-        registry.register(getRegistryName(), new ItemCrop(this, properties, preferredBiome));
+        Registry.register(registry, getRegistryName(), new ItemCrop(this, properties, preferredBiome));
     }
 
     /**

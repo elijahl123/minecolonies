@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.CitizenNameFile;
@@ -30,7 +31,6 @@ import com.minecolonies.api.quests.IQuestManager;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.Suppression;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.LivingBuildingModule;
 import com.minecolonies.core.colony.interactionhandling.QuestDeliveryInteraction;
 import com.minecolonies.core.colony.interactionhandling.QuestDialogueInteraction;
@@ -41,19 +41,22 @@ import com.minecolonies.core.entity.citizen.citizenhandlers.*;
 import com.minecolonies.core.network.messages.client.colony.ColonyViewCitizenViewMessage;
 import com.minecolonies.core.util.AttributeModifierUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -305,22 +308,22 @@ public class CitizenData implements ICitizenData
     /**
      * The list of available quests the citizen can give out.
      */
-    private final List<ResourceLocation> availableQuests = new ArrayList<>();
+    private final List<Identifier> availableQuests = new ArrayList<>();
 
     /**
      * The list of participating quests the citizen can give out.
      */
-    private final List<ResourceLocation> participatingQuests = new ArrayList<>();
+    private final List<Identifier> participatingQuests = new ArrayList<>();
 
     /**
      * Tracking quests the citizen was the quest giver in.
      */
-    private final List<ResourceLocation> finishedQuests = new ArrayList<>();
+    private final List<Identifier> finishedQuests = new ArrayList<>();
 
     /**
      * Tracking quests the citizen participated in.
      */
-    private final List<ResourceLocation> finishedQuestParticipation = new ArrayList<>();
+    private final List<Identifier> finishedQuestParticipation = new ArrayList<>();
 
     /**
      * The sound profile index.
@@ -346,11 +349,6 @@ public class CitizenData implements ICitizenData
      * Citizen leisure time in ticks.
      */
     private int leisureTime;
-
-    /**
-     * Height difference compared to the standard.
-     */
-    private double heightModifier = 0;
 
     /**
      * Create a CitizenData given an ID. Used as a super-constructor or during loading.
@@ -443,7 +441,7 @@ public class CitizenData implements ICitizenData
             {
                 if (getColony().getWorld().getPlayerByUUID(player) instanceof ServerPlayer playerEntity)
                 {
-                    Network.getNetwork().sendToPlayer(new ColonyViewCitizenViewMessage((Colony) getColony(), this), playerEntity);
+                    new ColonyViewCitizenViewMessage((Colony) getColony(), this).sendToPlayer(playerEntity);
                 }
             }
         }
@@ -513,12 +511,6 @@ public class CitizenData implements ICitizenData
     }
 
     @Override
-    public double getHeightModifier()
-    {
-        return heightModifier;
-    }
-
-    @Override
     public int getId()
     {
         return id;
@@ -543,7 +535,7 @@ public class CitizenData implements ICitizenData
             levelCap = Math.max(5, levelCap);
         }
         citizenSkillHandler.init(levelCap);
-        initHeight();
+
         markDirty(0);
     }
 
@@ -622,7 +614,17 @@ public class CitizenData implements ICitizenData
 
             if (!ItemStackUtils.isEmpty(stack))
             {
-                citizen.getAttributes().addTransientAttributeModifiers(stack.getAttributeModifiers(slot));
+                stack.forEachModifier(slot, (attributeHolder, modifier) -> {
+                    AttributeInstance attributeinstance = citizen.getAttributes().getInstance(attributeHolder);
+                    if (attributeinstance != null) {
+                        attributeinstance.removeModifier(modifier.id());
+                        attributeinstance.addTransientModifier(modifier);
+                    }
+
+                    if (citizen.level() instanceof ServerLevel serverlevel) {
+                        EnchantmentHelper.runLocationChangedEffects(serverlevel, stack, citizen, slot);
+                    }
+                });
             }
         }
     }
@@ -936,7 +938,7 @@ public class CitizenData implements ICitizenData
         if (getEntity().isPresent())
         {
             final Entity entity = getEntity().get();
-            if (entity.isAlive() && WorldUtil.isEntityBlockLoaded(entity.level, entity.blockPosition()))
+            if (entity.isAlive() && WorldUtil.isEntityBlockLoaded(entity.level(), entity.blockPosition()))
             {
                 return;
             }
@@ -1050,7 +1052,7 @@ public class CitizenData implements ICitizenData
     }
 
     @Override
-    public void serializeViewNetworkData(@NotNull final FriendlyByteBuf buf)
+    public void serializeViewNetworkData(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeUtf(name);
         buf.writeBoolean(female);
@@ -1083,7 +1085,7 @@ public class CitizenData implements ICitizenData
         buf.writeInt(colony.getID());
 
         final CompoundTag compound = new CompoundTag();
-        inventory.write(compound);
+        inventory.write(RegistryCompat.access(buf), compound);
         buf.writeNbt(compound);
         buf.writeBlockPos(lastPosition);
 
@@ -1094,7 +1096,7 @@ public class CitizenData implements ICitizenData
             buf.writeInt(subInteractions.size());
             for (final IInteractionResponseHandler interactionHandler : subInteractions)
             {
-                buf.writeNbt(interactionHandler.serializeNBT());
+                buf.writeNbt(interactionHandler.serializeNBT(RegistryCompat.access(buf)));
             }
         }
         else
@@ -1103,7 +1105,7 @@ public class CitizenData implements ICitizenData
         }
 
         final CompoundTag happinessCompound = new CompoundTag();
-        citizenHappinessHandler.write(happinessCompound, false);
+        citizenHappinessHandler.write(RegistryCompat.access(buf), happinessCompound, false);
         buf.writeNbt(happinessCompound);
 
         buf.writeInt(status != null ? status.getId() : -1);
@@ -1143,15 +1145,15 @@ public class CitizenData implements ICitizenData
         buf.writeUtf(parents.getB());
 
         buf.writeInt(availableQuests.size());
-        for (final ResourceLocation av : availableQuests)
+        for (final Identifier av : availableQuests)
         {
-            buf.writeResourceLocation(av);
+            buf.writeIdentifier(av);
         }
 
         buf.writeInt(participatingQuests.size());
-        for (final ResourceLocation av : participatingQuests)
+        for (final Identifier av : participatingQuests)
         {
-            buf.writeResourceLocation(av);
+            buf.writeIdentifier(av);
         }
 
         if (textureUUID == null)
@@ -1164,7 +1166,6 @@ public class CitizenData implements ICitizenData
             buf.writeUUID(textureUUID);
         }
         buf.writeBoolean(citizenDiseaseHandler.isSick());
-        buf.writeDouble(heightModifier);
     }
 
     @Override
@@ -1326,7 +1327,7 @@ public class CitizenData implements ICitizenData
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag nbtTagCompound = new CompoundTag();
 
@@ -1342,7 +1343,7 @@ public class CitizenData implements ICitizenData
 
         nbtTagCompound.put(TAG_NEW_SKILLS, citizenSkillHandler.write());
 
-        BlockPosUtil.write(nbtTagCompound, TAG_POS, getEntity().isPresent() ? getEntity().get().blockPosition() : lastPosition);
+        BlockPosUtil.write(nbtTagCompound, com.minecolonies.api.util.constant.NbtTagConstants.TAG_POS, getEntity().isPresent() ? getEntity().get().blockPosition() : lastPosition);
         if (nextRespawnPos != null)
         {
             BlockPosUtil.write(nbtTagCompound, TAG_RESPAWN_POS, nextRespawnPos);
@@ -1351,16 +1352,16 @@ public class CitizenData implements ICitizenData
 
         if (job != null)
         {
-            @NotNull final Tag jobCompound = job.serializeNBT();
+            @NotNull final Tag jobCompound = job.serializeNBT(provider);
             nbtTagCompound.put("job", jobCompound);
         }
 
-        citizenHappinessHandler.write(nbtTagCompound, true);
+        citizenHappinessHandler.write(provider, nbtTagCompound, true);
         citizenMournHandler.write(nbtTagCompound);
         citizenFoodHandler.write(nbtTagCompound);
         citizenDiseaseHandler.write(nbtTagCompound);
 
-        inventory.write(nbtTagCompound);
+        inventory.write(provider, nbtTagCompound);
         nbtTagCompound.putInt(TAG_HELD_ITEM_SLOT, inventory.getHeldItemSlot(InteractionHand.MAIN_HAND));
         nbtTagCompound.putInt(TAG_OFFHAND_HELD_ITEM_SLOT, inventory.getHeldItemSlot(InteractionHand.OFF_HAND));
 
@@ -1372,7 +1373,7 @@ public class CitizenData implements ICitizenData
         for (@NotNull final IInteractionResponseHandler entry : citizenChatOptions.values())
         {
             @NotNull final CompoundTag chatOptionCompound = new CompoundTag();
-            chatOptionCompound.put(TAG_CHAT_OPTION, entry.serializeNBT());
+            chatOptionCompound.put(TAG_CHAT_OPTION, entry.serializeNBT(provider));
             chatTagList.add(chatOptionCompound);
         }
 
@@ -1400,28 +1401,28 @@ public class CitizenData implements ICitizenData
         nbtTagCompound.putInt(TAG_LEISURE, this.leisureTime);
 
         @NotNull final ListTag avQuestNBT = new ListTag();
-        for (final ResourceLocation quest : availableQuests)
+        for (final Identifier quest : availableQuests)
         {
             avQuestNBT.add(StringTag.valueOf(quest.toString()));
         }
         nbtTagCompound.put(TAG_AV_QUESTS, avQuestNBT);
 
         @NotNull final ListTag partQuestNBT = new ListTag();
-        for (final ResourceLocation quest : participatingQuests)
+        for (final Identifier quest : participatingQuests)
         {
             partQuestNBT.add(StringTag.valueOf(quest.toString()));
         }
         nbtTagCompound.put(TAG_PART_QUESTS, partQuestNBT);
 
         @NotNull final ListTag finishedQuestNBT = new ListTag();
-        for (final ResourceLocation quest : finishedQuests)
+        for (final Identifier quest : finishedQuests)
         {
             finishedQuestNBT.add(StringTag.valueOf(quest.toString()));
         }
         nbtTagCompound.put(TAG_FINISHED_AV_QUESTS, finishedQuestNBT);
 
         @NotNull final ListTag finishedPartQuestNBT = new ListTag();
-        for (final ResourceLocation quest : finishedQuestParticipation)
+        for (final Identifier quest : finishedQuestParticipation)
         {
             finishedPartQuestNBT.add(StringTag.valueOf(quest.toString()));
         }
@@ -1429,25 +1430,23 @@ public class CitizenData implements ICitizenData
 
         if (textureUUID != null)
         {
-            nbtTagCompound.putUUID(TAG_TEXTURE_UUID, textureUUID);
+            nbtTagCompound.store(TAG_TEXTURE_UUID, net.minecraft.core.UUIDUtil.CODEC, textureUUID);
         }
-
-        nbtTagCompound.putDouble(TAG_HEIGHT, heightModifier);
         return nbtTagCompound;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag nbtTagCompound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbtTagCompound)
     {
-        name = nbtTagCompound.getString(TAG_NAME);
-        female = nbtTagCompound.getBoolean(TAG_FEMALE);
-        paused = nbtTagCompound.getBoolean(TAG_PAUSED);
-        isChild = nbtTagCompound.getBoolean(TAG_CHILD);
-        textureId = nbtTagCompound.getInt(TAG_TEXTURE);
+        name = nbtTagCompound.getStringOr(TAG_NAME, "");
+        female = nbtTagCompound.getBooleanOr(TAG_FEMALE, false);
+        paused = nbtTagCompound.getBooleanOr(TAG_PAUSED, false);
+        isChild = nbtTagCompound.getBooleanOr(TAG_CHILD, false);
+        textureId = nbtTagCompound.getIntOr(TAG_TEXTURE, 0);
 
         if (nbtTagCompound.contains(TAG_SUFFIX))
         {
-            textureSuffix = nbtTagCompound.getString(TAG_SUFFIX);
+            textureSuffix = nbtTagCompound.getStringOr(TAG_SUFFIX, "");
         }
         else
         {
@@ -1456,34 +1455,34 @@ public class CitizenData implements ICitizenData
 
         if (nbtTagCompound.contains(TAG_SOUND_PROFILE))
         {
-            voiceProfile = nbtTagCompound.getInt(TAG_SOUND_PROFILE);
+            voiceProfile = nbtTagCompound.getIntOr(TAG_SOUND_PROFILE, 0);
         }
         else
         {
             voiceProfile = random.nextInt(NUM_SOUND_PROFILES);
         }
 
-        lastPosition = BlockPosUtil.read(nbtTagCompound, TAG_POS);
+        lastPosition = BlockPosUtil.read(nbtTagCompound, com.minecolonies.api.util.constant.NbtTagConstants.TAG_POS);
 
         if (nbtTagCompound.contains(TAG_RESPAWN_POS))
         {
             nextRespawnPos = BlockPosUtil.read(nbtTagCompound, TAG_RESPAWN_POS);
         }
 
-        citizenSkillHandler.read(nbtTagCompound.getCompound(TAG_NEW_SKILLS));
+        citizenSkillHandler.read(nbtTagCompound.getCompoundOrEmpty(TAG_NEW_SKILLS));
 
-        saturation = nbtTagCompound.getDouble(TAG_SATURATION);
+        saturation = nbtTagCompound.getDoubleOr(TAG_SATURATION, 0.0D);
 
         if (nbtTagCompound.contains("job"))
         {
-            setJob(IJobDataManager.getInstance().createFrom(this, nbtTagCompound.getCompound("job")), true);
+            setJob(IJobDataManager.getInstance().createFrom(this, nbtTagCompound.getCompoundOrEmpty("job"), provider), true);
         }
 
         if (nbtTagCompound.contains(TAG_INVENTORY))
         {
-            this.inventory.read(nbtTagCompound);
-            this.inventory.setHeldItem(InteractionHand.MAIN_HAND, nbtTagCompound.getInt(TAG_HELD_ITEM_SLOT));
-            this.inventory.setHeldItem(InteractionHand.OFF_HAND, nbtTagCompound.getInt(TAG_OFFHAND_HELD_ITEM_SLOT));
+            this.inventory.read(provider, nbtTagCompound);
+            this.inventory.setHeldItem(InteractionHand.MAIN_HAND, nbtTagCompound.getIntOr(TAG_HELD_ITEM_SLOT, 0));
+            this.inventory.setHeldItem(InteractionHand.OFF_HAND, nbtTagCompound.getIntOr(TAG_OFFHAND_HELD_ITEM_SLOT, 0));
         }
 
         if (name.isEmpty())
@@ -1494,18 +1493,18 @@ public class CitizenData implements ICitizenData
         if (nbtTagCompound.contains(TAG_ASLEEP))
         {
             bedPos = BlockPosUtil.read(nbtTagCompound, TAG_BEDS);
-            isAsleep = nbtTagCompound.getBoolean(TAG_ASLEEP);
+            isAsleep = nbtTagCompound.getBooleanOr(TAG_ASLEEP, false);
         }
 
         if (nbtTagCompound.contains(TAG_JUST_ATE))
         {
-            justAte = nbtTagCompound.getBoolean(TAG_JUST_ATE);
+            justAte = nbtTagCompound.getBooleanOr(TAG_JUST_ATE, false);
         }
 
         //  Citizen chat options.
         if (nbtTagCompound.contains(TAG_CHAT_OPTIONS))
         {
-            final ListTag handlerTagList = nbtTagCompound.getList(TAG_CHAT_OPTIONS, Tag.TAG_COMPOUND);
+            final ListTag handlerTagList = nbtTagCompound.getListOrEmpty(TAG_CHAT_OPTIONS);
             for (int i = 0; i < handlerTagList.size(); ++i)
             {
                 try
@@ -1513,7 +1512,7 @@ public class CitizenData implements ICitizenData
                     final ServerCitizenInteraction handler =
                         (ServerCitizenInteraction) MinecoloniesAPIProxy.getInstance()
                             .getInteractionResponseHandlerDataManager()
-                            .createFrom(this, handlerTagList.getCompound(i).getCompound(TAG_CHAT_OPTION));
+                            .createFrom(provider, this, handlerTagList.getCompoundOrEmpty(i).getCompoundOrEmpty(TAG_CHAT_OPTION));
                     citizenChatOptions.put(handler.getId(), handler);
                 }
                 catch (final Exception ex)
@@ -1523,7 +1522,7 @@ public class CitizenData implements ICitizenData
             }
         }
 
-        this.citizenHappinessHandler.read(nbtTagCompound, true);
+        this.citizenHappinessHandler.read(provider, nbtTagCompound, true);
         this.citizenMournHandler.read(nbtTagCompound);
         this.citizenFoodHandler.read(nbtTagCompound);
         citizenDiseaseHandler.read(nbtTagCompound);
@@ -1532,12 +1531,12 @@ public class CitizenData implements ICitizenData
         {
             citizenSkillHandler.init((int) citizenHappinessHandler.getHappiness(getColony(), this));
             final Map<String, Integer> levels = new HashMap<>();
-            final ListTag levelTagList = nbtTagCompound.getList(TAG_LEVEL_MAP, Tag.TAG_COMPOUND);
+            final ListTag levelTagList = nbtTagCompound.getListOrEmpty(TAG_LEVEL_MAP);
             for (int i = 0; i < levelTagList.size(); ++i)
             {
-                final CompoundTag levelExperienceAtJob = levelTagList.getCompound(i);
-                final String jobName = levelExperienceAtJob.getString(TAG_NAME);
-                final int level = Math.min(levelExperienceAtJob.getInt(TAG_LEVEL), MAX_CITIZEN_LEVEL);
+                final CompoundTag levelExperienceAtJob = levelTagList.getCompoundOrEmpty(i);
+                final String jobName = levelExperienceAtJob.getStringOr(TAG_NAME, "");
+                final int level = Math.min(levelExperienceAtJob.getIntOr(TAG_LEVEL, 0), MAX_CITIZEN_LEVEL);
                 levels.put(jobName, level);
             }
 
@@ -1553,75 +1552,61 @@ public class CitizenData implements ICitizenData
 
         if (nbtTagCompound.contains(TAG_JOB_STATUS))
         {
-            this.jobStatus = JobStatus.values()[nbtTagCompound.getInt(TAG_JOB_STATUS)];
+            this.jobStatus = JobStatus.values()[nbtTagCompound.getIntOr(TAG_JOB_STATUS, 0)];
         }
-        else if (nbtTagCompound.getBoolean(TAG_IDLE))
+        else if (nbtTagCompound.getBooleanOr(TAG_IDLE, false))
         {
             this.jobStatus = JobStatus.STUCK;
         }
 
-        final String parentA = nbtTagCompound.getString(TAG_PARENT_A);
-        final String parentB = nbtTagCompound.getString(TAG_PARENT_B);
+        final String parentA = nbtTagCompound.getStringOr(TAG_PARENT_A, "");
+        final String parentB = nbtTagCompound.getStringOr(TAG_PARENT_B, "");
 
         this.parents = new Tuple<>(parentA, parentB);
-        @NotNull final ListTag siblingsNBT = nbtTagCompound.getList(TAG_SIBLINGS, Tag.TAG_INT);
+        @NotNull final ListTag siblingsNBT = nbtTagCompound.getListOrEmpty(TAG_SIBLINGS);
         for (int i = 0; i < siblingsNBT.size(); i++)
         {
-            siblings.add(siblingsNBT.getInt(i));
+            siblings.add(siblingsNBT.getIntOr(i, 0));
         }
 
-        @NotNull final ListTag childrenNBT = nbtTagCompound.getList(TAG_CHILDREN, Tag.TAG_INT);
+        @NotNull final ListTag childrenNBT = nbtTagCompound.getListOrEmpty(TAG_CHILDREN);
         for (int i = 0; i < childrenNBT.size(); i++)
         {
-            children.add(childrenNBT.getInt(i));
+            children.add(childrenNBT.getIntOr(i, 0));
         }
 
-        partner = nbtTagCompound.getInt(TAG_PARTNER);
-        this.isWorking = nbtTagCompound.getBoolean(TAG_ACTIVE);
-        this.leisureTime = nbtTagCompound.getInt(TAG_LEISURE);
+        partner = nbtTagCompound.getIntOr(TAG_PARTNER, 0);
+        this.isWorking = nbtTagCompound.getBooleanOr(TAG_ACTIVE, false);
+        this.leisureTime = nbtTagCompound.getIntOr(TAG_LEISURE, 0);
 
-        @NotNull final ListTag availQuestNbt = nbtTagCompound.getList(TAG_AV_QUESTS, TAG_STRING);
+        @NotNull final ListTag availQuestNbt = nbtTagCompound.getListOrEmpty(TAG_AV_QUESTS);
         for (int i = 0; i < availQuestNbt.size(); i++)
         {
-            availableQuests.add(new ResourceLocation(availQuestNbt.getString(i)));
+            availableQuests.add(Identifier.parse(availQuestNbt.getStringOr(i, "")));
         }
 
-        @NotNull final ListTag partQuestsNbt = nbtTagCompound.getList(TAG_PART_QUESTS, TAG_STRING);
+        @NotNull final ListTag partQuestsNbt = nbtTagCompound.getListOrEmpty(TAG_PART_QUESTS);
         for (int i = 0; i < partQuestsNbt.size(); i++)
         {
-            participatingQuests.add(new ResourceLocation(partQuestsNbt.getString(i)));
+            participatingQuests.add(Identifier.parse(partQuestsNbt.getStringOr(i, "")));
         }
 
-        @NotNull final ListTag finQuestNbt = nbtTagCompound.getList(TAG_FINISHED_AV_QUESTS, TAG_STRING);
+        @NotNull final ListTag finQuestNbt = nbtTagCompound.getListOrEmpty(TAG_FINISHED_AV_QUESTS);
         for (int i = 0; i < finQuestNbt.size(); i++)
         {
-            finishedQuests.add(new ResourceLocation(finQuestNbt.getString(i)));
+            finishedQuests.add(Identifier.parse(finQuestNbt.getStringOr(i, "")));
         }
 
-        @NotNull final ListTag finPartQuestsNbt = nbtTagCompound.getList(TAG_FINISHED_PART_QUESTS, TAG_STRING);
+        @NotNull final ListTag finPartQuestsNbt = nbtTagCompound.getListOrEmpty(TAG_FINISHED_PART_QUESTS);
         for (int i = 0; i < finPartQuestsNbt.size(); i++)
         {
-            finishedQuestParticipation.add(new ResourceLocation(finPartQuestsNbt.getString(i)));
+            finishedQuestParticipation.add(Identifier.parse(finPartQuestsNbt.getStringOr(i, "")));
         }
 
         if (nbtTagCompound.contains(TAG_TEXTURE_UUID))
         {
-            this.textureUUID = nbtTagCompound.getUUID(TAG_TEXTURE_UUID);
+            this.textureUUID = nbtTagCompound.read(TAG_TEXTURE_UUID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         }
-
-        if (nbtTagCompound.contains(TAG_HEIGHT))
-        {
-            this.heightModifier = nbtTagCompound.getDouble(TAG_HEIGHT);
-        }
-        else
-        {
-            initHeight();
-        }
-    }
-
-    private void initHeight()
-    {
-        this.setHeightModifier(1 + MathUtils.RANDOM.nextGaussian() * 0.05);
     }
 
     @Override
@@ -1818,12 +1803,6 @@ public class CitizenData implements ICitizenData
     }
 
     @Override
-    public void setHeightModifier(final double heightModifier)
-    {
-        this.heightModifier = Mth.clamp(heightModifier, 0.85, 1.15);
-    }
-
-    @Override
     public boolean isRequestAsync(@NotNull final IToken<?> token)
     {
         if (job != null)
@@ -1872,10 +1851,10 @@ public class CitizenData implements ICitizenData
      * @param nbt    nbt compound to read from
      * @return new CitizenData
      */
-    public static CitizenData loadFromNBT(final IColony colony, final CompoundTag nbt)
+    public static CitizenData loadFromNBT(final IColony colony, final CompoundTag nbt, @NotNull final HolderLookup.Provider provider)
     {
-        final CitizenData data = new CitizenData(nbt.getInt(TAG_ID), colony);
-        data.deserializeNBT(nbt);
+        final CitizenData data = new CitizenData(nbt.getIntOr(TAG_ID, 0), colony);
+        data.deserializeNBT(provider, nbt);
         return data;
     }
 
@@ -1898,13 +1877,13 @@ public class CitizenData implements ICitizenData
 
             final AttributeModifier speedModifier = new AttributeModifier(RESEARCH_BONUS_MULTIPLIER,
                 colony.getResearchManager().getResearchEffects().getEffectStrength(WALKING),
-                AttributeModifier.Operation.MULTIPLY_TOTAL);
+                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
             AttributeModifierUtils.addModifier(citizen, speedModifier, Attributes.MOVEMENT_SPEED);
 
             final AttributeModifier healthModLevel =
-                new AttributeModifier(HEALTH_BOOST.toString(),
+                new AttributeModifier(HEALTH_BOOST,
                     colony.getResearchManager().getResearchEffects().getEffectStrength(HEALTH_BOOST),
-                    AttributeModifier.Operation.ADDITION);
+                    AttributeModifier.Operation.ADD_VALUE);
             AttributeModifierUtils.addHealthModifier(citizen, healthModLevel);
 
             if (getColony().getResearchManager().getResearchEffects().getEffectStrength(MORE_AIR) > 0)
@@ -1924,15 +1903,15 @@ public class CitizenData implements ICitizenData
 
         if (job != null && job.getWorkBuilding() != null && !job.getWorkBuilding().isGuardBuildingNear() && !WorldUtil.isPeaceful(colony.getWorld()))
         {
-            triggerInteraction(new StandardInteraction(Component.translatable(CITIZEN_NOT_GUARD_NEAR_WORK),
-                Component.translatable(CITIZEN_NOT_GUARD_NEAR_WORK),
+            triggerInteraction(new StandardInteraction(Component.translatableEscape(CITIZEN_NOT_GUARD_NEAR_WORK),
+                Component.translatableEscape(CITIZEN_NOT_GUARD_NEAR_WORK),
                 ChatPriority.CHITCHAT));
         }
 
         if (homeBuilding != null && !homeBuilding.isGuardBuildingNear() && !WorldUtil.isPeaceful(colony.getWorld()))
         {
-            triggerInteraction(new StandardInteraction(Component.translatable(CITIZEN_NOT_GUARD_NEAR_HOME),
-                Component.translatable(CITIZEN_NOT_GUARD_NEAR_HOME),
+            triggerInteraction(new StandardInteraction(Component.translatableEscape(CITIZEN_NOT_GUARD_NEAR_HOME),
+                Component.translatableEscape(CITIZEN_NOT_GUARD_NEAR_HOME),
                 ChatPriority.CHITCHAT));
         }
     }
@@ -1952,9 +1931,9 @@ public class CitizenData implements ICitizenData
         }
         else
         {
-            int slotBadFood = InventoryUtils.getMatchingSlot(inventory,
+            int slotBadFood = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(inventory,
                 stack -> FoodUtils.canEat(stack, getHomeBuilding(), getWorkBuilding()));
-            int slotGoodFood = InventoryUtils.getMatchingSlot(inventory,
+            int slotGoodFood = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(inventory,
                 stack -> FoodUtils.canEat(stack, getHomeBuilding(), getWorkBuilding()));
             return slotBadFood != -1 && slotGoodFood == -1;
         }
@@ -2086,20 +2065,20 @@ public class CitizenData implements ICitizenData
     }
 
     @Override
-    public void onQuestDeletion(final ResourceLocation questId)
+    public void onQuestDeletion(final Identifier questId)
     {
         this.availableQuests.remove(questId);
         this.participatingQuests.remove(questId);
     }
 
     @Override
-    public boolean isParticipantOfQuest(final ResourceLocation questId)
+    public boolean isParticipantOfQuest(final Identifier questId)
     {
         return this.availableQuests.contains(questId) || this.participatingQuests.contains(questId);
     }
 
     @Override
-    public void onQuestCompletion(final ResourceLocation questId)
+    public void onQuestCompletion(final Identifier questId)
     {
         if (this.availableQuests.contains(questId))
         {
@@ -2134,7 +2113,7 @@ public class CitizenData implements ICitizenData
     {
         if (uuid == null)
         {
-            uuid = UUID.nameUUIDFromBytes((getId() + ":" + getColony().getID() + ":" + getColony().getDimension().location()).getBytes());
+            uuid = UUID.nameUUIDFromBytes((getId() + ":" + getColony().getID() + ":" + getColony().getDimension().identifier()).getBytes());
         }
         return uuid;
     }

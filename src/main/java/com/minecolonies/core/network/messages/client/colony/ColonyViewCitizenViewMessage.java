@@ -1,41 +1,38 @@
 package com.minecolonies.core.network.messages.client.colony;
 
+import com.ldtteam.shim.util.RegistryCompat;
+import com.ldtteam.common.network.AbstractClientPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColonyManager;
-import com.minecolonies.api.network.IMessage;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.Colony;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Add or Update a ColonyView on the client.
  */
-public class ColonyViewCitizenViewMessage implements IMessage
+public class ColonyViewCitizenViewMessage extends AbstractClientPlayMessage
 {
-    private int          colonyId;
-    private int          citizenId;
-    private FriendlyByteBuf citizenBuffer;
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forClient(Constants.MOD_ID, "colony_view_citizen_view", ColonyViewCitizenViewMessage::new);
+
+    private final int          colonyId;
+    private final int          citizenId;
+    private final RegistryFriendlyByteBuf citizenBuffer;
 
     /**
      * The dimension the citizen is in.
      */
-    private ResourceKey<Level> dimension;
-
-    /**
-     * Empty constructor used when registering the
-     */
-    public ColonyViewCitizenViewMessage()
-    {
-        super();
-    }
+    private final ResourceKey<Level> dimension;
 
     /**
      * Updates a {@link com.minecolonies.core.colony.CitizenDataView} of the citizens.
@@ -45,44 +42,39 @@ public class ColonyViewCitizenViewMessage implements IMessage
      */
     public ColonyViewCitizenViewMessage(@NotNull final Colony colony, @NotNull final ICitizenData citizen)
     {
-        super();
+        super(TYPE);
         this.colonyId = colony.getID();
         this.citizenId = citizen.getId();
-        this.citizenBuffer = new FriendlyByteBuf(Unpooled.buffer());
+        this.citizenBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.buffer()), colony.getWorld().registryAccess());
         this.dimension = citizen.getColony().getDimension();
         citizen.serializeViewNetworkData(citizenBuffer);
     }
 
-    @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected ColonyViewCitizenViewMessage(@NotNull final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
         colonyId = buf.readInt();
         citizenId = buf.readInt();
-        dimension = ResourceKey.create(Registries.DIMENSION, new ResourceLocation(buf.readUtf(32767)));
-        this.citizenBuffer = new FriendlyByteBuf(buf.retain());
+        dimension = ResourceKey.create(Registries.DIMENSION, Identifier.parse(buf.readUtf(32767)));
+        this.citizenBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
         citizenBuffer.resetReaderIndex();
         buf.writeInt(colonyId);
         buf.writeInt(citizenId);
-        buf.writeUtf(dimension.location().toString());
-        buf.writeBytes(citizenBuffer);
-    }
+        buf.writeUtf(dimension.identifier().toString());
 
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.CLIENT;
+        int len = citizenBuffer.readableBytes();
+        buf.writeVarInt(len);
+        buf.writeBytes(citizenBuffer, citizenBuffer.readerIndex(), len);
     }
 
     @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
+    protected void onExecute(final IPayloadContext ctxIn, final Player player)
     {
         IColonyManager.getInstance().handleColonyViewCitizensMessage(colonyId, citizenId, citizenBuffer, dimension);
-        citizenBuffer.release();
     }
 }

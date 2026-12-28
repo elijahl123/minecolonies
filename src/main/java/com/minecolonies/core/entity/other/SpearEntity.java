@@ -1,27 +1,25 @@
 package com.minecolonies.core.entity.other;
 
-import com.minecolonies.api.entity.mobs.ICustomAttackSound;
 import com.minecolonies.api.entity.ModEntities;
+import com.minecolonies.api.entity.mobs.ICustomAttackSound;
 import com.minecolonies.api.items.ModItems;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.network.NetworkHooks;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -69,7 +67,6 @@ public class SpearEntity extends ThrownTrident implements ICustomAttackSound
     public SpearEntity(EntityType<? extends ThrownTrident> type, Level world)
     {
         super(type, world);
-        getAddEntityPacket();
     }
 
     public SpearEntity(Level world, LivingEntity thrower, ItemStack thrownWeapon)
@@ -79,13 +76,6 @@ public class SpearEntity extends ThrownTrident implements ICustomAttackSound
         this.setOwner(thrower);
         this.setPos(thrower.getX(), thrower.getEyeY() - 0.1, thrower.getZ());
         this.shootFromRotation(thrower, thrower.getXRot(), thrower.getYRot(), 0.0F, 2.5F, 1.0F);
-        getAddEntityPacket();
-    }
-
-    @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket()
-    {
-        return NetworkHooks.getEntitySpawningPacket(this);
     }
 
     @NotNull
@@ -102,35 +92,39 @@ public class SpearEntity extends ThrownTrident implements ICustomAttackSound
         return this.dealtDamage ? null : super.findHitEntity(startVec, endVec);
     }
 
+    @Override
     protected void onHitEntity(EntityHitResult result)
     {
         Entity targetEntity = result.getEntity();
+        Entity ownerEntity = this.getOwner();
+
         float damageAmount = BASE_DAMAGE;
+        DamageSource damageSource = this.level().damageSources().source(SPEAR, this, ownerEntity == null ? this : ownerEntity);
         if (targetEntity instanceof LivingEntity)
         {
-            damageAmount += EnchantmentHelper.getDamageBonus(this.weapon, ((LivingEntity) targetEntity).getMobType());
+            if (this.level() instanceof ServerLevel serverlevel)
+            {
+                damageAmount += EnchantmentHelper.modifyDamage(serverlevel, this.weapon, targetEntity, damageSource, damageAmount);
+            }
         }
 
-        Entity ownerEntity = this.getOwner();
-        DamageSource damageSource = this.level.damageSources().source(SPEAR, this, ownerEntity == null ? this : ownerEntity);
         this.dealtDamage = true;
-        if (targetEntity.hurt(damageSource, damageAmount))
+        if (targetEntity.hurtOrSimulate(damageSource, damageAmount))
         {
-            if (targetEntity.getType() == EntityType.ENDERMAN)
+            if (targetEntity.getType() == net.minecraft.world.entity.EntityTypes.ENDERMAN)
             {
                 return;
             }
 
-            if (targetEntity instanceof LivingEntity)
+            if (this.level() instanceof ServerLevel serverlevel)
             {
-                LivingEntity livingEntity = (LivingEntity) targetEntity;
-                if (ownerEntity instanceof LivingEntity)
-                {
-                    EnchantmentHelper.doPostHurtEffects(livingEntity, ownerEntity);
-                    EnchantmentHelper.doPostDamageEffects((LivingEntity) ownerEntity, livingEntity);
-                }
+                EnchantmentHelper.doPostAttackEffectsWithItemSource(serverlevel, targetEntity, damageSource, this.getWeaponItem());
+            }
 
-                this.doPostHurtEffects(livingEntity);
+            if (targetEntity instanceof LivingEntity livingentity)
+            {
+                this.doKnockback(livingentity, damageSource);
+                this.doPostHurtEffects(livingentity);
             }
         }
 
@@ -146,24 +140,28 @@ public class SpearEntity extends ThrownTrident implements ICustomAttackSound
     }
 
     @Override
-    public void readAdditionalSaveData(@NotNull CompoundTag nbt)
+    public void readAdditionalSaveData(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.readAdditionalSaveData(nbt);
-        if (nbt.contains(NBT_WEAPON, 10))
-        {
-            this.weapon = ItemStack.of(nbt.getCompound(NBT_WEAPON));
+        super.readAdditionalSaveData(valueInput);
+        final CompoundTag nbt = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+
+        this.dealtDamage = nbt.getBooleanOr(NBT_DEALT_DAMAGE, false);
         }
 
-        this.dealtDamage = nbt.getBoolean(NBT_DEALT_DAMAGE);
+    @Override
+    public void addAdditionalSaveData(final net.minecraft.world.level.storage.ValueOutput valueOutput)
+    {
+        super.addAdditionalSaveData(valueOutput);
+        final CompoundTag nbt = new CompoundTag();
+        addAdditionalSaveDataTag(nbt);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, nbt);
     }
 
-    @Override
-    public void addAdditionalSaveData(@NotNull CompoundTag nbt)
+    private void addAdditionalSaveDataTag(final CompoundTag nbt)
     {
-        super.addAdditionalSaveData(nbt);
-        nbt.put(NBT_WEAPON, this.weapon.save(new CompoundTag()));
+
         nbt.putBoolean(NBT_DEALT_DAMAGE, this.dealtDamage);
-    }
+        }
 
     /**
      * Remove spear after certain time alive.
@@ -201,27 +199,26 @@ public class SpearEntity extends ThrownTrident implements ICustomAttackSound
         return 0.9F;
     }
 
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean shouldRender(double x, double y, double z)
     {
         return true;
     }
 
-
     @Override
     public SoundEvent getAttackSound()
     {
-        return SoundEvents.TRIDENT_THROW;
+        return SoundEvents.TRIDENT_THROW.value();
     }
 
     @Override
-    public boolean save(@NotNull CompoundTag nbt)
+    public boolean save(final net.minecraft.world.level.storage.ValueOutput output)
     {
         return false;
     }
 
     @Override
-    public void load(@NotNull CompoundTag nbt)
+    public void load(final net.minecraft.world.level.storage.ValueInput input)
     {
         discard();
     }

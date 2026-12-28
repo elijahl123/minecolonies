@@ -116,8 +116,6 @@ public final class TranslationConstants
     @NonNls
     public static final String COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_TOWERMISSING                = "com.minecolonies.coremod.item.bannerrallyguards.gui.towermissing";
     @NonNls
-    public static final String COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_UNSTAFFED                   = "com.minecolonies.coremod.item.bannerrallyguards.gui.unstaffed";
-    @NonNls
     public static final String COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_RALLY                       = "com.minecolonies.coremod.item.bannerrallyguards.gui.rally";
     @NonNls
     public static final String COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_DISMISS                     = "com.minecolonies.coremod.item.bannerrallyguards.gui.dismiss";
@@ -419,11 +417,13 @@ public final class TranslationConstants
     @NonNls
     public static final String CROP_TOOLTIP_HOE = "com.minecolonies.core.item.crop.tooltip.hoe";
     @NonNls
+    public static final String FOOD_TOOLTIP                                                         = "com.minecolonies.core.item.food.tooltip.";
+    @NonNls
     public static final String TIER_TOOLTIP                                                         = "com.minecolonies.core.item.food.tooltip.tier.";
     @NonNls
     public static final String BIOME_TOOLTIP                                                        = "com.minecolonies.core.item.crop.tooltip.biome";
     @NonNls
-    public static final String CROP_CLIMATE = "com.minecolonies.core.tag.crop.biome";
+    public static final String CROP_CLIMATE                                       = "com.minecolonies.core.tag.crop.biome";
     @NonNls
     public static final String BP_NO_PERM                                         = "com.minecolonies.coremod.placement.noperm";
     @NonNls

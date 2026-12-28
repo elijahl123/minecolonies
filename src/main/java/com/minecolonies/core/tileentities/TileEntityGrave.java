@@ -1,5 +1,7 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.blocks.AbstractBlockMinecoloniesGrave;
 import com.minecolonies.api.blocks.types.GraveType;
 import com.minecolonies.api.colony.GraveData;
@@ -13,11 +15,14 @@ import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.WorldUtil;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -25,7 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.ItemStackHandler;
+import com.ldtteam.shim.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -38,7 +43,7 @@ import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_DECAY_TIMER
 /**
  * Tile entity for the graves.
  */
-public class TileEntityGrave extends AbstractTileEntityGrave
+public class TileEntityGrave extends AbstractTileEntityGrave implements Clearable
 {
     /**
      * The content of the chest.
@@ -73,7 +78,7 @@ public class TileEntityGrave extends AbstractTileEntityGrave
     @Override
     public void updateItemStorage()
     {
-        if (level != null && !level.isClientSide)
+        if (level != null && !level.isClientSide())
         {
             final boolean empty = content.isEmpty();
             updateContent();
@@ -138,25 +143,37 @@ public class TileEntityGrave extends AbstractTileEntityGrave
     }
 
     @Override
-    public void load(final CompoundTag compound)
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.load(compound);
+        super.loadAdditional(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
-        decay_timer         = compound.contains(TAG_DECAY_TIMER) ? compound.getInt(TAG_DECAY_TIMER) : DEFAULT_DECAY_TIMER;
-        decayed             = compound.contains(TAG_DECAYED) ? compound.getBoolean(TAG_DECAYED) :false;
+
+        decay_timer         = compound.contains(TAG_DECAY_TIMER) ? compound.getIntOr(TAG_DECAY_TIMER, 0) : DEFAULT_DECAY_TIMER;
+        decayed             = compound.contains(TAG_DECAYED) ? compound.getBooleanOr(TAG_DECAYED, false) :false;
 
         if (compound.contains(TAG_GRAVE_DATA))
         {
             graveData = new GraveData();
-            graveData.read(compound.getCompound(TAG_GRAVE_DATA));
+            graveData.read(compound.getCompoundOrEmpty(TAG_GRAVE_DATA));
         }
         else graveData = null;
-    }
+        }
 
     @Override
-    public void saveAdditional(final CompoundTag compound)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compound, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
+    }
+
+    private void saveAdditionalTag(final CompoundTag compound, final HolderLookup.Provider provider)
+    {
+
 
         compound.putInt(TAG_DECAY_TIMER, decay_timer);
         compound.putBoolean(TAG_DECAYED, decayed);
@@ -165,7 +182,7 @@ public class TileEntityGrave extends AbstractTileEntityGrave
         {
             compound.put(TAG_GRAVE_DATA, graveData.write());
         }
-    }
+        }
 
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket()
@@ -175,22 +192,12 @@ public class TileEntityGrave extends AbstractTileEntityGrave
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
-        return this.saveWithId();
+        return this.saveWithoutMetadata(provider);
     }
 
-    @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
-    {
-        this.load(packet.getTag());
-    }
 
-    @Override
-    public void handleUpdateTag(final CompoundTag tag)
-    {
-        this.load(tag);
-    }
 
     @Override
     public void setChanged()
@@ -205,7 +212,7 @@ public class TileEntityGrave extends AbstractTileEntityGrave
     @Override
     public AbstractContainerMenu createMenu(final int id, @NotNull final Inventory inv, @NotNull final Player player)
     {
-        final FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        final RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.buffer()), player.level().registryAccess());
         buffer.writeBlockPos(this.getBlockPos());
 
         return new ContainerGrave(id, inv, buffer);
@@ -227,7 +234,7 @@ public class TileEntityGrave extends AbstractTileEntityGrave
      **/
     public boolean onColonyTick(final double delay)
     {
-        if (this.hasLevel() && !level.isClientSide && decay_timer != -1)
+        if (this.hasLevel() && !level.isClientSide() && decay_timer != -1)
         {
             decay_timer -= delay;
             if (decay_timer <= 0)
@@ -249,4 +256,14 @@ public class TileEntityGrave extends AbstractTileEntityGrave
 
         return true;
     }
+
+    @Override
+    public void clearContent()
+    {
+        for (int i = 0; i < this.getInventory().getSlots(); i++)
+        {
+            this.getInventory().setStackInSlot(i, ItemStack.EMPTY);
+        }
+    }
+
 }

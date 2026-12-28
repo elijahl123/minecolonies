@@ -6,15 +6,14 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.core.tileentities.TileEntityRack;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.server.colony.HireSpiesMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Items;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.DESCRIPTION_BARRACKS_HIRE_SPIES;
 
@@ -57,7 +56,7 @@ public class WindowsBarracksSpies extends BOWindow implements ButtonHandler
 
     public WindowsBarracksSpies(final IBuildingView buildingView, final BlockPos buildingPos)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowbarracksspies.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowbarracksspies.xml"));
         this.buildingView = buildingView;
 
         findPaneOfTypeByID(SPIES_BUTTON_ICON, ItemIcon.class).setItem(Items.GOLD_INGOT.getDefaultInstance());
@@ -65,14 +64,14 @@ public class WindowsBarracksSpies extends BOWindow implements ButtonHandler
 
         final IItemHandler rackInv = ((TileEntityRack) buildingView.getColony().getWorld().getBlockEntity(buildingPos)).getInventory();
         final IItemHandler playerInv = new InvWrapper(Minecraft.getInstance().player.getInventory());
-        int goldCount = InventoryUtils.getItemCount(playerInv, Items.GOLD_INGOT);
-        goldCount += InventoryUtils.getItemCount(rackInv, Items.GOLD_INGOT);
+        int goldCount = InventoryUtils.getItemCountInItemHandler(playerInv, Items.GOLD_INGOT);
+        goldCount += InventoryUtils.getItemCountInItemHandler(rackInv, Items.GOLD_INGOT);
 
         if (!buildingView.getColony().isRaiding() || goldCount < GOLD_COST || buildingView.getColony().areSpiesEnabled())
         {
             findPaneOfTypeByID(BUTTON_HIRE, ButtonImage.class).disable();
         }
-        findPaneOfTypeByID(TEXT_ID, Text.class).setText(Component.translatable(DESCRIPTION_BARRACKS_HIRE_SPIES));
+        findPaneOfTypeByID(TEXT_ID, Text.class).setText(Component.translatableEscape(DESCRIPTION_BARRACKS_HIRE_SPIES));
     }
 
     @Override
@@ -88,7 +87,7 @@ public class WindowsBarracksSpies extends BOWindow implements ButtonHandler
             case BUTTON_HIRE:
             {
                 findPaneOfTypeByID(BUTTON_HIRE, ButtonImage.class).disable();
-                Network.getNetwork().sendToServer(new HireSpiesMessage(buildingView.getColony()));
+                new HireSpiesMessage(buildingView.getColony()).sendToServer();
                 this.close();
                 break;
             }

@@ -13,7 +13,8 @@ import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.BuildingStatisticsModuleView;
 import com.minecolonies.core.colony.buildings.moduleviews.MinerLevelManagementModuleView;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -41,22 +42,22 @@ public class WindowStatsModule extends AbstractModuleWindow<BuildingStatisticsMo
     /**
      * Texture of the assign button when it's on.
      */
-    private static final String TEXTURE_ASSIGN_ON_NORMAL = "minecolonies:textures/gui/builderhut/builder_button_mini_check.png";
+    private static final Identifier TEXTURE_ASSIGN_ON_NORMAL = Identifier.parse("minecolonies:textures/gui/builderhut/builder_button_mini_check.png");
 
     /**
      * Texture of the assign button when it's on and disabled.
      */
-    private static final String TEXTURE_ASSIGN_ON_DISABLED = "minecolonies:textures/gui/builderhut/builder_button_mini_disabled_check.png";
+    private static final Identifier TEXTURE_ASSIGN_ON_DISABLED = Identifier.parse("minecolonies:textures/gui/builderhut/builder_button_mini_disabled_check.png");
 
     /**
      * Texture of the assign button when it's off.
      */
-    private static final String TEXTURE_ASSIGN_OFF_NORMAL = "minecolonies:textures/gui/builderhut/builder_button_mini.png";
+    private static final Identifier TEXTURE_ASSIGN_OFF_NORMAL = Identifier.parse("minecolonies:textures/gui/builderhut/builder_button_mini.png");
 
     /**
      * Texture of the assign button when it's off and disabled.
      */
-    private static final String TEXTURE_ASSIGN_OFF_DISABLED = "minecolonies:textures/gui/builderhut/builder_button_mini_disabled.png";
+    private static final Identifier TEXTURE_ASSIGN_OFF_DISABLED = Identifier.parse("minecolonies:textures/gui/builderhut/builder_button_mini_disabled.png");
 
     static
     {
@@ -85,7 +86,7 @@ public class WindowStatsModule extends AbstractModuleWindow<BuildingStatisticsMo
      */
     public WindowStatsModule(final BuildingStatisticsModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutstatsmodule.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutstatsmodule.xml"));
         registerButton(TAG_BUTTON_HIDEZERO, this::hideZeroClicked);
     }
 
@@ -165,20 +166,11 @@ public class WindowStatsModule extends AbstractModuleWindow<BuildingStatisticsMo
                 if (id.contains(";"))
                 {
                     final String[] split = id.split(";");
-                    if (id.contains("'"))
-                    {
-                        //todo remove in 1.20.4
-                        final String[] split2 = split[1].split("'");
-                        resourceLabel.setText(Component.translatable(PARTIAL_STATS_MODIFIER_NAME + split[0], stat, Component.translatable(split2[1])));
-                    }
-                    else
-                    {
-                        resourceLabel.setText(Component.translatable(PARTIAL_STATS_MODIFIER_NAME + split[0], stat, Component.translatable(split[1])));
-                    }
+                    resourceLabel.setText(Component.translatableEscape(PARTIAL_STATS_MODIFIER_NAME + split[0], stat, Component.translatableEscape(split[1])));
                 }
                 else
                 {
-                    resourceLabel.setText(Component.translatable(PARTIAL_STATS_MODIFIER_NAME + id, stat));
+                    resourceLabel.setText(Component.translatableEscape(PARTIAL_STATS_MODIFIER_NAME + id, stat));
                 }
                 PaneBuilders.tooltipBuilder().hoverPane(resourceLabel).build().setText(resourceLabel.getText());
             }
@@ -196,9 +188,9 @@ public class WindowStatsModule extends AbstractModuleWindow<BuildingStatisticsMo
             }
 
             @Override
-            public String getLabel(final int index)
+            public MutableComponent getLabel(final int index)
             {
-                return Component.translatable((String) INTERVAL.keySet().toArray()[index]).getString();
+                return Component.translatableEscape((String) INTERVAL.keySet().toArray()[index]);
             }
         });
         intervalDropdown.setSelectedIndex(new ArrayList<>(INTERVAL.keySet()).indexOf(selectedInterval));
@@ -226,13 +218,13 @@ public class WindowStatsModule extends AbstractModuleWindow<BuildingStatisticsMo
 
         if (hideZeroStats)
         {
-            hideButton.setImage(new ResourceLocation(TEXTURE_ASSIGN_ON_NORMAL), true);
-            hideButton.setImageDisabled(new ResourceLocation(TEXTURE_ASSIGN_ON_DISABLED), true);
+            hideButton.setImage(TEXTURE_ASSIGN_ON_NORMAL);
+            hideButton.setImageDisabled(TEXTURE_ASSIGN_ON_DISABLED);
         }
         else
         {
-            hideButton.setImage(new ResourceLocation(TEXTURE_ASSIGN_OFF_NORMAL), true);
-            hideButton.setImageDisabled(new ResourceLocation(TEXTURE_ASSIGN_OFF_DISABLED), true);
+            hideButton.setImage(TEXTURE_ASSIGN_OFF_NORMAL);
+            hideButton.setImageDisabled(TEXTURE_ASSIGN_OFF_DISABLED);
         }
 
         updateStats();

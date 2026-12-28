@@ -11,7 +11,6 @@ import com.minecolonies.api.colony.workorders.IWorkOrder;
 import com.minecolonies.api.colony.workorders.IWorkOrderView;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.BuildingResourcesModuleView;
 import com.minecolonies.core.colony.buildings.moduleviews.SettingsModuleView;
@@ -21,7 +20,7 @@ import com.minecolonies.core.network.messages.server.colony.WorkOrderChangeMessa
 import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderSelectWorkOrderMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -67,7 +66,7 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
      */
     public WorkOrderModuleWindow(final WorkOrderListModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutworkorders.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutworkorders.xml"));
         registerButton(WORK_ORDER_SELECT, this::selectWorkOrder);
     }
 
@@ -196,7 +195,7 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
           .build();
         workOrderTextPanel.setText(order.getDisplayName());
         rowPane.findPaneOfTypeByID(WORK_ORDER_POS, Text.class)
-          .setText(Component.translatable("com.minecolonies.coremod.gui.blocks.distance", BlockPosUtil.getDistance2D(order.getLocation(), buildingView.getPosition())));
+          .setText(Component.translatableEscape("com.minecolonies.coremod.gui.blocks.distance", BlockPosUtil.getDistance2D(order.getLocation(), buildingView.getPosition())));
 
         if (buildingView.getAllAssignedCitizens().isEmpty())
         {
@@ -216,7 +215,7 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
 
         if (order.getClaimedBy().equals(buildingView.getPosition()))
         {
-            rowPane.findPaneOfTypeByID(WORK_ORDER_SELECT, ButtonImage.class).setText(Component.translatable("com.minecolonies.coremod.gui.builder.cancel"));
+            rowPane.findPaneOfTypeByID(WORK_ORDER_SELECT, ButtonImage.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.builder.cancel"));
         }
         else if (manualMode)
         {
@@ -244,11 +243,11 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
         if (view.getClaimedBy().equals(buildingView.getPosition()))
         {
             view.setClaimedBy(buildingView.getPosition());
-            Network.getNetwork().sendToServer(new WorkOrderChangeMessage(buildingView, view.getID(), true, 0));
+            new WorkOrderChangeMessage(buildingView, view.getID(), true, 0).sendToServer();
         }
         else
         {
-            Network.getNetwork().sendToServer(new BuilderSelectWorkOrderMessage(buildingView, view.getID()));
+            new BuilderSelectWorkOrderMessage(buildingView, view.getID()).sendToServer();
         }
     }
 }

@@ -1,15 +1,15 @@
 package com.minecolonies.core.entity.pathfinding.navigation;
 
 import com.minecolonies.api.colony.buildings.IBuilding;
+import com.minecolonies.api.entity.ai.combat.threat.IThreatTableEntity;
 import com.minecolonies.api.entity.other.AbstractFastMinecoloniesEntity;
 import com.minecolonies.api.util.BlockPosUtil;
-import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveAwayFromLocation;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveCloseToXNearY;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobMoveToLocation;
 import com.minecolonies.core.entity.pathfinding.pathjobs.PathJobRandomPos;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.Mob;
 
 public class EntityNavigationUtils
@@ -64,8 +64,7 @@ public class EntityNavigationUtils
         // 3. Navigation did not try once
         boolean isOnRightTask = nav.getPathResult() != null && PathJobMoveCloseToXNearY.isJobFor(nav.getPathResult().getJob(), desiredPosition, nearbyPosition, 1);
 
-        // After 30 seconds check distance and re-issue new path task
-        if ((nav.isDone() || nav.getPathResult() != null && nav.getTicksSinceStartPathFollow() > Constants.TICKS_SECOND * 30) || !isOnRightTask)
+        if (nav.isDone() || !isOnRightTask)
         {
             if (isOnRightTask)
             {
@@ -161,7 +160,7 @@ public class EntityNavigationUtils
         boolean isOnRightTask = (nav.getPathResult() != null
             && PathJobMoveToLocation.isJobFor(nav.getPathResult().getJob(), desiredPosition));
 
-        if ((nav.isDone() || nav.getPathResult() != null && nav.getTicksSinceStartPathFollow() > Constants.TICKS_SECOND * 30) || !isOnRightTask)
+        if (nav.isDone() || !isOnRightTask)
         {
             if (isOnRightTask)
             {
@@ -194,7 +193,7 @@ public class EntityNavigationUtils
         final MinecoloniesAdvancedPathNavigate nav = ((MinecoloniesAdvancedPathNavigate) entity.getNavigation());
         boolean isOnRightTask = (nav.getPathResult() != null && PathJobMoveAwayFromLocation.isJobFor(nav.getPathResult().getJob(), distance, avoid));
 
-        if ((nav.isDone() || nav.getPathResult() != null && nav.getTicksSinceStartPathFollow() > Constants.TICKS_SECOND * 30) || !isOnRightTask)
+        if (nav.isDone() || !isOnRightTask)
         {
             if (isOnRightTask)
             {
@@ -222,7 +221,7 @@ public class EntityNavigationUtils
         final MinecoloniesAdvancedPathNavigate nav = ((MinecoloniesAdvancedPathNavigate) entity.getNavigation());
         boolean isOnRightTask = (nav.getPathResult() != null && nav.getPathResult().getJob() instanceof PathJobRandomPos);
 
-        if ((nav.isDone() || nav.getPathResult() != null && nav.getTicksSinceStartPathFollow() > Constants.TICKS_SECOND * 30) || !isOnRightTask)
+        if (nav.isDone() || !isOnRightTask)
         {
             if (isOnRightTask)
             {
@@ -306,7 +305,7 @@ public class EntityNavigationUtils
     {
         boolean isOnRightTask = (nav.getPathResult() != null && PathJobRandomPos.isJobFor(nav.getPathResult().getJob(), center, range));
 
-        if ((nav.isDone() || nav.getPathResult() != null && nav.getTicksSinceStartPathFollow() > Constants.TICKS_SECOND * 30) || !isOnRightTask)
+        if (nav.isDone() || !isOnRightTask)
         {
             if (isOnRightTask)
             {
@@ -320,4 +319,15 @@ public class EntityNavigationUtils
         return false;
     }
 
+
+    /**
+     * Convert a Structurize corner tuple to the MineColonies tuple type.
+     *
+     * @param tuple the structurize tuple.
+     * @return the same corners as MineColonies tuple.
+     */
+    public static com.minecolonies.api.util.Tuple<BlockPos, BlockPos> toApiTuple(final com.ldtteam.structurize.api.Tuple<BlockPos, BlockPos> tuple)
+    {
+        return new com.minecolonies.api.util.Tuple<>(tuple.getA(), tuple.getB());
+    }
 }

@@ -1,7 +1,7 @@
 package com.minecolonies.core.blocks.huts;
 
-import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.blocks.AbstractBlockHut;
+import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.blocks.interfaces.IRSComponentBlock;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.ModBuildings;
@@ -10,13 +10,13 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.server.colony.OpenInventoryMessage;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.BlockHitResult;
@@ -32,7 +32,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public class BlockStash extends AbstractColonyBlock<BlockStash> implements IRSComponentBlock
 {
-
     private static final VoxelShape SHAPE_NORTH = Block.box(0.0D, 0.0D, 0.0D, 16.0D, 16.0D, 8.0D);
     private static final VoxelShape SHAPE_EAST  = Block.box(8.0D, 0.0D, 0.0D, 16.0D, 16.0D, 16.0D);
     private static final VoxelShape SHAPE_SOUTH = Block.box(0.0D, 0.0D, 8.0D, 16.0D, 16.0D, 16.0D);
@@ -84,7 +83,8 @@ public class BlockStash extends AbstractColonyBlock<BlockStash> implements IRSCo
 
     @NotNull
     @Override
-    public InteractionResult use(
+    public InteractionResult useItemOn(
+      final ItemStack stack,
       final BlockState state,
       final Level worldIn,
       final BlockPos pos,
@@ -92,7 +92,7 @@ public class BlockStash extends AbstractColonyBlock<BlockStash> implements IRSCo
       final InteractionHand hand,
       final BlockHitResult ray)
     {
-        if (worldIn.isClientSide)
+        if (worldIn.isClientSide())
         {
             @Nullable final IBuildingView building = IColonyManager.getInstance().getBuildingView(worldIn.dimension(), pos);
 
@@ -100,7 +100,7 @@ public class BlockStash extends AbstractColonyBlock<BlockStash> implements IRSCo
                   && building.getColony() != null
                   && building.getColony().getPermissions().hasPermission(player, Action.ACCESS_HUTS))
             {
-                Network.getNetwork().sendToServer(new OpenInventoryMessage(building));
+                new OpenInventoryMessage(building).sendToServer();
             }
         }
         return InteractionResult.SUCCESS;

@@ -1,6 +1,7 @@
 package com.minecolonies.core.event;
 
 import com.google.common.collect.ImmutableMap;
+import com.ldtteam.domumornamentum.client.model.data.MaterialTextureData;
 import com.ldtteam.structurize.items.ModItems;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
@@ -16,7 +17,6 @@ import com.minecolonies.api.colony.buildings.modules.ICraftingBuildingModule;
 import com.minecolonies.api.colony.buildings.registry.BuildingEntry;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.crafting.ItemStorage;
-import com.minecolonies.api.entity.other.AbstractFastMinecoloniesEntity;
 import com.minecolonies.api.research.IGlobalResearch;
 import com.minecolonies.api.util.FoodUtils;
 import com.minecolonies.api.util.InventoryUtils;
@@ -33,56 +33,53 @@ import com.minecolonies.core.colony.crafting.CustomRecipe;
 import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.minecolonies.core.util.DomumOrnamentumUtils;
 import com.minecolonies.core.util.SchemAnalyzerUtil;
+import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.DyeableLeatherItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.event.sound.PlaySoundEvent;
-import net.minecraftforge.common.util.Lazy;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.player.ItemTooltipEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.bus.api.EventPriority;
+import com.ldtteam.shim.bus.api.SubscribeEvent;
+import com.ldtteam.shim.fml.ModList;
+import com.ldtteam.shim.neoforge.client.event.ClientPlayerNetworkEvent;
+import com.ldtteam.shim.neoforge.client.event.CustomizeGuiOverlayEvent;
+import com.ldtteam.shim.neoforge.client.event.sound.PlaySoundEvent;
+import com.ldtteam.shim.neoforge.common.util.Lazy;
+import com.ldtteam.shim.neoforge.event.entity.player.ItemTooltipEvent;
+import com.ldtteam.shim.neoforge.event.entity.player.PlayerInteractEvent;
+import com.ldtteam.shim.neoforge.event.tick.LevelTickEvent;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.Map.Entry;
 
+import static com.minecolonies.api.research.util.ResearchConstants.SATURATION;
 import static com.minecolonies.api.sounds.ModSoundEvents.CITIZEN_SOUND_EVENT_PREFIX;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 import static com.minecolonies.api.util.constant.translation.DebugTranslationConstants.*;
 import static com.minecolonies.core.colony.buildings.modules.BuildingModules.RESTAURANT_MENU;
-import static net.minecraftforge.eventbus.api.EventPriority.HIGHEST;
 
 /**
  * Used to handle client events.
  */
-@OnlyIn(Dist.CLIENT)
+@net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class ClientEventHandler
 {
     /**
@@ -90,43 +87,14 @@ public class ClientEventHandler
      */
     private static final Lazy<Map<String, BuildingEntry>> crafterToBuilding = Lazy.of(ClientEventHandler::buildCrafterToBuildingMap);
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void renderWorldLastEvent(@NotNull final RenderLevelStageEvent event)
-    {
-        WorldEventContext.INSTANCE.renderWorldLastEvent(event);
-    }
+    // FABRIC-PORT: world rendering (WorldEventContext) self-registers with Structurize's render callback.
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onwWorldTick(@NotNull final TickEvent.LevelTickEvent event)
+    public static void onwWorldTick(@NotNull final LevelTickEvent.Pre event)
     {
-        if (event.level.isClientSide && event.phase == TickEvent.Phase.END && ColonyConstants.rand.nextInt(20) == 0)
+        if (event.getLevel().isClientSide() && ColonyConstants.rand.nextInt(20) == 0)
         {
-            WorldEventContext.INSTANCE.checkNearbyColony(event.level);
-        }
-    }
-
-    @SubscribeEvent(priority = HIGHEST)
-    public static void onEntityAdded(@NotNull final EntityJoinLevelEvent event)
-    {
-        // Makes the server the entity authority, and the client no longer rejects a new entity for an old potentially stale or desynced one
-        if (!(event.getLevel() instanceof ClientLevel clientLevel)
-            || !(event.getEntity() instanceof AbstractFastMinecoloniesEntity citizen))
-        {
-            return;
-        }
-
-        final List<Integer> duplicateIds = new ArrayList<>();
-        for (final Entity existing : clientLevel.entityStorage.getEntityGetter().getAll())
-        {
-            if (existing != citizen && existing.getUUID().equals(citizen.getUUID()))
-            {
-                duplicateIds.add(existing.getId());
-            }
-        }
-
-        for (final int duplicateId : duplicateIds)
-        {
-            clientLevel.removeEntity(duplicateId, Entity.RemovalReason.DISCARDED);
+            WorldEventContext.INSTANCE.checkNearbyColony(event.getLevel());
         }
     }
 
@@ -147,7 +115,7 @@ public class ClientEventHandler
             return;
         }
 
-        final ResourceLocation soundLocation = event.getSound().getLocation();
+        final Identifier soundLocation = event.getSound().getIdentifier();
         if (!MinecoloniesAPIProxy.getInstance().getConfig().getClient().citizenVoices.get()
             && soundLocation.getNamespace().equals(Constants.MOD_ID)
             && soundLocation.getPath().startsWith(CITIZEN_SOUND_EVENT_PREFIX)
@@ -175,7 +143,7 @@ public class ClientEventHandler
         {
             return;
         }
-
+        IColony colony = IMinecoloniesAPI.getInstance().getColonyManager().getIColony(event.getEntity().level(), event.getEntity().blockPosition());
         final ItemStack stack = event.getItemStack();
 
         if (extraItemTooltips.containsKey(stack.getItem()))
@@ -183,22 +151,21 @@ public class ClientEventHandler
             event.getToolTip().add(extraItemTooltips.get(stack.getItem()));
         }
 
-        if (stack.getItem() instanceof DyeableLeatherItem && IMinecoloniesAPI.getInstance().getConfig().getClient().showdyetooltips.get())
+        if (stack.has(DataComponents.DYED_COLOR) && IMinecoloniesAPI.getInstance().getConfig().getClient().showdyetooltips.get())
         {
             IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager().getDyeColor(stack).ifPresent(c ->
             {
                 event.getToolTip().removeIf(line -> line.getContents() instanceof TranslatableContents t && t.getKey().equals("item.dyed"));
                 event.getToolTip().add(1, Component.translatable("%s: %s",
                     Component.translatable("item.dyed"),
-                    Component.translatable("color.minecraft." + c.getName()).withStyle(Style.EMPTY.withColor(c.getTextColor()).withItalic(false)))
+                    Component.translatable("color.minecraft." + c.getName()).withStyle(Style.EMPTY.withColor(AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(c)).withItalic(false)))
                     .withStyle(Style.EMPTY.withColor(ChatFormatting.GRAY).withItalic(true)));
             });
         }
 
-        IColony colony = IMinecoloniesAPI.getInstance().getColonyManager().getIColony(event.getEntity().level, event.getEntity().blockPosition());
         if (colony == null)
         {
-            colony = IMinecoloniesAPI.getInstance().getColonyManager().getIColonyByOwner(event.getEntity().level, event.getEntity());
+            colony = IMinecoloniesAPI.getInstance().getColonyManager().getIColonyByOwner(event.getEntity().level(), event.getEntity());
         }
 
         if (colony == null)
@@ -215,19 +182,19 @@ public class ClientEventHandler
                 handleHutBlockResearchUnlocks(colony, event.getToolTip(), blockItem.getBlock());
             }
 
-            if (event.getEntity().isCreative() && InventoryUtils.hasItem(new InvWrapper(event.getEntity().getInventory()), ModItems.scanTool.get()))
+            if (event.getEntity().isCreative() && InventoryUtils.hasItemInItemHandler(new InvWrapper(event.getEntity().getInventory()), ModItems.scanTool.get()))
             {
                 int tier = SchemAnalyzerUtil.getBlockTier(blockItem.getBlock());
 
-                if (DomumOrnamentumUtils.isDoBlock(blockItem.getBlock()) && stack.hasTag())
+                if (DomumOrnamentumUtils.isDoBlock(blockItem.getBlock()))
                 {
-                    for (Block block : DomumOrnamentumUtils.getTextureData(stack).getTexturedComponents().values())
+                    for (Block block : MaterialTextureData.readFromItemStack(event.getItemStack()).components().values())
                     {
                         tier = Math.max(tier, SchemAnalyzerUtil.getBlockTier(block));
                     }
                 }
 
-                event.getToolTip().add(Component.translatable("com.minecolonies.coremod.tooltip.schematic.tier", tier));
+                event.getToolTip().add(Component.translatableEscape("com.minecolonies.coremod.tooltip.schematic.tier", tier));
             }
         }
 
@@ -306,7 +273,7 @@ public class ClientEventHandler
             {
                 minimumBuildingLevels.put(craftingBuilding, rec.getMinBuildingLevel());
             }
-            for (final ResourceLocation id : rec.getRequiredResearchIds())
+            for (final Identifier id : rec.getRequiredResearchIds())
             {
                 final Set<IGlobalResearch> researches;
                 if (IMinecoloniesAPI.getInstance().getGlobalResearchTree().hasResearch(id))
@@ -333,8 +300,8 @@ public class ClientEventHandler
 
                     for (IGlobalResearch research : researches)
                     {
-                        toolTip.add(Component.translatable(COM_MINECOLONIES_COREMOD_ITEM_REQUIRES_RESEARCH_TOOLTIP_GUI,
-                            MutableComponent.create(research.getName())).setStyle(Style.EMPTY.withColor(researchFormat)));
+                        toolTip.add(Component.translatableEscape(COM_MINECOLONIES_COREMOD_ITEM_REQUIRES_RESEARCH_TOOLTIP_GUI,
+                          MutableComponent.create(research.getName())).setStyle(Style.EMPTY.withColor(researchFormat)));
                     }
                 }
             }
@@ -346,13 +313,13 @@ public class ClientEventHandler
             final Integer minimumLevel = crafterBuildingCombination.getValue();
             if (minimumLevel > 0)
             {
-                final ResourceLocation schematicName = crafterBuildingCombination.getKey().getRegistryName();
+                final Identifier schematicName = crafterBuildingCombination.getKey().getRegistryName();
                 // the above is not guaranteed to match (and indeed doesn't for a few buildings), but
                 // does match for all currently interesting crafters, at least.  there doesn't otherwise
                 // appear to be an easy way to get the schematic name from a BuildingEntry ... or
                 // unless we can change how colony.hasBuilding uses its parameter...
 
-                final MutableComponent reqLevelText = Component.translatable(COM_MINECOLONIES_COREMOD_ITEM_BUILDLEVEL_TOOLTIP_GUI, craftingBuildingName, minimumLevel);
+                final MutableComponent reqLevelText = Component.translatableEscape(COM_MINECOLONIES_COREMOD_ITEM_BUILDLEVEL_TOOLTIP_GUI, craftingBuildingName, minimumLevel);
                 if (colony != null && colony.getCommonBuildingManager().hasBuilding(schematicName, minimumLevel, true))
                 {
                     reqLevelText.setStyle(Style.EMPTY.withColor(ChatFormatting.AQUA));
@@ -365,8 +332,8 @@ public class ClientEventHandler
             }
             else
             {
-                final MutableComponent reqBuildingTxt = Component.translatable(COM_MINECOLONIES_COREMOD_ITEM_AVAILABLE_TOOLTIP_GUI, craftingBuildingName)
-                    .setStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.GRAY));
+                final MutableComponent reqBuildingTxt = Component.translatableEscape(COM_MINECOLONIES_COREMOD_ITEM_AVAILABLE_TOOLTIP_GUI, craftingBuildingName)
+                                                          .setStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.GRAY));
                 toolTip.add(reqBuildingTxt);
             }
         }
@@ -424,15 +391,15 @@ public class ClientEventHandler
         {
             return;
         }
-        final ResourceLocation effectId = colony.getResearchManager().getResearchEffectIdFrom(block);
+        final Identifier effectId = colony.getResearchManager().getResearchEffectIdFrom(block);
         if (colony.getResearchManager().getResearchEffects().getEffectStrength(effectId) > 0)
         {
             return;
         }
         if (MinecoloniesAPIProxy.getInstance().getGlobalResearchTree().getResearchForEffect(effectId) != null)
         {
-            tooltip.add(Component.translatable(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_1, block.getName()));
-            tooltip.add(Component.translatable(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_2, block.getName()));
+            tooltip.add(Component.translatableEscape(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_1, block.getName()));
+            tooltip.add(Component.translatableEscape(TranslationConstants.HUT_NEEDS_RESEARCH_TOOLTIP_2, block.getName()));
         }
     }
 
@@ -443,8 +410,7 @@ public class ClientEventHandler
     public static void onDebugOverlay(final CustomizeGuiOverlayEvent.DebugText event)
     {
         final Minecraft mc = Minecraft.getInstance();
-        if (mc.options.renderDebug)
-        {
+
             final ClientLevel world = mc.level;
             final LocalPlayer player = mc.player;
             final BlockPos pos = player.blockPosition();
@@ -453,7 +419,7 @@ public class ClientEventHandler
             {
                 if (IColonyManager.getInstance().isFarEnoughFromColonies(world, pos))
                 {
-                    event.getLeft().add(Component.translatable(DEBUG_NO_CLOSE_COLONY).getString());
+                    event.getLeft().add(Component.translatableEscape(DEBUG_NO_CLOSE_COLONY).getString());
                     return;
                 }
                 colony = IColonyManager.getInstance().getClosestIColony(world, pos);
@@ -464,14 +430,13 @@ public class ClientEventHandler
                 }
 
                 event.getLeft()
-                    .add(Component.translatable(DEBUG_NEXT_COLONY,
-                        (int) Math.sqrt(colony.getDistanceSquared(pos)),
-                        IColonyManager.getInstance().getMinimumDistanceBetweenTownHalls()).getString());
+                  .add(Component.translatableEscape(DEBUG_NEXT_COLONY,
+                    (int) Math.sqrt(colony.getDistanceSquared(pos)),
+                    IColonyManager.getInstance().getMinimumDistanceBetweenTownHalls()).getString());
                 return;
             }
 
-            event.getLeft().add(colony.getName() + " : " + Component.translatable(DEBUG_BLOCKS_FROM_CENTER, (int) Math.sqrt(colony.getDistanceSquared(pos))).getString());
-        }
+            event.getLeft().add(colony.getName() + " : " + Component.translatableEscape(DEBUG_BLOCKS_FROM_CENTER, (int) Math.sqrt(colony.getDistanceSquared(pos))).getString());
     }
 
     @SubscribeEvent(priority = EventPriority.LOW)

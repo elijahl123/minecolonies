@@ -1,19 +1,19 @@
 package com.minecolonies.api.loot;
 
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonSerializationContext;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.GsonHelper;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -25,11 +25,17 @@ import java.util.Optional;
  */
 public class ResearchUnlocked implements LootItemCondition
 {
-    private final ResourceLocation effectId;
+    public static final MapCodec<ResearchUnlocked> CODEC = RecordCodecBuilder.mapCodec(builder -> builder
+        .group(Identifier.CODEC.fieldOf("id").forGetter(r -> r.effectId),
+            Codec.DOUBLE.optionalFieldOf("minStrength", Double.MIN_VALUE).forGetter(r -> r.minStrength),
+          Codec.DOUBLE.optionalFieldOf("maxStrength", Double.MAX_VALUE).forGetter(r -> r.maxStrength))
+        .apply(builder, ResearchUnlocked::new));
+
+    private final Identifier effectId;
     private final double minStrength;
     private final double maxStrength;
 
-    private ResearchUnlocked(@NotNull final ResourceLocation effectId, final double minStrength, final double maxStrength)
+    private ResearchUnlocked(@NotNull final Identifier effectId, final double minStrength, final double maxStrength)
     {
         this.effectId = effectId;
         this.minStrength = minStrength;
@@ -41,7 +47,7 @@ public class ResearchUnlocked implements LootItemCondition
      * @param effectId the research effect id
      * @return the condition
      */
-    public static LootItemCondition.Builder effect(@NotNull final ResourceLocation effectId)
+    public static LootItemCondition.Builder effect(@NotNull final Identifier effectId)
     {
         return effect(effectId, Double.MIN_VALUE);
     }
@@ -52,7 +58,7 @@ public class ResearchUnlocked implements LootItemCondition
      * @param strength the minimum required strength
      * @return the condition
      */
-    public static LootItemCondition.Builder effect(@NotNull final ResourceLocation effectId, final double strength)
+    public static LootItemCondition.Builder effect(@NotNull final Identifier effectId, final double strength)
     {
         return effect(effectId, strength, Double.MAX_VALUE);
     }
@@ -64,30 +70,38 @@ public class ResearchUnlocked implements LootItemCondition
      * @param maxStrength the maximum (exclusive) required strength
      * @return the condition
      */
-    public static LootItemCondition.Builder effect(@NotNull final ResourceLocation effectId, final double minStrength, final double maxStrength)
+    public static LootItemCondition.Builder effect(@NotNull final Identifier effectId, final double minStrength, final double maxStrength)
     {
         return () -> new ResearchUnlocked(effectId, minStrength, maxStrength);
     }
 
     @NotNull
     @Override
-    public LootItemConditionType getType()
+    public MapCodec<? extends LootItemCondition> codec()
     {
-        return ModLootConditions.researchUnlocked.get();
+        return CODEC;
+    }
+
+    @Override
+    public void validate(final net.minecraft.world.level.storage.loot.ValidationContext context)
+    {
+        // nothing to validate
     }
 
     @Override
     public boolean test(@NotNull final LootContext lootContext)
     {
-        return test(lootContext, lootContext.getParamOrNull(LootContextParams.KILLER_ENTITY))
-                .or(() -> test(lootContext, lootContext.getParamOrNull(LootContextParams.THIS_ENTITY)))
-                .or(() -> test(lootContext, lootContext.getParamOrNull(LootContextParams.ORIGIN)))
+        return test(lootContext, lootContext.getOptional(LootContextParams.ATTACKING_ENTITY))
+                .or(() -> test(lootContext, lootContext.getOptional(LootContextParams.THIS_ENTITY)))
+                .or(() -> test(lootContext, lootContext.getOptional(LootContextParams.ORIGIN)))
                 .orElse(false);
     }
 
     private Optional<Boolean> test(@NotNull final LootContext lootContext, @Nullable Entity entity)
     {
+        // 26.3's FISHING parameter set no longer allows ATTACKING_ENTITY; THIS_ENTITY is the bobber, so resolve projectiles to their owner.
         return Optional.ofNullable(entity)
+                .map(e -> e instanceof Projectile projectile && projectile.getOwner() != null ? projectile.getOwner() : e)
                 .map(e -> e instanceof AbstractEntityCitizen citizen ? citizen : null)
                 .flatMap(c -> test(lootContext, c.getCitizenColonyHandler().getColonyOrRegister()));
     }
@@ -106,35 +120,10 @@ public class ResearchUnlocked implements LootItemCondition
                 .map(s -> s >= this.minStrength && s < this.maxStrength);
     }
 
-    public static class Serializer implements net.minecraft.world.level.storage.loot.Serializer<ResearchUnlocked>
+    @Override
+    public @org.jetbrains.annotations.Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context)
     {
-        @Override
-        public void serialize(@NotNull final JsonObject json,
-                              @NotNull final ResearchUnlocked condition,
-                              @NotNull final JsonSerializationContext context)
-        {
-            json.addProperty("id", condition.effectId.toString());
-
-            if (condition.minStrength != Double.MIN_VALUE)
-            {
-                json.addProperty("minStrength", condition.minStrength);
-            }
-
-            if (condition.maxStrength != Double.MAX_VALUE)
-            {
-                json.addProperty("maxStrength", condition.maxStrength);
-            }
-        }
-
-        @NotNull
-        @Override
-        public ResearchUnlocked deserialize(@NotNull final JsonObject json,
-                                                 @NotNull final JsonDeserializationContext context)
-        {
-            final ResourceLocation researchId = new ResourceLocation(GsonHelper.getAsString(json, "id", ""));
-            final double minStrength = GsonHelper.getAsDouble(json, "minStrength", Double.MIN_VALUE);
-            final double maxStrength = GsonHelper.getAsDouble(json, "maxStrength", Double.MAX_VALUE);
-            return new ResearchUnlocked(researchId, minStrength, maxStrength);
-        }
+        // Only known at runtime.
+        return null;
     }
 }

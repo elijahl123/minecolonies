@@ -9,6 +9,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.items.ISupplyItem;
+import com.minecolonies.api.items.component.SupplyData;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.MineColonies;
@@ -29,13 +30,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_RANDOM_KEY;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_SAW_STORY;
 import static com.minecolonies.api.util.constant.TranslationConstants.CANT_PLACE_COLONY_IN_OTHER_DIM;
 
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 
 /**
  * Class to handle the placement of the supplychest and with it the supplyship.
@@ -76,12 +74,13 @@ public class ItemSupplyChestDeployer extends AbstractItemMinecolonies implements
     @Override
     public InteractionResult useOn(final UseOnContext ctx)
     {
-        if (!ctx.getItemInHand().getOrCreateTag().contains(TAG_RANDOM_KEY))
+        final SupplyData currentComponent = SupplyData.readFromItemStack(ctx.getItemInHand());
+        if (!currentComponent.hasRandomKey())
         {
-            ctx.getItemInHand().getTag().putLong(TAG_RANDOM_KEY, ctx.getClickedPos().asLong());
+            currentComponent.withRandomKey(ctx.getClickedPos().asLong()).writeToItemStack(ctx.getItemInHand());
         }
 
-        if (ctx.getLevel().isClientSide)
+        if (ctx.getLevel().isClientSide())
         {
             if (!MineColonies.getConfig().getServer().allowOtherDimColonies.get() && !WorldUtil.isOverworldType(ctx.getLevel()))
             {
@@ -95,25 +94,26 @@ public class ItemSupplyChestDeployer extends AbstractItemMinecolonies implements
 
     @NotNull
     @Override
-    public InteractionResultHolder<ItemStack> use(final Level worldIn, final Player playerIn, final InteractionHand hand)
+    public InteractionResult use(final Level worldIn, final Player playerIn, final InteractionHand hand)
     {
         final ItemStack stack = playerIn.getItemInHand(hand);
-        if (!stack.getOrCreateTag().contains(TAG_RANDOM_KEY))
+        final SupplyData currentComponent = SupplyData.readFromItemStack(stack);
+        if (currentComponent.hasRandomKey())
         {
-            stack.getTag().putLong(TAG_RANDOM_KEY, playerIn.blockPosition().asLong());
+            currentComponent.withRandomKey(playerIn.blockPosition().asLong()).writeToItemStack(stack);
         }
 
-        if (worldIn.isClientSide)
+        if (worldIn.isClientSide())
         {
             if (!MineColonies.getConfig().getServer().allowOtherDimColonies.get() && !WorldUtil.isOverworldType(worldIn))
             {
                 MessageUtils.format(CANT_PLACE_COLONY_IN_OTHER_DIM).sendTo(playerIn);
-                return new InteractionResultHolder<>(InteractionResult.FAIL, stack);
+                return InteractionResult.FAIL;
             }
             placeSupplyShip(worldIn, null, hand, stack);
         }
 
-        return new InteractionResultHolder<>(InteractionResult.FAIL, stack);
+        return InteractionResult.FAIL;
     }
 
     /**
@@ -129,8 +129,8 @@ public class ItemSupplyChestDeployer extends AbstractItemMinecolonies implements
                               ? SUPPLY_SHIP_STRUCTURE_NAME_NETHER
                               : SUPPLY_SHIP_STRUCTURE_NAME;
 
-
-        if (!itemInHand.getOrCreateTag().contains(TAG_SAW_STORY))
+        final SupplyData currentComponent = SupplyData.readFromItemStack(itemInHand);
+        if (!currentComponent.sawStory())
         {
             new WindowSupplyStory(pos, name, itemInHand, hand).open();
             return;
@@ -224,7 +224,7 @@ public class ItemSupplyChestDeployer extends AbstractItemMinecolonies implements
             {
                 placementErrorList.add(new PlacementError(PlacementError.PlacementErrorType.NOT_WATER, pos));
             }
-            else if (!world.getBlockState(pos).getFluidState().getType().isSame(Fluids.LAVA) && !isOverworld)
+            else if (world.getBlockState(pos).getFluidState().getType() != Fluids.LAVA && !isOverworld)
             {
                 placementErrorList.add(new PlacementError(PlacementError.PlacementErrorType.NOT_WATER, pos));
             }

@@ -13,7 +13,6 @@ import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractBuildingWindow;
 import com.minecolonies.core.client.gui.WindowConfirm;
 import com.minecolonies.core.commands.ClickEventWithExecutable;
@@ -21,10 +20,10 @@ import com.minecolonies.core.network.messages.server.colony.TeleportToColonyMess
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -63,7 +62,7 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
      */
     public ConnectionModuleWindow(final IBuildingView buildingView, final boolean externalPlayer)
     {
-        super(buildingView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutcolonyconnection.xml"));
+        super(buildingView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutcolonyconnection.xml"));
 
         if (externalPlayer)
         {
@@ -81,8 +80,8 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
         directConnections = findPaneOfTypeByID(LIST_DIRECT, ScrollingList.class);
         indirectConnections = findPaneOfTypeByID(LIST_INDIRECT, ScrollingList.class);
 
-        directConnectionData = new ArrayList<>(buildingView.getColony().getConnectionManager().getDirectlyConnectedColonies().values());
-        indirectConnectionData = new ArrayList<>(buildingView.getColony().getConnectionManager().getIndirectlyConnectedColonies().values());
+        directConnectionData = new ArrayList<>(this.buildingView.getColony().getConnectionManager().getDirectlyConnectedColonies().values());
+        indirectConnectionData = new ArrayList<>(this.buildingView.getColony().getConnectionManager().getIndirectlyConnectedColonies().values());
 
         registerButton(TRAVEL, this::teleportToColony);
 
@@ -113,7 +112,7 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
         new WindowConfirm(this,
             () ->
             {
-                Network.getNetwork().sendToServer(new TeleportToColonyMessage(mc.level.dimension(), connectedColonyData.id, connectedColonyData.pos, buildingView.getColony().getID(), itemCount));
+                new TeleportToColonyMessage(mc.level.dimension(), connectedColonyData.id, connectedColonyData.pos, buildingView.getColony().getID(), itemCount).sendToServer();
                 close();
             },
         Component.translatable("com.minecolonies.coremod.gui.townhall.tp", connectedColonyData.name).getString(), "").open();
@@ -138,7 +137,7 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
 
             /**
              * Inserts the elements into each row.
-             * @param index the index of the row/list element.
+         * @param index the index of the row/list element.
              * @param rowPane the parent Pane for the row, containing the elements to update.
              */
             @Override
@@ -152,7 +151,7 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
                 final int dist = (int) BlockPosUtil.dist(colonyData.pos, buildingView.getPosition());
                 final int itemCount = dist/125;
                 final ItemIcon itemIcon = rowPane.findPaneOfTypeByID("icon", ItemIcon.class);
-                if (externalPlayer)
+                    if (externalPlayer)
                 {
                     itemIcon.setItem(new ItemStack(Items.GOLD_NUGGET, itemCount));
                     itemIcon.show();
@@ -163,7 +162,7 @@ public class ConnectionModuleWindow extends AbstractBuildingWindow<IBuildingView
                 }
 
                 final Button button = rowPane.findPaneOfTypeByID(TRAVEL, Button.class);
-                if (externalPlayer && InventoryUtils.getItemCount(new InvWrapper(Minecraft.getInstance().player.getInventory()), Items.GOLD_NUGGET) <= itemCount)
+                if (externalPlayer && InventoryUtils.getItemCountInItemHandler(new InvWrapper(Minecraft.getInstance().player.getInventory()), Items.GOLD_NUGGET) <= itemCount)
                 {
                     button.setEnabled(false);
                     PaneBuilders.tooltipBuilder().hoverPane(button).build().setText(Component.translatable("com.ldtteam.gatehouse.travel.cost"));

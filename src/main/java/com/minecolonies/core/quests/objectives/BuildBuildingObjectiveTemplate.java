@@ -10,10 +10,11 @@ import com.minecolonies.api.quests.IQuestInstance;
 import com.minecolonies.api.quests.IQuestObjectiveTemplate;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.event.QuestObjectiveEventHandler;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -85,30 +86,30 @@ public class BuildBuildingObjectiveTemplate extends DialogueObjectiveTemplateTem
             if (qty > 0)
             {
                 text =
-                  Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding.existing", lvl, qty, Component.translatable(buildingEntry.getTranslationKey()));
+                  Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding.existing", lvl, qty, Component.translatableEscape(buildingEntry.getTranslationKey()));
             }
             else
             {
-                text = Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding.cumulative.existing",
+                text = Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding.cumulative.existing",
                   lvl,
-                  Component.translatable(buildingEntry.getTranslationKey()));
+                  Component.translatableEscape(buildingEntry.getTranslationKey()));
             }
         }
         else
         {
             if (qty > 0)
             {
-                text = Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding", qty, lvl, Component.translatable(buildingEntry.getTranslationKey()));
+                text = Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding", qty, lvl, Component.translatableEscape(buildingEntry.getTranslationKey()));
             }
             else
             {
-                text = Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding.cumulative", lvl, Component.translatable(buildingEntry.getTranslationKey()));
+                text = Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding.cumulative", lvl, Component.translatableEscape(buildingEntry.getTranslationKey()));
             }
         }
 
-        final AnswerElement answer1 = new AnswerElement(Component.translatable("com.minecolonies.coremod.questobjectives.answer.later"),
+        final AnswerElement answer1 = new AnswerElement(Component.translatableEscape("com.minecolonies.coremod.questobjectives.answer.later"),
           new IQuestDialogueAnswer.CloseUIDialogueAnswer());
-        final AnswerElement answer2 = new AnswerElement(Component.translatable("com.minecolonies.coremod.questobjectives.answer.cancel"),
+        final AnswerElement answer2 = new AnswerElement(Component.translatableEscape("com.minecolonies.coremod.questobjectives.answer.cancel"),
           new IQuestDialogueAnswer.QuestCancellationDialogueAnswer());
         return new DialogueElement(text, List.of(answer1, answer2));
     }
@@ -119,12 +120,12 @@ public class BuildBuildingObjectiveTemplate extends DialogueObjectiveTemplateTem
      * @param jsonObject the json to parse it from.
      * @return a new objective object.
      */
-    public static IQuestObjectiveTemplate createObjective(final JsonObject jsonObject)
+    public static IQuestObjectiveTemplate createObjective(@NotNull final HolderLookup.Provider provider, final JsonObject jsonObject)
     {
         JsonObject details = jsonObject.getAsJsonObject(DETAILS_KEY);
 
         final int target = details.get(TARGET_KEY).getAsInt();
-        final BuildingEntry buildingEntry = IMinecoloniesAPI.getInstance().getBuildingRegistry().getValue(new ResourceLocation(details.get(BUILDING_KEY).getAsString()));
+        final BuildingEntry buildingEntry = IMinecoloniesAPI.getInstance().getBuildingRegistry().getValue(Identifier.parse(details.get(BUILDING_KEY).getAsString()));
 
         final int level = details.get(LEVEL_KEY).getAsInt();
         final int quantity = details.get(QUANTITY_KEY).getAsInt();
@@ -229,17 +230,17 @@ public class BuildBuildingObjectiveTemplate extends DialogueObjectiveTemplateTem
         {
             if (qty > 0)
             {
-                return Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding.progress",
+                return Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding.progress",
                   Math.min(progress.currentProgress, qty),
                   qty,
-                  Component.translatable(buildingEntry.getTranslationKey()).setStyle(style));
+                  Component.translatableEscape(buildingEntry.getTranslationKey()).setStyle(style));
             }
             else
             {
-                return Component.translatable("com.minecolonies.coremod.questobjectives.buildbuilding.progress.cumulative",
+                return Component.translatableEscape("com.minecolonies.coremod.questobjectives.buildbuilding.progress.cumulative",
                   Math.min(progress.currentProgress, lvl),
                   lvl,
-                  Component.translatable(buildingEntry.getTranslationKey()).setStyle(style));
+                  Component.translatableEscape(buildingEntry.getTranslationKey()).setStyle(style));
             }
         }
         return Component.empty();
@@ -329,7 +330,7 @@ public class BuildBuildingObjectiveTemplate extends DialogueObjectiveTemplateTem
         }
 
         @Override
-        public CompoundTag serializeNBT()
+        public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
         {
             final CompoundTag compoundTag = new CompoundTag();
             compoundTag.putInt(TAG_QUANTITY, currentProgress);
@@ -337,9 +338,9 @@ public class BuildBuildingObjectiveTemplate extends DialogueObjectiveTemplateTem
         }
 
         @Override
-        public void deserializeNBT(final CompoundTag nbt)
+        public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbt)
         {
-            this.currentProgress = nbt.getInt(TAG_QUANTITY);
+            this.currentProgress = nbt.getIntOr(TAG_QUANTITY, 0);
         }
     }
 }

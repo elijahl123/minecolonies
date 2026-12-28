@@ -8,14 +8,18 @@ import com.minecolonies.api.research.*;
 import com.minecolonies.api.research.IResearchEffect;
 import com.minecolonies.api.research.factories.IGlobalResearchFactory;
 import com.minecolonies.api.util.NBTUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
@@ -44,9 +48,9 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
     @NotNull
     @Override
     public IGlobalResearch getNewInstance(
-        final ResourceLocation id,
-        final ResourceLocation parent,
-        final ResourceLocation branch,
+        final Identifier id,
+        final Identifier parent,
+        final Identifier branch,
         final TranslatableContents name,
         final TranslatableContents subtitle,
         final int depth,
@@ -62,7 +66,7 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
 
     @NotNull
     @Override
-    public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final IGlobalResearch research)
+    public CompoundTag serialize(final @NotNull HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final IGlobalResearch research)
     {
         final CompoundTag compound = new CompoundTag();
         if (research.getParent() != null)
@@ -80,14 +84,7 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
         compound.putBoolean(TAG_AUTOSTART, research.isAutostart());
         compound.putBoolean(TAG_IMMUTABLE, research.isImmutable());
         compound.putBoolean(TAG_HIDDEN, research.isHidden());
-        @NotNull final ListTag costTagList = research.getCostList().stream().map(cost ->
-        {
-            final CompoundTag costCompound = new CompoundTag();
-            costCompound.putString(TAG_COST_TYPE, cost.getType().getRegistryName().toString());
-            costCompound.put(TAG_COST_NBT, cost.writeToNBT());
-            return compound;
-        }).collect(NBTUtils.toListNBT());
-        compound.put(TAG_COSTS, costTagList);
+        compound.put(TAG_COSTS, Utils.serializeCodecMess(SizedIngredient.FLAT_CODEC.listOf(), provider, research.getCostList()));
 
         @NotNull final ListTag reqTagList = research.getResearchRequirements().stream().map(req ->
         {
@@ -120,50 +117,49 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
 
     @NotNull
     @Override
-    public IGlobalResearch deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
+    public IGlobalResearch deserialize(final @NotNull HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
     {
-        final ResourceLocation id = new ResourceLocation(nbt.getString(TAG_ID));
-        final ResourceLocation parent = nbt.contains(TAG_PARENT) ? new ResourceLocation(nbt.getString(TAG_PARENT)) : null;
-        final ResourceLocation branch = new ResourceLocation(nbt.getString(TAG_BRANCH));
-        final TranslatableContents name = new TranslatableContents(nbt.getString(TAG_NAME), null, TranslatableContents.NO_ARGS);
-        final TranslatableContents subtitle = new TranslatableContents(nbt.getString(TAG_SUBTITLE_NAME), null, TranslatableContents.NO_ARGS);
-        final int depth = nbt.getInt(TAG_RESEARCH_LVL);
-        final int sortOrder =  nbt.getInt(TAG_RESEARCH_SORT);
-        final boolean onlyChild = nbt.getBoolean(TAG_ONLY_CHILD);
-        final boolean instant = nbt.getBoolean(TAG_INSTANT);
-        final boolean autostart = nbt.getBoolean(TAG_AUTOSTART);
-        final boolean immutable = nbt.getBoolean(TAG_IMMUTABLE);
-        final boolean hidden = nbt.getBoolean(TAG_HIDDEN);
+        final Identifier id = Identifier.parse(nbt.getStringOr(TAG_ID, ""));
+        final Identifier parent = nbt.contains(TAG_PARENT) ? Identifier.parse(nbt.getStringOr(TAG_PARENT, "")) : null;
+        final Identifier branch = Identifier.parse(nbt.getStringOr(TAG_BRANCH, ""));
+        final TranslatableContents name = new TranslatableContents(nbt.getStringOr(TAG_NAME, ""), null, TranslatableContents.NO_ARGS);
+        final TranslatableContents subtitle = new TranslatableContents(nbt.getStringOr(TAG_SUBTITLE_NAME, ""), null, TranslatableContents.NO_ARGS);
+        final int depth = nbt.getIntOr(TAG_RESEARCH_LVL, 0);
+        final int sortOrder =  nbt.getIntOr(TAG_RESEARCH_SORT, 0);
+        final boolean onlyChild = nbt.getBooleanOr(TAG_ONLY_CHILD, false);
+        final boolean instant = nbt.getBooleanOr(TAG_INSTANT, false);
+        final boolean autostart = nbt.getBooleanOr(TAG_AUTOSTART, false);
+        final boolean immutable = nbt.getBooleanOr(TAG_IMMUTABLE, false);
+        final boolean hidden = nbt.getBooleanOr(TAG_HIDDEN, false);
 
         final IGlobalResearch research = getNewInstance(id, parent, branch, name, subtitle, depth, sortOrder, onlyChild, hidden, autostart, instant, immutable);
 
-        NBTUtils.streamCompound(nbt.getList(TAG_COSTS, Tag.TAG_COMPOUND)).forEach(compound -> {
-            final ModResearchCosts.ResearchCostEntry researchCostType = IMinecoloniesAPI.getInstance().getResearchCostRegistry().getValue(new ResourceLocation(compound.getString(TAG_COST_TYPE)));
-            research.addCost(researchCostType.readFromNBT(compound.getCompound(TAG_COST_NBT)));
-        });
-        NBTUtils.streamCompound(nbt.getList(TAG_REQS, Tag.TAG_COMPOUND))
+        Utils.deserializeCodecMess(SizedIngredient.FLAT_CODEC.listOf(), provider, nbt.get(TAG_COSTS)).forEach(research::addCost);
+
+        NBTUtils.streamCompound(nbt.getListOrEmpty(TAG_REQS))
             .forEach(compound -> research.addRequirement(Objects.requireNonNull(IMinecoloniesAPI.getInstance()
                 .getResearchRequirementRegistry()
-                .getValue(ResourceLocation.tryParse(compound.getString(TAG_REQ_TYPE)))).readFromNBT(compound.getCompound(TAG_REQ_ITEM))));
+                .getValue(Identifier.tryParse(compound.getStringOr(TAG_REQ_TYPE, "")))).readFromNBT(compound.getCompoundOrEmpty(TAG_REQ_ITEM))));
 
-        NBTUtils.streamCompound(nbt.getList(TAG_EFFECTS, Tag.TAG_COMPOUND))
-            .forEach(compound -> research.addEffect(Objects.requireNonNull(IMinecoloniesAPI.getInstance().getResearchEffectRegistry()
-                .getValue(ResourceLocation.tryParse(compound.getString(TAG_EFFECT_TYPE)))).readFromNBT(compound.getCompound(TAG_EFFECT_ITEM))));
+        NBTUtils.streamCompound(nbt.getListOrEmpty(TAG_EFFECTS))
+            .forEach(compound -> research.addEffect(Objects.requireNonNull(IMinecoloniesAPI.getInstance()
+                .getResearchEffectRegistry()
+                .getValue(Identifier.tryParse(compound.getStringOr(TAG_EFFECT_TYPE, "")))).readFromNBT(compound.getCompoundOrEmpty(TAG_EFFECT_ITEM))));
 
-        NBTUtils.streamCompound(nbt.getList(TAG_CHILDS, Tag.TAG_COMPOUND)).forEach(compound -> research.addChild(new ResourceLocation(compound.getString(TAG_RESEARCH_CHILD))));
+        NBTUtils.streamCompound(nbt.getListOrEmpty(TAG_CHILDS)).forEach(compound -> research.addChild(Identifier.parse(compound.getStringOr(TAG_RESEARCH_CHILD, ""))));
         return research;
     }
 
     @Override
-    public void serialize(@NotNull IFactoryController controller, IGlobalResearch input, FriendlyByteBuf packetBuffer)
+    public void serialize(final @NotNull IFactoryController controller, final @NotNull IGlobalResearch input, final RegistryFriendlyByteBuf packetBuffer)
     {
-        packetBuffer.writeResourceLocation(input.getId());
+        packetBuffer.writeIdentifier(input.getId());
         packetBuffer.writeBoolean(input.getParent() != null);
         if (input.getParent() != null)
         {
-            packetBuffer.writeResourceLocation(input.getParent());
+            packetBuffer.writeIdentifier(input.getParent());
         }
-        packetBuffer.writeResourceLocation(input.getBranch());
+        packetBuffer.writeIdentifier(input.getBranch());
         packetBuffer.writeUtf(input.getName().getKey());
         packetBuffer.writeUtf(input.getSubtitle().getKey());
         packetBuffer.writeVarInt(input.getDepth());
@@ -173,38 +169,33 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
         packetBuffer.writeBoolean(input.isAutostart());
         packetBuffer.writeBoolean(input.isImmutable());
         packetBuffer.writeBoolean(input.isHidden());
-        packetBuffer.writeVarInt(input.getCostList().size());
-        for (IResearchCost cost : input.getCostList())
-        {
-            packetBuffer.writeRegistryId(IMinecoloniesAPI.getInstance().getResearchCostRegistry(), cost.getType());
-            packetBuffer.writeNbt(cost.writeToNBT());
-        }
+        Utils.serializeCodecMess(SizedIngredient.STREAM_CODEC.apply(ByteBufCodecs.list()), packetBuffer, input.getCostList());
         packetBuffer.writeVarInt(input.getResearchRequirements().size());
         for (IResearchRequirement req : input.getResearchRequirements())
         {
-            packetBuffer.writeRegistryId(IMinecoloniesAPI.getInstance().getResearchRequirementRegistry(), req.getRegistryEntry());
+            packetBuffer.writeById(IMinecoloniesAPI.getInstance().getResearchRequirementRegistry()::getIdOrThrow, req.getRegistryEntry());
             packetBuffer.writeNbt(req.writeToNBT());
         }
         packetBuffer.writeVarInt(input.getEffects().size());
         for (IResearchEffect effect : input.getEffects())
         {
-            packetBuffer.writeRegistryId(IMinecoloniesAPI.getInstance().getResearchEffectRegistry(), effect.getRegistryEntry());
+            packetBuffer.writeById(IMinecoloniesAPI.getInstance().getResearchEffectRegistry()::getIdOrThrow, effect.getRegistryEntry());
             packetBuffer.writeNbt(effect.writeToNBT());
         }
         packetBuffer.writeVarInt(input.getChildren().size());
-        for (ResourceLocation child : input.getChildren())
+        for (Identifier child : input.getChildren())
         {
-            packetBuffer.writeResourceLocation(child);
+            packetBuffer.writeIdentifier(child);
         }
     }
 
     @NotNull
     @Override
-    public IGlobalResearch deserialize(@NotNull IFactoryController controller, FriendlyByteBuf buffer) throws Throwable
+    public IGlobalResearch deserialize(final @NotNull IFactoryController controller, final @NotNull RegistryFriendlyByteBuf buffer) throws Throwable
     {
-        final ResourceLocation id = buffer.readResourceLocation();
-        final ResourceLocation parent = buffer.readBoolean() ? buffer.readResourceLocation() : null;
-        final ResourceLocation branch = buffer.readResourceLocation();
+        final Identifier id = buffer.readIdentifier();
+        final Identifier parent = buffer.readBoolean() ? buffer.readIdentifier() : null;
+        final Identifier branch = buffer.readIdentifier();
         final TranslatableContents name = new TranslatableContents(buffer.readUtf(), null, TranslatableContents.NO_ARGS);
         final TranslatableContents subtitle = new TranslatableContents(buffer.readUtf(), null, TranslatableContents.NO_ARGS);
         final int depth = buffer.readVarInt();
@@ -217,31 +208,26 @@ public class GlobalResearchFactory implements IGlobalResearchFactory
 
         final IGlobalResearch research = getNewInstance(id, parent, branch, name, subtitle, depth, sortOrder, hasOnlyChild, hidden, autostart, instant, immutable);
 
-        final int costSize = buffer.readVarInt();
-        for(int i = 0; i < costSize; i++)
-        {
-            final ModResearchCosts.ResearchCostEntry researchCostEntry = buffer.readRegistryIdSafe(ModResearchCosts.ResearchCostEntry.class);
-            research.addCost(researchCostEntry.readFromNBT(buffer.readNbt()));
-        }
+        Utils.deserializeCodecMess(SizedIngredient.STREAM_CODEC.apply(ByteBufCodecs.list()), buffer).forEach(research::addCost);
 
         final int reqCount = buffer.readVarInt();
         for(int i = 0; i < reqCount; i++)
         {
-            final ModResearchRequirements.ResearchRequirementEntry researchRequirementEntry = buffer.readRegistryIdSafe(ModResearchRequirements.ResearchRequirementEntry.class);
+            final ModResearchRequirements.ResearchRequirementEntry researchRequirementEntry = buffer.readById(IMinecoloniesAPI.getInstance().getResearchRequirementRegistry()::byIdOrThrow);
             research.addRequirement(researchRequirementEntry.readFromNBT(buffer.readNbt()));
         }
 
         final int effectCount = buffer.readVarInt();
         for(int i = 0; i < effectCount; i++)
         {
-            final ModResearchEffects.ResearchEffectEntry researchEffectEntry = buffer.readRegistryIdSafe(ModResearchEffects.ResearchEffectEntry.class);
+            final ModResearchEffects.ResearchEffectEntry researchEffectEntry = buffer.readById(IMinecoloniesAPI.getInstance().getResearchEffectRegistry()::byIdOrThrow);
             research.addEffect(researchEffectEntry.readFromNBT(buffer.readNbt()));
         }
 
         final int childCount = buffer.readVarInt();
         for(int i = 0; i < childCount; i++)
         {
-            research.addChild(buffer.readResourceLocation());
+            research.addChild(buffer.readIdentifier());
         }
         return research;
     }

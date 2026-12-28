@@ -2,16 +2,18 @@ package com.minecolonies.api.inventory.container;
 
 import com.minecolonies.api.inventory.ModContainers;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
@@ -89,7 +91,7 @@ public class ContainerCrafting extends AbstractContainerMenu
      * @param packetBuffer network buffer
      * @return new instance
      */
-    public static ContainerCrafting fromFriendlyByteBuf(final int windowId, final Inventory inv, final FriendlyByteBuf packetBuffer)
+    public static ContainerCrafting fromFriendlyByteBuf(final int windowId, final Inventory inv, final RegistryFriendlyByteBuf packetBuffer)
     {
         final boolean complete = packetBuffer.readBoolean();
         final BlockPos tePos = packetBuffer.readBlockPos();
@@ -134,7 +136,7 @@ public class ContainerCrafting extends AbstractContainerMenu
         {
             for (int j = 0; j < craftMatrix.getHeight(); ++j)
             {
-                this.addSlot(new Slot(this.craftMatrix, j + i * (complete ? 3 : 2), X_OFFSET_CRAFTING + j * INVENTORY_OFFSET_EACH, Y_OFFSET_CRAFTING + i * INVENTORY_OFFSET_EACH)
+                this.addSlot(new Slot(this.craftMatrix, j + i * (complete ? 3 : 2), X_OFFSET_CRAFTING + j * INVENTORY_OFFSET_EACH, Y_OFFSET_CRAFTING + i * INVENTORY_OFFSET_EACH, Slot.Section.INPUT)
                 {
                     @Override
                     public int getMaxStackSize()
@@ -175,7 +177,7 @@ public class ContainerCrafting extends AbstractContainerMenu
                   inv,
                   j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                   PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
-                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH
+                  PLAYER_INVENTORY_INITIAL_Y_OFFSET_CRAFTING + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -185,7 +187,7 @@ public class ContainerCrafting extends AbstractContainerMenu
             addSlot(new Slot(
               inv, i,
               PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
-              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING
+              PLAYER_INVENTORY_HOTBAR_OFFSET_CRAFTING, Slot.Section.HOTBAR
             ));
         }
 
@@ -205,13 +207,14 @@ public class ContainerCrafting extends AbstractContainerMenu
     @Override
     public void slotsChanged(final Container inventoryIn)
     {
-        if (!world.isClientSide)
+        if (!world.isClientSide())
         {
             final ServerPlayer player = (ServerPlayer) inv.player;
-            final List<CraftingRecipe> recipes = player.server.getRecipeManager().getRecipesFor(RecipeType.CRAFTING, craftMatrix, world)
-                    .stream().filter(recipe -> recipe.isSpecial()
-                            || !world.getGameRules().getBoolean(GameRules.RULE_LIMITED_CRAFTING)
-                            || player.getRecipeBook().contains(recipe)
+            final List<RecipeHolder<CraftingRecipe>> recipes = com.minecolonies.api.util.CraftingUtils.getAllRecipesFor(player.level().getServer().getRecipeManager(), RecipeType.CRAFTING)
+                    .stream().filter(recipe -> recipe.value().matches(craftMatrix.asCraftInput(), world))
+                    .filter(recipe -> recipe.value().isSpecial()
+                            || !player.level().getGameRules().get(GameRules.LIMITED_CRAFTING)
+                            || player.getRecipeBook().contains(recipe.id())
                             || player.isCreative())
                     .toList();
             if (recipes.isEmpty())
@@ -223,8 +226,8 @@ public class ContainerCrafting extends AbstractContainerMenu
             {
                 this.switchableSlot.set(recipes.size());
                 this.recipeIndexSlot.set(this.recipeIndexSlot.get() % recipes.size());
-                final ItemStack stack = recipes.get(this.recipeIndexSlot.get())
-                        .assemble(this.craftMatrix, this.world.registryAccess());
+                final ItemStack stack = recipes.get(this.recipeIndexSlot.get()).value()
+                        .assemble(this.craftMatrix.asCraftInput());
                 this.craftResultSlot.set(stack);
             }
         }
@@ -256,14 +259,14 @@ public class ContainerCrafting extends AbstractContainerMenu
     }
 
     @Override
-    public void clicked(final int slotId, final int clickedButton, final @NotNull ClickType mode, final @NotNull Player playerIn)
+    public void clicked(final int slotId, final int clickedButton, final @NotNull ContainerInput mode, final @NotNull Player playerIn)
     {
         if (slotId >= 1 && slotId < CRAFTING_SLOTS + (complete ? ADDITIONAL_SLOTS : 0))
         {
             // 1 is shift-click
-            if (mode == ClickType.PICKUP
-                  || mode == ClickType.PICKUP_ALL
-                  || mode == ClickType.SWAP)
+            if (mode == ContainerInput.PICKUP
+                  || mode == ContainerInput.PICKUP_ALL
+                  || mode == ContainerInput.SWAP)
             {
                 final Slot slot = this.slots.get(slotId);
                 handleSlotClick(slot, this.getCarried());
@@ -273,7 +276,7 @@ public class ContainerCrafting extends AbstractContainerMenu
             return;
         }
 
-        if (mode == ClickType.QUICK_MOVE)
+        if (mode == ContainerInput.QUICK_MOVE)
         {
             return;
         }
@@ -421,10 +424,17 @@ public class ContainerCrafting extends AbstractContainerMenu
      */
     public List<ItemStack> getRemainingItems()
     {
-        final Optional<CraftingRecipe> iRecipe = this.world.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, craftMatrix, world);
-        if (iRecipe.isPresent())
+        // FABRIC-PORT: only the server level has a full recipe manager in 26.x.
+        final Optional<RecipeHolder<CraftingRecipe>> iRecipe = this.world instanceof net.minecraft.server.level.ServerLevel serverLevel
+            ? serverLevel.recipeAccess().getRecipeFor(RecipeType.CRAFTING, craftMatrix.asCraftInput(), world)
+            : Optional.empty();
+        if (iRecipe.isPresent() || !(this.world instanceof net.minecraft.server.level.ServerLevel))
         {
-            List<ItemStack> ri = iRecipe.get().getRemainingItems(this.craftMatrix);
+            // FABRIC-PORT: the client (where recipes are taught) has no recipe manager; use the vanilla default remainders
+            // (buckets, bottles, ...) instead of returning nothing, which disabled leftovers for taught recipes.
+            List<ItemStack> ri = iRecipe.isPresent()
+                ? iRecipe.get().value().getRemainingItems(this.craftMatrix.asCraftInput())
+                : CraftingRecipe.defaultCraftingReminder(this.craftMatrix.asCraftInput());
             remainingItems.clear();
             for(int i = 0; i< ri.size(); i++)
             {

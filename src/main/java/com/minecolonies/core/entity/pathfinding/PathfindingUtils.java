@@ -8,7 +8,6 @@ import com.minecolonies.api.blocks.huts.AbstractBlockMinecoloniesDefault;
 import com.minecolonies.api.entity.mobs.drownedpirate.AbstractDrownedEntityPirateRaider;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.ShapeUtil;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.entity.pathfinding.world.CachingBlockLookup;
 import com.minecolonies.core.network.messages.client.SyncPathReachedMessage;
 import net.minecraft.core.BlockPos;
@@ -41,6 +40,18 @@ import java.util.concurrent.ConcurrentHashMap;
 public class PathfindingUtils
 {
     /**
+     * Replacement for the removed vanilla BlockState#blocksMotion (1.21.1 semantics).
+     *
+     * @param state the state.
+     * @return true if it blocks motion.
+     */
+    public static boolean blocksMotion(final BlockState state)
+    {
+        final Block block = state.getBlock();
+        return block != Blocks.COBWEB && block != Blocks.BAMBOO_SAPLING && state.isSolid();
+    }
+
+    /**
      * Empty fluid comparison
      */
     private static Object empty = Fluids.EMPTY.defaultFluidState();
@@ -72,7 +83,7 @@ public class PathfindingUtils
 
         for (final ServerPlayer player : players)
         {
-            Network.getNetwork().sendToPlayer(message, player);
+            message.sendToPlayer(player);
         }
     }
 
@@ -89,19 +100,19 @@ public class PathfindingUtils
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(Mth.floor(entity.getX()),
             Mth.floor(entity.getY()),
             Mth.floor(entity.getZ()));
-        final Level level = entity.level;
+        final Level level = entity.level();
         BlockState bs = level.getBlockState(pos);
         final Block b = bs.getBlock();
 
         // Check if the entity is standing ontop of another block with part of its bb
         final BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos(pos.getX(), pos.getY() - 1, pos.getZ());
-        if (b instanceof CarpetBlock || b instanceof FloatingCarpetBlock || b instanceof WaterlilyBlock)
+        if (b instanceof CarpetBlock || b instanceof FloatingCarpetBlock || b instanceof LilyPadBlock)
         {
             return pos.above().immutable();
         }
 
         final BlockState belowState = level.getBlockState(below);
-        if (entity.onGround() && SurfaceType.getDangerSurfaceType(level, belowState, below) != SurfaceType.WALKABLE)
+        if (entity.onGround() && SurfaceType.getSurfaceType(level, belowState, below) != SurfaceType.WALKABLE)
         {
             int minX = Mth.floor(entity.getBoundingBox().minX);
             int minZ = Mth.floor(entity.getBoundingBox().minZ);
@@ -115,7 +126,7 @@ public class PathfindingUtils
                     final BlockPos toCheck = new BlockPos(x, below.getY(), z);
                     // Only check other positions than the current
                     if ((x != pos.getX() || z != pos.getZ())
-                        && SurfaceType.getDangerSurfaceType(level, level.getBlockState(toCheck), toCheck) == SurfaceType.WALKABLE
+                        && SurfaceType.getSurfaceType(level, level.getBlockState(toCheck), toCheck) == SurfaceType.WALKABLE
                         && Math.abs(ShapeUtil.max(level.getBlockState(toCheck).getCollisionShape(level, toCheck), Direction.Axis.Y) + toCheck.getY() - entity.getY()) < 0.1)
                     {
                         pos.setX(x);
@@ -130,7 +141,7 @@ public class PathfindingUtils
         // 1 Up when we're standing within this collision shape
         final VoxelShape collisionShape = bs.getCollisionShape(level, pos);
         final boolean isFineToStandIn = canStandInSolidBlock(bs);
-        if (bs.blocksMotion() && !isFineToStandIn && collisionShape.max(Direction.Axis.Y) > 0)
+        if (PathfindingUtils.blocksMotion(bs) && !isFineToStandIn && collisionShape.max(Direction.Axis.Y) > 0)
         {
             final double relPosX = Math.abs(entity.getX() % 1);
             final double relPosZ = Math.abs(entity.getZ() % 1);
@@ -149,13 +160,13 @@ public class PathfindingUtils
         }
 
         BlockState down = level.getBlockState(pos.below());
-        while (canStandInSolidBlock(bs) && canStandInSolidBlock(down) && !down.getBlock().isLadder(down, level, pos.below(), entity) && down.getFluidState().isEmpty())
+        while (canStandInSolidBlock(bs) && canStandInSolidBlock(down) && !down.is(BlockTags.CLIMBABLE) && down.getFluidState().isEmpty())
         {
             pos.move(Direction.DOWN, 1);
             bs = down;
             down = level.getBlockState(pos.below());
 
-            if (pos.getY() < entity.getCommandSenderWorld().getMinBuildHeight())
+            if (pos.getY() < entity.level().getMinY())
             {
                 return entity.blockPosition();
             }
@@ -169,7 +180,7 @@ public class PathfindingUtils
                 bs = level.getBlockState(pos);
             }
         }
-        else if (b instanceof FenceBlock || b instanceof WallBlock || b instanceof AbstractBlockMinecoloniesDefault || (bs.blocksMotion() && !canStandInSolidBlock(bs)))
+        else if (b instanceof FenceBlock || b instanceof WallBlock || b instanceof AbstractBlockMinecoloniesDefault || (PathfindingUtils.blocksMotion(bs) && !canStandInSolidBlock(bs)))
         {
             final VoxelShape shape = bs.getCollisionShape(level, pos);
             if (shape.isEmpty())
@@ -207,10 +218,10 @@ public class PathfindingUtils
         return state.getBlock() instanceof DoorBlock
             || state.getBlock() instanceof TrapDoorBlock
             || (state.getBlock() instanceof PanelBlock && state.getValue(PanelBlock.OPEN))
-            || !state.getBlock().properties.hasCollision
+            || !((com.minecolonies.fabric.mixin.api.BlockBehaviourAccessor) state.getBlock()).minecolonies$hasCollision()
             || state.getBlock() instanceof CarpetBlock
             || state.getBlock() instanceof FloatingCarpetBlock
-            || state.getBlock() instanceof WaterlilyBlock;
+            || state.getBlock() instanceof LilyPadBlock;
     }
 
     /**
@@ -261,7 +272,7 @@ public class PathfindingUtils
      */
     public static boolean isLiquid(final BlockState state)
     {
-        return state.liquid() || (!state.blocksMotion() && !state.getFluidState().isEmpty());
+        return state.liquid() || (!PathfindingUtils.blocksMotion(state) && !state.getFluidState().isEmpty());
     }
 
     /**
@@ -318,26 +329,43 @@ public class PathfindingUtils
         }
 
         final Fluid fluid = fluidState.getType();
-        return fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
+        return fluid == Fluids.WATER;
     }
 
     /**
-     * Check if this block state's fluid is lava.
-     * @param state
-     * @return
+     * Check if the block at this position is lava.
+     *
+     * @param pos         the pos in the world.
+     * @param pState      existing blockstate or null
+     * @param pFluidState existing fluidstate or null
+     * @return true if so.
      */
-    public static boolean isLava(final BlockState state)
+    public static boolean isLava(@NotNull final BlockGetter world, final BlockPos pos, @Nullable BlockState pState, @Nullable FluidState pFluidState)
     {
-        final Fluid fluid = state.getFluidState().getType();
+        BlockState state = pState;
+        if (state == null)
+        {
+            state = world.getBlockState(pos);
+        }
 
-        if (state.getBlock() == Blocks.LAVA
-            || fluid == Fluids.LAVA
-            || fluid == Fluids.FLOWING_LAVA) 
+        if (state.getBlock() == Blocks.LAVA)
         {
             return true;
         }
 
-        return false;
+        FluidState fluidState = pFluidState;
+        if (fluidState == null)
+        {
+            fluidState = world.getFluidState(pos);
+        }
+
+        if (fluidState == empty || fluidState.isEmpty())
+        {
+            return false;
+        }
+
+        final Fluid fluid = fluidState.getType();
+        return fluid == Fluids.LAVA;
     }
 
     /**
@@ -437,8 +465,7 @@ public class PathfindingUtils
             block instanceof MagmaBlock ||
             block instanceof SweetBerryBushBlock ||
             block instanceof PowderSnowBlock ||
-            block == Blocks.LAVA_CAULDRON ||
-            PathfindingUtils.isLava(blockState);
+            block == Blocks.LAVA_CAULDRON;
     }
 
     /**

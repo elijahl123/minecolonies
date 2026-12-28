@@ -33,20 +33,22 @@ import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.minecolonies.core.colony.jobs.AbstractJobCrafter;
 import com.minecolonies.core.colony.requestsystem.resolvers.PublicWorkerCraftingProductionResolver;
 import com.minecolonies.core.colony.requestsystem.resolvers.PublicWorkerCraftingRequestResolver;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,7 +76,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
     /**
      * The recipemode of the crafter (either priority based, or warehouse stock baseD).
      */
-    public static final ISettingKey<CrafterRecipeSetting> RECIPE_MODE = new SettingKey<>(CrafterRecipeSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "recipemode"));
+    public static final ISettingKey<CrafterRecipeSetting> RECIPE_MODE = new SettingKey<>(CrafterRecipeSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "recipemode"));
 
     /**
      * The base chance for a recipe to be improved. This is modified by worker skill and the number of items crafted
@@ -197,7 +199,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
      */
     protected boolean isPreTaughtRecipe(
       final IRecipeStorage storage,
-      final Map<ResourceLocation, CustomRecipe> crafterRecipes)
+      final Map<Identifier, CustomRecipe> crafterRecipes)
     {
         final ItemStack one = storage.getPrimaryOutput();
         for (final CustomRecipe rec : crafterRecipes.values())
@@ -212,10 +214,10 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
     }
 
     @Override
-    public void serializeNBT(@NotNull final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         @NotNull final ListTag recipesTagList = recipes.stream()
-                                                  .map(iToken -> StandardFactoryController.getInstance().serialize(iToken))
+                                                  .map(iToken -> StandardFactoryController.getInstance().serializeTag(provider, iToken))
                                                   .collect(NBTUtils.toListNBT());
         compound.put(TAG_RECIPES, recipesTagList);
 
@@ -224,29 +226,29 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
         {
             if (disabledRecipes.contains(recipe))
             {
-                disabledRecipesTag.add(StandardFactoryController.getInstance().serialize(recipe));
+                disabledRecipesTag.add(StandardFactoryController.getInstance().serializeTag(provider, recipe));
             }
         }
         compound.put(TAG_DISABLED_RECIPES, disabledRecipesTag);
     }
 
     @Override
-    public void deserializeNBT(CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         if (compound.contains(getId()))
         {
-            compound = compound.getCompound(getId());
+            compound = compound.getCompoundOrEmpty(getId());
         }
 
         ListTag recipesTags = new ListTag();
         if (compound.contains(TAG_RECIPES))
         {
-            recipesTags = compound.getList(TAG_RECIPES, Tag.TAG_COMPOUND);
+            recipesTags = compound.getListOrEmpty(TAG_RECIPES);
         }
 
         for (int i = 0; i < recipesTags.size(); i++)
         {
-            final IToken<?> token = StandardFactoryController.getInstance().deserialize(recipesTags.getCompound(i));
+            final IToken<?> token = StandardFactoryController.getInstance().deserializeTag(provider, recipesTags.getCompoundOrEmpty(i));
             if (!recipes.contains(token))
             {
                 recipes.add(token);
@@ -256,10 +258,10 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
 
         if (compound.contains(TAG_DISABLED_RECIPES))
         {
-            final ListTag disabledRecipeTag = compound.getList(TAG_DISABLED_RECIPES, Tag.TAG_COMPOUND);
+            final ListTag disabledRecipeTag = compound.getListOrEmpty(TAG_DISABLED_RECIPES);
             for (int i = 0; i < disabledRecipeTag.size(); i++)
             {
-                final IToken<?> token = StandardFactoryController.getInstance().deserialize(disabledRecipeTag.getCompound(i));
+                final IToken<?> token = StandardFactoryController.getInstance().deserializeTag(provider, disabledRecipeTag.getCompoundOrEmpty(i));
                 if (!disabledRecipes.contains(token))
                 {
                     disabledRecipes.add(token);
@@ -269,12 +271,12 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         if (jobEntry != null)
         {
             buf.writeBoolean(true);
-            buf.writeRegistryId(IMinecoloniesAPI.getInstance().getJobRegistry(), jobEntry);
+            buf.writeById(IMinecoloniesAPI.getInstance().getJobRegistry()::getIdOrThrow, jobEntry);
         }
         else
         {
@@ -285,7 +287,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
         buf.writeVarInt(craftingTypes.size());
         for (final CraftingType type : craftingTypes)
         {
-            buf.writeRegistryIdUnsafe(MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry(), type);
+            buf.writeById(MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry()::getIdOrThrow, type);
         }
 
         buf.writeBoolean(recipesDirty || fullSync);
@@ -293,7 +295,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
         {
             final List<IRecipeStorage> storages = new ArrayList<>();
             final List<IRecipeStorage> disabledStorages = new ArrayList<>();
-            final Map<ResourceLocation, CustomRecipe> crafterRecipes = CustomRecipeManager.getInstance().getAllRecipes().getOrDefault(getCustomRecipeKey(), Collections.emptyMap());
+            final Map<Identifier, CustomRecipe> crafterRecipes = CustomRecipeManager.getInstance().getAllRecipes().getOrDefault(getCustomRecipeKey(), Collections.emptyMap());
             for (final IToken<?> token : new ArrayList<>(recipes))
             {
                 final IRecipeStorage storage = IColonyManager.getInstance().getRecipeManager().getRecipes().get(token);
@@ -316,13 +318,13 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
             buf.writeInt(storages.size());
             for (final IRecipeStorage storage : storages)
             {
-                buf.writeNbt(StandardFactoryController.getInstance().serialize(storage));
+                StandardFactoryController.getInstance().serialize(buf, storage);
             }
 
             buf.writeInt(disabledStorages.size());
             for (final IRecipeStorage storage : disabledStorages)
             {
-                buf.writeNbt(StandardFactoryController.getInstance().serialize(storage));
+                StandardFactoryController.getInstance().serialize(buf, storage);
             }
         }
 
@@ -514,7 +516,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
                     final IRecipeStorage storage = recipeManager.getRecipes().get(token);
 
                     //Let's verify that this recipe doesn't exist in an improved form
-                    if(storage != null && storage.getPrimaryOutput().equals(recipeStorage.getPrimaryOutput(), true))
+                    if(storage != null && ItemStack.matches(storage.getPrimaryOutput(), recipeStorage.getPrimaryOutput()))
                     {
                         List<ItemStorage> recipeInput1 = storage.getCleanedInput();
                         List<ItemStorage> recipeInput2 = recipeStorage.getCleanedInput();
@@ -677,7 +679,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
                 continue;
             }
             final IRecipeStorage storage = IColonyManager.getInstance().getRecipeManager().getRecipes().get(token);
-            if (storage != null && (stackPredicate.test(storage.getPrimaryOutput()) || ItemStackUtils.getFirstMatch(storage.getAlternateOutputs(), stackPredicate) != null))
+            if (storage != null && (stackPredicate.test(storage.getPrimaryOutput()) || InventoryUtils.getFirstMatch(storage.getAlternateOutputs(), stackPredicate) != null))
             {
                 if (storage.getRecipeType() instanceof MultiOutputRecipe && storage.getClassicForMultiOutput(stackPredicate) == null)
                 {
@@ -761,7 +763,7 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
 
         for(IWareHouse wareHouse: wareHouses)
         {
-            count += wareHouse.getItemCount(item);
+            count += InventoryUtils.getCountFromBuilding(wareHouse, item);
         }
         return count;
     }
@@ -1117,6 +1119,57 @@ public abstract class AbstractCraftingBuildingModule extends AbstractBuildingMod
         public String getId()
         {
             return MODULE_BREWING;
+        }
+    }
+
+    /** this module is for Domum Ornamentum cutter recipes */
+    public abstract static class Domum extends AbstractCraftingBuildingModule
+    {
+        /**
+         * Create a new module.
+         *
+         * @param jobEntry the entry of the job.
+         */
+        public Domum(@NotNull final JobEntry jobEntry)
+        {
+            super(jobEntry);
+        }
+
+        @Override
+        public Set<CraftingType> getSupportedCraftingTypes()
+        {
+            return Set.of(ModCraftingTypes.ARCHITECTS_CUTTER.get());
+        }
+
+        @Override
+        public boolean isRecipeCompatible(final @NotNull IGenericRecipe recipe)
+        {
+            final OptionalPredicate<ItemStack> validator = getIngredientValidator();
+            final ItemStack stack = recipe.getPrimaryOutput();
+            if (BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals("domum_ornamentum"))
+            {
+                for (final List<ItemStack> slot : recipe.getInputs())
+                {
+                    // when teaching there should only be one stack in each slot; for JEI there may be more.
+                    // any one compatible ingredient in any slot makes the whole recipe acceptable.
+                    for (final ItemStack ingredientStack : slot)
+                    {
+                        if (!ItemStackUtils.isEmpty(stack) && validator.test(ingredientStack).orElse(false))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // override getIngredientValidator() to limit compatible ingredients
+
+        @NotNull
+        public String getId()
+        {
+            return MODULE_DOMUM;
         }
     }
 

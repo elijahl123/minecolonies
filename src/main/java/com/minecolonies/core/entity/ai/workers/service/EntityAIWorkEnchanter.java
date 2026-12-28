@@ -3,6 +3,7 @@ package com.minecolonies.core.entity.ai.workers.service;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
+import com.minecolonies.api.colony.buildings.modules.IAssignsJob;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.crafting.IRecipeStorage;
@@ -12,7 +13,6 @@ import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.util.*;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.EnchanterStationsModule;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingEnchanter;
@@ -22,17 +22,20 @@ import com.minecolonies.core.entity.ai.workers.crafting.AbstractEntityAICrafting
 import com.minecolonies.core.network.messages.client.CircleParticleEffectMessage;
 import com.minecolonies.core.network.messages.client.StreamParticleEffectMessage;
 import com.minecolonies.core.util.WorkerUtil;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
@@ -147,15 +150,15 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
                 if (worker.getCitizenData() != null)
                 {
                     worker.getCitizenData()
-                      .triggerInteraction(new StandardInteraction(Component.translatable(NO_WORKERS_TO_DRAIN_SET), ChatPriority.BLOCKING));
+                      .triggerInteraction(new StandardInteraction(Component.translatableEscape(NO_WORKERS_TO_DRAIN_SET), ChatPriority.BLOCKING));
                 }
                 return IDLE;
             }
 
-            final int booksInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), IS_BOOK);
+            final int booksInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), IS_BOOK);
             if (booksInInv <= 0)
             {
-                final int numberOfBooksInBuilding = building.hasEnoughElseCount( IS_BOOK, 1);
+                final int numberOfBooksInBuilding = InventoryUtils.hasBuildingEnoughElseCount(building, IS_BOOK, 1);
                 if (numberOfBooksInBuilding > 0)
                 {
                     needsCurrently = new Tuple<>(IS_BOOK, 1);
@@ -187,10 +190,10 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
 
         if (!ancientTomeCraftingDisabled)
         {
-            final int ancientTomesInInv = InventoryUtils.getItemCount(worker.getInventoryCitizen(), IS_ANCIENT_TOME);
+            final int ancientTomesInInv = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), IS_ANCIENT_TOME);
             if (ancientTomesInInv <= 0)
             {
-                final int amountOfAncientTomes = building.hasEnoughElseCount( IS_ANCIENT_TOME, 1);
+                final int amountOfAncientTomes = InventoryUtils.hasBuildingEnoughElseCount(building, IS_ANCIENT_TOME, 1);
                 if (amountOfAncientTomes > 0)
                 {
                     needsCurrently = new Tuple<>(IS_ANCIENT_TOME, 1);
@@ -207,7 +210,6 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
     @Override
     public boolean hasWorkToDo()
     {
-        // Enchanter can always work to either craft or go gather xp
         return true;
     }
 
@@ -234,33 +236,24 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
 
         if (progressTicks++ < MAX_ENCHANTMENT_TICKS / building.getBuildingLevel())
         {
-            Network.getNetwork().sendToTrackingEntity(
-              new CircleParticleEffectMessage(
-                worker.position().add(0, 2, 0),
-                ParticleTypes.ENCHANT,
-                progressTicks), worker);
+            new CircleParticleEffectMessage(worker.position().add(0, 2, 0), ParticleTypes.ENCHANT, progressTicks)
+                .sendToTrackingEntity(worker);
 
-            Network.getNetwork().sendToTrackingEntity(
-              new CircleParticleEffectMessage(
-                worker.position().add(0, 1.5, 0),
-                ParticleTypes.ENCHANT,
-                progressTicks), worker);
+            new CircleParticleEffectMessage(worker.position().add(0, 1.5, 0), ParticleTypes.ENCHANT, progressTicks)
+                .sendToTrackingEntity(worker);
 
-            Network.getNetwork().sendToTrackingEntity(
-              new CircleParticleEffectMessage(
-                worker.position().add(0, 1, 0),
-                ParticleTypes.ENCHANT,
-                progressTicks), worker);
+            new CircleParticleEffectMessage(worker.position().add(0, 1, 0), ParticleTypes.ENCHANT, progressTicks)
+                .sendToTrackingEntity(worker);
 
             worker.queueSound(SoundEvents.ENCHANTMENT_TABLE_USE, worker.blockPosition().above(), 20, 0, 0.5f, worker.getRandom().nextFloat());
 
             if (worker.getRandom().nextBoolean())
             {
-                worker.swing(InteractionHand.MAIN_HAND);
+                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             }
             else
             {
-                worker.swing(InteractionHand.OFF_HAND);
+                worker.swing(InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             }
             return getState();
         }
@@ -291,9 +284,12 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
     {
         if (stack.getItem().equals(Items.ENCHANTED_BOOK))
         {
-            return EnchantedBookItem.getEnchantments(stack).stream()
-                     .mapToInt(nbt -> ((CompoundTag) nbt).getShort("lvl"))
-                     .max().orElse(0);
+            int level = 0;
+            for (Object2IntMap.Entry<Holder<Enchantment>> entry : stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).entrySet())
+            {
+                level = Math.max(level, entry.getIntValue());
+            }
+            return level;
         }
         return 0;
     }
@@ -326,9 +322,12 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
         if (citizenToGatherFrom == null)
         {
             final List<AbstractEntityCitizen> workers = new ArrayList<>();
-            for (final Optional<AbstractEntityCitizen> citizen : getModuleForJob().getAssignedEntities())
+            for (final IAssignsJob module : buildingWorker.getModulesByType(IAssignsJob.class))
             {
-                citizen.ifPresent(workers::add);
+                for (final Optional<AbstractEntityCitizen> citizen : module.getAssignedEntities())
+                {
+                    citizen.ifPresent(workers::add);
+                }
             }
 
             final AbstractEntityCitizen citizen;
@@ -377,35 +376,26 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
             final Vec3 start = worker.position().add(0, 2, 0);
             final Vec3 goal = citizenToGatherFrom.getEntity().get().position().add(0, 2, 0);
 
-            Network.getNetwork().sendToTrackingEntity(
-              new StreamParticleEffectMessage(
-                start,
-                goal,
-                ParticleTypes.ENCHANT,
-                progressTicks % MAX_PROGRESS_TICKS,
-                MAX_PROGRESS_TICKS), worker);
+            new StreamParticleEffectMessage(start, goal, ParticleTypes.ENCHANT, progressTicks % MAX_PROGRESS_TICKS, MAX_PROGRESS_TICKS)
+                .sendToTrackingEntity(worker);
 
-            Network.getNetwork().sendToTrackingEntity(
-              new CircleParticleEffectMessage(
-                start,
-                ParticleTypes.HAPPY_VILLAGER,
-                progressTicks), worker);
+            new CircleParticleEffectMessage(start, ParticleTypes.HAPPY_VILLAGER, progressTicks).sendToTrackingEntity(worker);
 
             WorkerUtil.faceBlock(BlockPos.containing(goal), worker);
 
             if (worker.getRandom().nextBoolean())
             {
-                worker.swing(InteractionHand.MAIN_HAND);
+                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             }
             else
             {
-                worker.swing(InteractionHand.OFF_HAND);
+                worker.swing(InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             }
 
             return getState();
         }
 
-        final int bookSlot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), Items.BOOK);
+        final int bookSlot = InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), Items.BOOK);
         if (bookSlot != -1)
         {
             final int size = citizenToGatherFrom.getInventory().getSlots();
@@ -417,7 +407,7 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
                 final ItemStack stack = citizenToGatherFrom.getInventory().getStackInSlot(randomSlot);
                 if (!stack.isEmpty() && stack.isEnchantable())
                 {
-                    EnchantmentHelper.enchantItem(worker.getRandom(), stack, getSecondarySkillLevel() > 50 ? 2 : 1, false);
+                    EnchantmentHelper.enchantItem(worker.getRandom(), stack, getSecondarySkillLevel() > 50 ? 2 : 1, world.registryAccess(), Optional.empty());
                     break;
                 }
             }
@@ -453,7 +443,6 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
 
     /**
      * Records stats for items enchanted by the enchanter.
-     *
      * @param loot the items to record stats for
      */
     public void recordEnchantmentStats(List<ItemStack> loot)
@@ -464,20 +453,20 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
 
             if (stack.is(Items.ENCHANTED_BOOK))
             {
-                var enchants = EnchantmentHelper.getEnchantments(stack);
+                ItemEnchantments ench = EnchantmentHelper.getEnchantmentsForCrafting(stack);
 
-                if (!enchants.isEmpty())
+                if (!ench.isEmpty())
                 {
-                    if (enchants.size() == 1)
+                    if (ench.size() == 1)
                     {
-                        var e = enchants.entrySet().iterator().next();
-                        name = e.getKey().getFullname(e.getValue());
+                        Holder<Enchantment> h = ench.keySet().iterator().next();
+                        int lvl = ench.getLevel(h);
+                        name = Enchantment.getFullname(h, lvl);
                     }
                     else
                     {
-                        name = ComponentUtils.formatList(
-                            enchants.entrySet().stream().map(e -> e.getKey().getFullname(e.getValue())).toList(),
-                            Component.literal(", "));
+                        List<Component> parts = ench.keySet().stream().map(h -> Enchantment.getFullname(h, ench.getLevel(h))).toList();
+                        name = ComponentUtils.formatList(parts, Component.literal(", "));
                     }
                 }
             }

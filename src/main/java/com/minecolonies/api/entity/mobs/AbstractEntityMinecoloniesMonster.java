@@ -2,7 +2,6 @@ package com.minecolonies.api.entity.mobs;
 
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
-import com.minecolonies.api.entity.CustomGoalSelector;
 import com.minecolonies.api.entity.ai.combat.CombatAIStates;
 import com.minecolonies.api.entity.ai.combat.threat.IThreatTableEntity;
 import com.minecolonies.api.entity.ai.combat.threat.ThreatTable;
@@ -14,16 +13,14 @@ import com.minecolonies.api.entity.pathfinding.registry.IPathNavigateRegistry;
 import com.minecolonies.api.sounds.RaiderSounds;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MathUtils;
-import com.minecolonies.core.entity.pathfinding.PathingOptions.DangerMode;
 import com.minecolonies.core.entity.pathfinding.navigation.AbstractAdvancedPathNavigate;
 import com.minecolonies.core.entity.pathfinding.navigation.PathingStuckHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,14 +29,12 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.util.ITeleporter;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 
 import static com.minecolonies.api.entity.citizen.AbstractEntityCitizen.ENTITY_AI_TICKRATE;
 import static com.minecolonies.api.entity.mobs.RaiderMobUtils.MOB_ATTACK_DAMAGE;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_HEIGHT;
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_SPAWN_POS;
 import static com.minecolonies.core.colony.events.raid.RaiderConstants.*;
 
@@ -89,11 +84,6 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     private BlockPos spawnPos = null;
 
     /**
-     * Raider height.
-     */
-    private double height = 1.0;
-
-    /**
      * Constructor method for Abstract minecolonies mobs.
      *
      * @param world the world.
@@ -103,8 +93,6 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     {
         super(type, world);
         this.setPersistenceRequired();
-        this.goalSelector = new CustomGoalSelector(this.goalSelector);
-        this.targetSelector = new CustomGoalSelector(this.targetSelector);
         this.xpReward = BARBARIAN_EXP_DROP;
         IMinecoloniesAPI.getInstance().getMobAIRegistry().applyToMob(this);
         RaiderMobUtils.setEquipment(this);
@@ -163,7 +151,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     {
         super.playAmbientSound();
         final SoundEvent soundevent = this.getAmbientSound();
-        if (soundevent != null && level().random.nextInt(OUT_OF_ONE_HUNDRED) <= ONE)
+        if (soundevent != null && level().getRandom().nextInt(OUT_OF_ONE_HUNDRED) <= ONE)
         {
             this.playSound(soundevent, this.getSoundVolume(), this.getVoicePitch());
         }
@@ -191,7 +179,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
             newNavigator.getPathingOptions().setCanOpenDoors(true);
             newNavigator.getPathingOptions().withDropCost(1D);
             newNavigator.getPathingOptions().withJumpCost(1D);
-            newNavigator.getPathingOptions().setDangerMode(DangerMode.LAVA_ONLY);
+            newNavigator.getPathingOptions().setPassDanger(true);
             PathingStuckHandler stuckHandler = PathingStuckHandler.createStuckHandler();
 
             if (MinecoloniesAPIProxy.getInstance().getConfig().getServer().raidersbreakblocks.get())
@@ -232,16 +220,6 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     }
 
     /**
-     * Prevent raiders from travelling to other dimensions through portals.
-     */
-    @Nullable
-    @Override
-    public Entity changeDimension(@NotNull final ServerLevel serverWorld, @NotNull final ITeleporter teleporter)
-    {
-        return null;
-    }
-
-    /**
      * Initializes entity stats for a given raidlevel and difficulty
      *
      * @param baseHealth basehealth for this raid/difficulty
@@ -250,7 +228,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
      */
     public void initStatsFor(final double baseHealth, final double difficulty, final double baseDamage)
     {
-        this.getAttribute(MOB_ATTACK_DAMAGE.get()).setBaseValue(baseDamage);
+        this.getAttribute(MOB_ATTACK_DAMAGE).setBaseValue(baseDamage);
 
         final double armor = difficulty * ARMOR;
         this.getAttribute(Attributes.ARMOR).setBaseValue(armor);
@@ -272,13 +250,13 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
             this.spawnPos = this.blockPosition();
         }
 
-        updateSwingTime();
+        // FABRIC-PORT: swing time is ticked by LivingEntity#baseTick in 26.x (updateSwingTime removed).
         if (collisionCounter > 0)
         {
             collisionCounter--;
         }
 
-        if (level().isClientSide)
+        if (level().isClientSide())
         {
             super.aiStep();
             return;
@@ -293,7 +271,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     }
 
     @Override
-    public boolean hurt(@NotNull final DamageSource damageSource, final float damage)
+    public boolean hurtServer(@NotNull final net.minecraft.server.level.ServerLevel level, @NotNull final DamageSource damageSource, final float damage)
     {
         if (damageSource.getEntity() instanceof AbstractEntityMinecoloniesMonster)
         {
@@ -304,7 +282,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
         {
             if (threatTable.getThreatFor(attacker) == -1)
             {
-                for (final AbstractEntityMinecoloniesMonster monster : level.getEntitiesOfClass(AbstractEntityMinecoloniesMonster.class, AABB.ofSize(position(), 20,5,20)))
+                for (final AbstractEntityMinecoloniesMonster monster : level().getEntitiesOfClass(AbstractEntityMinecoloniesMonster.class, AABB.ofSize(position(), 20,5,20)))
                 {
                     monster.threatTable.addThreat(attacker, 0);
                 }
@@ -312,12 +290,7 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
             threatTable.addThreat(attacker, (int) damage);
         }
 
-        if (damageSource.typeHolder().is(DamageTypes.FELL_OUT_OF_WORLD))
-        {
-            return super.hurt(damageSource, damage);
-        }
-
-        return super.hurt(damageSource, damage);
+        return super.hurtServer(level, damageSource, damage);
     }
 
     /**
@@ -327,35 +300,29 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
     public static AttributeSupplier.Builder getDefaultAttributes()
     {
         return LivingEntity.createLivingAttributes()
-                 .add(MOB_ATTACK_DAMAGE.get())
-                 .add(Attributes.MAX_HEALTH)
-                 .add(Attributes.ARMOR)
-                 .add(Attributes.MOVEMENT_SPEED, MOVEMENT_SPEED)
-                 .add(Attributes.FOLLOW_RANGE, FOLLOW_RANGE * 2)
-                 .add(Attributes.ATTACK_DAMAGE, Attributes.ATTACK_DAMAGE.getDefaultValue());
+                .add(MOB_ATTACK_DAMAGE)
+                .add(Attributes.MAX_HEALTH)
+                .add(Attributes.ARMOR)
+                .add(Attributes.MOVEMENT_SPEED, MOVEMENT_SPEED)
+                .add(Attributes.FOLLOW_RANGE, FOLLOW_RANGE * 2)
+                .add(Attributes.ATTACK_DAMAGE, Attributes.ATTACK_DAMAGE.value().getDefaultValue());
     }
 
     @Override
-    public void addAdditionalSaveData(final CompoundTag compound)
+    protected void addAdditionalSaveData(final ValueOutput output)
     {
         if (spawnPos != null)
         {
-            compound.putLong(TAG_SPAWN_POS, spawnPos.asLong());
+            output.putLong(TAG_SPAWN_POS, spawnPos.asLong());
         }
-        compound.putDouble(TAG_HEIGHT, height);
-
-        super.addAdditionalSaveData(compound);
+        super.addAdditionalSaveData(output);
     }
 
     @Override
-    public void readAdditionalSaveData(final CompoundTag compound)
+    protected void readAdditionalSaveData(final ValueInput input)
     {
-        if (compound.contains(TAG_SPAWN_POS))
-        {
-            this.spawnPos = BlockPos.of(compound.getLong(TAG_SPAWN_POS));
-        }
-        this.height = compound.getDouble(TAG_HEIGHT);
-        super.readAdditionalSaveData(compound);
+        input.getLong(TAG_SPAWN_POS).ifPresent(pos -> this.spawnPos = BlockPos.of(pos));
+        super.readAdditionalSaveData(input);
     }
 
     /**
@@ -420,32 +387,5 @@ public abstract class AbstractEntityMinecoloniesMonster extends AbstractFastMine
         return 1;
     }
 
-    /**
-     * Vanilla monster: Despawn in peaceful
-     *
-     * @return
-     */
-    @Override
-    protected boolean shouldDespawnInPeaceful()
-    {
-        return true;
-    }
-
-    /**
-     * Get the special height of our raider.
-     * @return the height
-     */
-    public double getHeight()
-    {
-        return this.height;
-    }
-
-    /**
-     * Get the special height of our raider.
-     * @return the height
-     */
-    public void initHeight()
-    {
-        this.height = Mth.clamp(1 + MathUtils.RANDOM.nextGaussian() * 0.05, 0.85, 1.15);
-    }
+    // FABRIC-PORT: shouldDespawnInPeaceful was removed in 26.x; peaceful despawning is configured through EntityType.Builder#notInPeaceful.
 }

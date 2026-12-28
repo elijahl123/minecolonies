@@ -1,13 +1,11 @@
 package com.minecolonies.core.items;
 
 import com.minecolonies.api.entity.ModEntities;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
 
@@ -27,24 +25,14 @@ public class ItemFireArrow extends ArrowItem
     }
 
     @Override
-    public boolean hasCustomEntity(final ItemStack stack)
+    public AbstractArrow createArrow(final Level worldIn, final ItemStack stack, final LivingEntity shooter, @Nullable final ItemStack bow)
     {
-        return true;
-    }
-
-    @NotNull
-    @Override
-    public AbstractArrow createArrow(@NotNull final Level worldIn, @NotNull final ItemStack stack, final LivingEntity shooter)
-    {
-        AbstractArrow entity = ModEntities.FIREARROW.create(worldIn);
+        AbstractArrow entity = ModEntities.FIREARROW.create(worldIn, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         entity.setOwner(shooter);
         return entity;
     }
 
-    @Nullable
-    @Override
-    public Entity createEntity(final Level world, final Entity location, final ItemStack itemstack)
-    {
-        return ModEntities.FIREARROW.create(world);
-    }
+    // FABRIC-PORT: the 1.21.1 hasCustomEntity/createEntity overrides (NeoForge IItemExtension) were dropped on purpose. NeoForge replaced
+    // every dropped fire arrow item entity with a new fire arrow entity at (0, 0, 0) (createEntity ignored the dropped item's position
+    // and stack), so dropped fire arrows (e.g. the pharao's loot) vanished. Shooting goes through createArrow above, which vanilla calls.
 }

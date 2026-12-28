@@ -6,17 +6,17 @@ import com.minecolonies.api.inventory.ModContainers;
 import com.minecolonies.api.tileentities.AbstractTileEntityRack;
 import com.minecolonies.api.util.ItemStackUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.SlotItemHandler;
-import net.minecraftforge.items.wrapper.CombinedInvWrapper;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.SlotItemHandler;
+import com.ldtteam.shim.neoforge.items.wrapper.CombinedInvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.InventoryConstants.*;
@@ -54,7 +54,7 @@ public class ContainerRack extends AbstractContainerMenu
      * @param packetBuffer network buffer
      * @return new instance
      */
-    public static ContainerRack fromFriendlyByteBuf(final int windowId, final Inventory inv, final FriendlyByteBuf packetBuffer)
+    public static ContainerRack fromFriendlyByteBuf(final int windowId, final Inventory inv, final RegistryFriendlyByteBuf packetBuffer)
     {
         final BlockPos tePos = packetBuffer.readBlockPos();
         final BlockPos neighborPos = packetBuffer.readBlockPos();
@@ -129,7 +129,7 @@ public class ContainerRack extends AbstractContainerMenu
                   j + i * INVENTORY_COLUMNS + INVENTORY_COLUMNS,
                   PLAYER_INVENTORY_INITIAL_X_OFFSET + j * PLAYER_INVENTORY_OFFSET_EACH,
                   PLAYER_INVENTORY_INITIAL_Y_OFFSET + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize, INVENTORY_BAR_SIZE)
-                    + i * PLAYER_INVENTORY_OFFSET_EACH
+                    + i * PLAYER_INVENTORY_OFFSET_EACH, Slot.Section.INVENTORY
                 ));
             }
         }
@@ -140,15 +140,15 @@ public class ContainerRack extends AbstractContainerMenu
               inv, i,
               PLAYER_INVENTORY_INITIAL_X_OFFSET + i * PLAYER_INVENTORY_OFFSET_EACH,
               PLAYER_INVENTORY_HOTBAR_OFFSET + extraOffset + PLAYER_INVENTORY_OFFSET_EACH * Math.min(this.inventorySize,
-                INVENTORY_BAR_SIZE)
+                INVENTORY_BAR_SIZE), Slot.Section.HOTBAR
             ));
         }
     }
 
     @Override
-    public void clicked(int slotId, int dragType, @NotNull ClickType clickTypeIn, Player player)
+    public void clicked(int slotId, int dragType, @NotNull ContainerInput clickTypeIn, Player player)
     {
-        if (player.level().isClientSide || slotId >= inventory.getSlots() || slotId < 0)
+        if (player.level().isClientSide() || slotId >= inventory.getSlots() || slotId < 0)
         {
             super.clicked(slotId, dragType, clickTypeIn, player);
             return;

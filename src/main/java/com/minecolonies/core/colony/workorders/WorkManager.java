@@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
@@ -254,10 +254,10 @@ public class WorkManager implements IWorkManager
         }
 
         //  Work Orders
-        final ListTag list = compound.getList(TAG_WORK_ORDERS, Tag.TAG_COMPOUND);
+        final ListTag list = compound.getListOrEmpty(TAG_WORK_ORDERS);
         for (int i = 0; i < list.size(); ++i)
         {
-            final CompoundTag orderCompound = list.getCompound(i);
+            final CompoundTag orderCompound = list.getCompoundOrEmpty(i);
             @Nullable final IServerWorkOrder o = AbstractWorkOrder.createFromNBT(orderCompound, this);
             if (o != null)
             {
@@ -320,13 +320,13 @@ public class WorkManager implements IWorkManager
                 if (building != null)
                 {
                     AdvancementUtils.TriggerAdvancementPlayersForColony(colony,
-                            player -> AdvancementTriggers.CREATE_BUILD_REQUEST.trigger(player, building.getBuildingType().getRegistryName().getPath(), level));
+                            player -> AdvancementTriggers.CREATE_BUILD_REQUEST.get().trigger(player, building.getSchematicName(), level));
                 }
             }
             else if (order instanceof WorkOrderDecoration)
             {
                 AdvancementUtils.TriggerAdvancementPlayersForColony(colony,
-                  player -> AdvancementTriggers.CREATE_BUILD_REQUEST.trigger(player, order.getFileName().replace(String.valueOf(level), ""), level));
+                  player -> AdvancementTriggers.CREATE_BUILD_REQUEST.get().trigger(player, order.getFileName().replace(String.valueOf(level), ""), level));
             }
         }
 
@@ -343,13 +343,12 @@ public class WorkManager implements IWorkManager
     private boolean isWorkOrderWithinColony(final IWorkOrder order)
     {
         final Level world = colony.getWorld();
-        final Blueprint blueprint = StructurePacks.getBlueprint(order.getStructurePack(), order.getStructurePath());
+        final Blueprint blueprint = StructurePacks.getBlueprint(order.getStructurePack(), order.getStructurePath(), world.registryAccess());
         final Tuple<BlockPos, BlockPos> corners
           = ColonyUtils.calculateCorners(order.getLocation(),
           world,
           blueprint,
-          order.getRotation(),
-          order.isMirrored());
+          order.getRotationMirror());
 
         Set<ChunkPos> chunks = new HashSet<>();
         final int minX = Math.min(corners.getA().getX(), corners.getB().getX()) + 1;
@@ -368,7 +367,7 @@ public class WorkManager implements IWorkManager
                 if (!chunks.contains(pos))
                 {
                     chunks.add(pos);
-                    if (ColonyUtils.getOwningColony(world.getChunk(pos.x, pos.z)) != colony.getID())
+                    if (ColonyUtils.getOwningColony(world.getChunk(pos.x(), pos.z())) != colony.getID())
                     {
                         return false;
                     }

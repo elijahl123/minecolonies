@@ -2,14 +2,12 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:sugar_cane",
-      "quantity": 32
+      "count": 32,
+      "item": "minecraft:sugar_cane"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:cactus",
-      "quantity": 32
+      "count": 32,
+      "item": "minecraft:cactus"
     }
   ],
   "effects": [

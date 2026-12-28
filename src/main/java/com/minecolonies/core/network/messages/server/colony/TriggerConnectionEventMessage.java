@@ -1,21 +1,24 @@
 package com.minecolonies.core.network.messages.server.colony;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.connections.ConnectionEvent;
-import com.minecolonies.api.colony.connections.IColonyConnectionManager;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.network.messages.server.AbstractColonyServerMessage;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 /**
  * Message for triggering a connection event message at a given colony from another colony.
  */
 public class TriggerConnectionEventMessage extends AbstractColonyServerMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "trigger_connection", TriggerConnectionEventMessage::new);
+
     /**
      * Set the connection event data.
      */
@@ -26,22 +29,23 @@ public class TriggerConnectionEventMessage extends AbstractColonyServerMessage
      */
     private int targetColonyId;
 
-    public TriggerConnectionEventMessage()
-    {
-
-    }
-
     public TriggerConnectionEventMessage(final IColony colony, final ConnectionEvent coreConnectionEventData, final int targetColonyId)
     {
-        super(colony);
+        super(TYPE, colony);
         this.connectionEventData = coreConnectionEventData;
         this.targetColonyId = targetColonyId;
     }
 
-    @Override
-    protected void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony)
+    protected TriggerConnectionEventMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
-        final Player player = ctxIn.getSender();
+        super(buf, type);
+        this.connectionEventData = ConnectionEvent.deserializeByteBuf(buf);
+        this.targetColonyId = buf.readInt();
+    }
+
+    @Override
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony)
+    {
         if (player == null)
         {
             return;
@@ -61,16 +65,10 @@ public class TriggerConnectionEventMessage extends AbstractColonyServerMessage
     }
 
     @Override
-    protected void toBytesOverride(final FriendlyByteBuf buf)
+    protected void toBytes(final RegistryFriendlyByteBuf buf)
     {
+        super.toBytes(buf);
         connectionEventData.serializeByteBuf(buf);
         buf.writeInt(targetColonyId);
-    }
-
-    @Override
-    protected void fromBytesOverride(final FriendlyByteBuf buf)
-    {
-        connectionEventData = ConnectionEvent.deserializeByteBuf(buf);
-        targetColonyId = buf.readInt();
     }
 }

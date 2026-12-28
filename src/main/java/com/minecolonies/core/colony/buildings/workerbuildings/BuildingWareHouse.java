@@ -195,7 +195,7 @@ public class BuildingWareHouse extends AbstractBuilding implements IWareHouse
     {
         return getBuildingLevel() >= BuildingConstants.DEFAULT_REQUIRED_SORT_LEVEL;
     }
-    
+
     /**
      * BuildWarehouse View.
      */

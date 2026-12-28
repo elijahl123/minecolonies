@@ -1,25 +1,23 @@
 package com.minecolonies.core.commands.colonycommands;
 
-import com.minecolonies.api.colony.IChunkmanagerCapability;
-import com.minecolonies.api.util.Log;
+import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
 import com.minecolonies.core.MineColonies;
+import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
 import com.minecolonies.core.util.ChunkDataHelper;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
-import static com.minecolonies.api.util.constant.ColonyManagerConstants.UNABLE_TO_FIND_WORLD_CAP_TEXT;
-import static com.minecolonies.api.util.constant.Constants.CHUNKS_TO_CLAIM_THRESHOLD;
-import static com.minecolonies.core.MineColonies.CHUNK_STORAGE_UPDATE_CAP;
 import static com.minecolonies.core.commands.CommandArgumentNames.*;
 
 public class CommandClaimChunks implements IMCOPCommand
@@ -41,9 +39,10 @@ public class CommandClaimChunks implements IMCOPCommand
 
         // Colony
         final int colonyID = ColonyIdArgument.getColonyId(context, COLONYID_ARG);
+        final Colony colony = (Colony) IColonyManager.getInstance().getColonyByWorld(colonyID, sender.level());
 
         // Range
-        final int range = IntegerArgumentType.getInteger(context, RANGE_ARG);
+        final int range = IntegerArgument.getInteger(context, RANGE_ARG);
         if (range > MineColonies.getConfig().getServer().maxColonySize.get())
         {
             MessageUtils.format(CommandTranslationConstants.COMMAND_CLAIM_TOO_LARGE, colonyID).sendTo((Player) sender);
@@ -51,22 +50,8 @@ public class CommandClaimChunks implements IMCOPCommand
         }
 
         // Added/removed
-        final boolean add = BoolArgumentType.getBool(context, ADD_ARG);
-
-        final IChunkmanagerCapability chunkManager = sender.level.getCapability(CHUNK_STORAGE_UPDATE_CAP, null).resolve().orElse(null);
-        if (chunkManager == null)
-        {
-            Log.getLogger().error(UNABLE_TO_FIND_WORLD_CAP_TEXT, new Exception());
-            return 0;
-        }
-
-        if (chunkManager.getAllChunkStorages().size() > CHUNKS_TO_CLAIM_THRESHOLD)
-        {
-            MessageUtils.format(CommandTranslationConstants.COMMAND_CLAIM_MAX_CHUNKS).sendTo((Player) sender);
-            return 0;
-        }
-
-        ChunkDataHelper.staticClaimInRange(colonyID, add, sender.blockPosition(), range, sender.level, true);
+        final boolean add = BooleanArgument.getBool(context, ADD_ARG);
+        ChunkDataHelper.staticClaimInRange(colony, add, sender.blockPosition(), range, (ServerLevel) sender.level(), true);
         if (add)
         {
             MessageUtils.format(CommandTranslationConstants.COMMAND_CLAIM_SUCCESS).sendTo((Player) sender);
@@ -91,7 +76,7 @@ public class CommandClaimChunks implements IMCOPCommand
     {
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                         .then(IMCCommand.newArgument(RANGE_ARG, IntegerArgumentType.integer(0, 10))
-                                 .then(IMCCommand.newArgument(ADD_ARG, BoolArgumentType.bool()).executes(this::checkPreConditionAndExecute))));
+                         .then(IMCCommand.newArgument(RANGE_ARG, IntegerArgument.integer(0, 10))
+                                 .then(IMCCommand.newArgument(ADD_ARG, BooleanArgument.bool()).executes(this::checkPreConditionAndExecute))));
     }
 }

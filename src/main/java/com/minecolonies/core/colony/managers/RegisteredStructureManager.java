@@ -19,9 +19,6 @@ import com.minecolonies.api.eventbus.events.colony.buildings.BuildingRemovedModE
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.util.*;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
-import com.minecolonies.core.blocks.huts.BlockHutTavern;
-import com.minecolonies.core.blocks.huts.BlockHutTownHall;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.colony.buildings.BuildingMysticalSite;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
@@ -35,6 +32,7 @@ import com.minecolonies.core.network.messages.client.colony.ColonyViewBuildingEx
 import com.minecolonies.core.network.messages.client.colony.ColonyViewRemoveBuildingMessage;
 import com.minecolonies.core.tileentities.TileEntityDecorationController;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -126,7 +124,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
     }
 
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         buildings = ImmutableMap.of();
         maxChunkX = colony.getCenter().getX() >> 4;
@@ -138,18 +136,18 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
         final ListTag extensionsTagList;
         if (compound.contains(TAG_FIELDS))
         {
-            extensionsTagList = compound.getList(TAG_FIELDS, Tag.TAG_COMPOUND);
+            extensionsTagList = compound.getListOrEmpty(TAG_FIELDS);
         }
         else
         {
-            extensionsTagList = compound.getList(TAG_BUILDING_EXTENSIONS, Tag.TAG_COMPOUND);
+            extensionsTagList = compound.getListOrEmpty(TAG_BUILDING_EXTENSIONS);
         }
         for (int i = 0; i < extensionsTagList.size(); ++i)
         {
             try
             {
-                final CompoundTag extensionCompound = extensionsTagList.getCompound(i);
-                final IBuildingExtension extension = BuildingExtensionDataManager.compoundToExtension(extensionCompound);
+                final CompoundTag extensionCompound = extensionsTagList.getCompoundOrEmpty(i);
+                final IBuildingExtension extension = BuildingExtensionDataManager.compoundToExtension(provider, extensionCompound);
                 if (extension != null)
                 {
                     addBuildingExtension(extension);
@@ -162,11 +160,11 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
         }
 
         //  Buildings
-        final ListTag buildingTagList = compound.getList(TAG_BUILDINGS, Tag.TAG_COMPOUND);
+        final ListTag buildingTagList = compound.getListOrEmpty(TAG_BUILDINGS);
         for (int i = 0; i < buildingTagList.size(); ++i)
         {
-            final CompoundTag buildingCompound = buildingTagList.getCompound(i);
-            @Nullable final IBuilding b = IBuildingDataManager.getInstance().createFrom(colony, buildingCompound);
+            final CompoundTag buildingCompound = buildingTagList.getCompoundOrEmpty(i);
+            @Nullable final IBuilding b = IBuildingDataManager.getInstance().createFrom(colony, buildingCompound, provider);
             if (b != null)
             {
                 addBuilding(b);
@@ -176,11 +174,11 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
 
         if (compound.contains(TAG_LEISURE))
         {
-            final ListTag leisureTagList = compound.getList(TAG_LEISURE, Tag.TAG_COMPOUND);
+            final ListTag leisureTagList = compound.getListOrEmpty(TAG_LEISURE);
             final List<BlockPos> leisureSitesList = new ArrayList<>();
             for (int i = 0; i < leisureTagList.size(); ++i)
             {
-                final BlockPos pos = BlockPosUtil.read(leisureTagList.getCompound(i), TAG_POS);
+                final BlockPos pos = BlockPosUtil.read(leisureTagList.getCompoundOrEmpty(i), TAG_POS);
                 if (!leisureSitesList.contains(pos))
                 {
                     leisureSitesList.add(pos);
@@ -246,19 +244,19 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
     }
 
     @Override
-    public void write(@NotNull final CompoundTag compound)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         //  Buildings
         @NotNull final ListTag buildingTagList = new ListTag();
         for (@NotNull final IBuilding b : buildings.values())
         {
-            @NotNull final CompoundTag buildingCompound = b.serializeNBT();
+            @NotNull final CompoundTag buildingCompound = b.serializeNBT(provider);
             buildingTagList.add(buildingCompound);
         }
         compound.put(TAG_BUILDINGS, buildingTagList);
 
         // Building extensions
-        compound.put(TAG_BUILDING_EXTENSIONS, buildingExtensions.values().stream().map(BuildingExtensionDataManager::extensionToCompound).collect(NBTUtils.toListNBT()));
+        compound.put(TAG_BUILDING_EXTENSIONS, buildingExtensions.values().stream().map(f -> BuildingExtensionDataManager.extensionToCompound(provider, f)).collect(NBTUtils.toListNBT()));
 
         // Leisure sites
         @NotNull final ListTag leisureTagList = new ListTag();
@@ -307,7 +305,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
         }
         else
         {
-            pendingPrestigeCalc.get(pendingPrestigeCalc.size() - 1).asyncPrestigeRecalc();
+            pendingPrestigeCalc.getLast().asyncPrestigeRecalc();
         }
     }
 
@@ -578,18 +576,15 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
                   tileEntity.getBlockState().getBlock(),
                   tileEntity.getPosition()));
 
-                building.setIsMirrored(tileEntity.isMirrored());
-                if (tileEntity.getBlockState().getBlock() instanceof AbstractBlockHut<?>)
+                building.setRotationMirror(tileEntity.getRotationMirror());
+                if (tileEntity.getStructurePack() != null)
                 {
-                    if (tileEntity.getStructurePack() != null)
-                    {
-                        building.setStructurePack(tileEntity.getStructurePack().getName());
-                        building.setBlueprintPath(tileEntity.getBlueprintPath());
-                    }
-                    else
-                    {
-                        building.setStructurePack(colony.getStructurePack());
-                    }
+                    building.setStructurePack(tileEntity.getStructurePack().getName());
+                    building.setBlueprintPath(tileEntity.getBlueprintPath());
+                }
+                else
+                {
+                    building.setStructurePack(colony.getStructurePack());
                 }
 
                 if (world != null && !(building instanceof IRSComponent))
@@ -635,10 +630,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
 
             buildings = builder.build();
 
-            for (final ServerPlayer player : subscribers)
-            {
-                Network.getNetwork().sendToPlayer(new ColonyViewRemoveBuildingMessage(colony, building.getID()), player);
-            }
+            new ColonyViewRemoveBuildingMessage(colony, building.getID()).sendToPlayer(subscribers);
 
             Log.getLogger().info(String.format("Colony %d - removed AbstractBuilding %s of type %s",
               colony.getID(),
@@ -753,6 +745,9 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
         mysticalSites.remove(mysticalSite);
     }
 
+    /**
+     * Updates all subscribers of building extensions etc.
+     */
     @Override
     public void markBuildingExtensionsDirty()
     {
@@ -806,8 +801,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
             {
                 if (building.isDirty() || !newSubscribers.isEmpty())
                 {
-                    final ColonyViewBuildingViewMessage message = new ColonyViewBuildingViewMessage(building, !newSubscribers.isEmpty());
-                    players.forEach(player -> Network.getNetwork().sendToPlayer(message, player));
+                    new ColonyViewBuildingViewMessage(building, !newSubscribers.isEmpty()).sendToPlayer(players);
                 }
             }
         }
@@ -829,7 +823,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
                 players.addAll(closeSubscribers);
             }
             players.addAll(newSubscribers);
-            players.forEach(player -> Network.getNetwork().sendToPlayer(new ColonyViewBuildingExtensionsUpdateMessage(colony, buildingExtensions.values()), player));
+            new ColonyViewBuildingExtensionsUpdateMessage(colony, buildingExtensions.values()).sendToPlayer(players);
         }
     }
 
@@ -905,7 +899,7 @@ public class RegisteredStructureManager implements IRegisteredStructureManager
     public void addBuildingExtensionIfMissing(final BuildingExtensionRegistries.BuildingExtensionEntry buildingExtensionEntry, final BlockPos pos, final Player player)
     {
         buildingExtensions.computeIfAbsent(new IBuildingExtension.ExtensionId(pos, buildingExtensionEntry), (id) -> {
-            Network.getNetwork().sendToPlayer(new ColonyViewBuildingExtensionsUpdateMessage(colony, buildingExtensions.values()), (ServerPlayer) player);
+            new ColonyViewBuildingExtensionsUpdateMessage(colony, buildingExtensions.values()).sendToPlayer((ServerPlayer) player);
             markBuildingExtensionsDirty();
             return buildingExtensionEntry.produceExtension(pos);
         });

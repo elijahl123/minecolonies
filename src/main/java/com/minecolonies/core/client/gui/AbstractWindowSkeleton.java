@@ -9,13 +9,12 @@ import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.blockui.views.BOWindow;
 import com.ldtteam.blockui.views.SwitchView;
 import com.minecolonies.api.colony.modules.IModuleContainer;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.IWindowModule;
 import com.minecolonies.core.client.gui.modules.IWindowWithLayoutModule;
 import com.minecolonies.core.network.messages.server.ClickGuiButtonTriggerMessage;
 import com.minecolonies.core.network.messages.server.OpenGuiWindowTriggerMessage;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,7 +55,7 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
      *
      * @param resource window resource location.
      */
-    public AbstractWindowSkeleton(final ResourceLocation resource)
+    public AbstractWindowSkeleton(final Identifier resource)
     {
         this(null, resource);
     }
@@ -67,7 +66,7 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
      * @param parent   the parent window.
      * @param resource window resource location.
      */
-    public AbstractWindowSkeleton(@Nullable final BOWindow parent, final ResourceLocation resource)
+    public AbstractWindowSkeleton(@Nullable final BOWindow parent, final Identifier resource)
     {
         super(resource);
         this.parent = parent;
@@ -79,8 +78,8 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
         {
             buttonNextPage = findPaneOfTypeByID(BUTTON_NEXTPAGE, Button.class);
             buttonPrevPage = findPaneOfTypeByID(BUTTON_PREVPAGE, Button.class);
-            PaneBuilders.singleLineTooltip(Component.translatable("com.minecolonies.core.gui.nextpage"), buttonNextPage);
-            PaneBuilders.singleLineTooltip(Component.translatable("com.minecolonies.core.gui.prevpage"), buttonPrevPage);
+            PaneBuilders.singleLineTooltip(Component.translatableEscape("com.minecolonies.core.gui.nextpage"), buttonNextPage);
+            PaneBuilders.singleLineTooltip(Component.translatableEscape("com.minecolonies.core.gui.prevpage"), buttonPrevPage);
 
             pageNum = findPaneOfTypeByID(LABEL_PAGE_NUMBER, Text.class);
             registerButton(BUTTON_NEXTPAGE, () -> setPage(true, 1));
@@ -93,7 +92,7 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
             pageNum = null;
         }
 
-        Network.getNetwork().sendToServer(new OpenGuiWindowTriggerMessage(this.xmlResourceLocation));
+        new OpenGuiWindowTriggerMessage(this.xmlResourceLocation).sendToServer();
     }
 
     @Override
@@ -152,7 +151,7 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
     public final <T extends IWindowWithLayoutModule, A> T registerLayoutModule(final BiFunction<AbstractWindowSkeleton, A, T> moduleBuilder, A argument, int xPos, int yPos)
     {
         final T module = moduleBuilder.apply(this, argument);
-        final Pane rootPane = Loader.createFromXMLFile2(module.getLayout(), this);
+        final Pane rootPane = Loader.createFromXMLFile(module.getLayout(), this);
         rootPane.setPosition(xPos, yPos);
         module.onLayoutMounted(rootPane);
         this.modules.add(module);
@@ -193,7 +192,7 @@ public abstract class AbstractWindowSkeleton extends BOWindow implements ButtonH
         if (buttons.containsKey(button.getID()))
         {
             buttons.get(button.getID()).accept(button);
-            Network.getNetwork().sendToServer(new ClickGuiButtonTriggerMessage(button.getID(), this.xmlResourceLocation));
+            new ClickGuiButtonTriggerMessage(button.getID(), this.xmlResourceLocation).sendToServer();
         }
 
         modules.forEach(module -> module.onButtonClicked(button));

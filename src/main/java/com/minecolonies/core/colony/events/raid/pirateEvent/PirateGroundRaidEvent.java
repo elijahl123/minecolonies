@@ -8,13 +8,15 @@ import com.minecolonies.core.colony.events.raid.HordeRaidEvent;
 import com.minecolonies.core.entity.mobs.raider.pirates.EntityArcherPirateRaider;
 import com.minecolonies.core.entity.mobs.raider.pirates.EntityCaptainPirateRaider;
 import com.minecolonies.core.entity.mobs.raider.pirates.EntityPirateRaider;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.entity.ModEntities.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.RAID_PIRATE;
@@ -27,7 +29,7 @@ public class PirateGroundRaidEvent extends HordeRaidEvent
     /**
      * This raids event id, registry entries use res locations as ids.
      */
-    public static final ResourceLocation PIRATE_GROUND_RAID_EVENT_TYPE_ID = new ResourceLocation(Constants.MOD_ID, "pirate_ground_raid");
+    public static final Identifier PIRATE_GROUND_RAID_EVENT_TYPE_ID = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pirate_ground_raid");
 
     public PirateGroundRaidEvent(IColony colony)
     {
@@ -35,7 +37,7 @@ public class PirateGroundRaidEvent extends HordeRaidEvent
     }
 
     @Override
-    public ResourceLocation getEventTypeID()
+    public Identifier getEventTypeID()
     {
         return PIRATE_GROUND_RAID_EVENT_TYPE_ID;
     }
@@ -133,10 +135,10 @@ public class PirateGroundRaidEvent extends HordeRaidEvent
      * @param compound NBTcompound with saved values
      * @return the raid event.
      */
-    public static PirateGroundRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound)
+    public static PirateGroundRaidEvent loadFromNBT(final IColony colony, final CompoundTag compound, @NotNull final HolderLookup.Provider provider)
     {
         PirateGroundRaidEvent event = new PirateGroundRaidEvent(colony);
-        event.deserializeNBT(compound);
+        event.deserializeNBT(provider, compound);
         return event;
     }
 
@@ -161,6 +163,6 @@ public class PirateGroundRaidEvent extends HordeRaidEvent
     @Override
     protected MutableComponent getDisplayName()
     {
-        return Component.translatable(RAID_PIRATE);
+        return Component.translatableEscape(RAID_PIRATE);
     }
 }

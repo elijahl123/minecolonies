@@ -1,8 +1,10 @@
 package com.minecolonies.core.colony.buildings.views;
 
+import com.ldtteam.shim.util.RegistryCompat;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
@@ -17,7 +19,6 @@ import com.minecolonies.api.colony.requestsystem.request.IRequest;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.TypeConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.WindowHutMinPlaceholder;
 import com.minecolonies.core.client.gui.huts.WindowHutWorkerModulePlaceholder;
 import com.minecolonies.core.colony.buildings.moduleviews.WorkerBuildingModuleView;
@@ -26,8 +27,9 @@ import com.minecolonies.core.network.messages.server.colony.OpenInventoryMessage
 import com.minecolonies.core.network.messages.server.colony.building.HutRenameMessage;
 import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.NotNull;
@@ -81,14 +83,9 @@ public abstract class AbstractBuildingView implements IBuildingView
     private int buildingDmPrio = 1;
 
     /**
-     * Rotation of the building.
+     * Rotation and mirror of the building.
      */
-    private int rotation;
-
-    /**
-     * Mirror of the building.
-     */
-    private boolean isBuildingMirrored;
+    private RotationMirror rotationMirror;
 
     /**
      * The workOrderLevel.
@@ -175,7 +172,7 @@ public abstract class AbstractBuildingView implements IBuildingView
     protected AbstractBuildingView(final IColonyView c, @NotNull final BlockPos l)
     {
         colony = c;
-        location = new BlockPos(l);
+        location = l.immutable();
         this.iLocation = new StaticLocation(getPosition(), colony.getDimension());
     }
 
@@ -294,20 +291,9 @@ public abstract class AbstractBuildingView implements IBuildingView
      * @return the rotation.
      */
     @Override
-    public int getRotation()
+    public RotationMirror getRotationMirror()
     {
-        return rotation;
-    }
-
-    /**
-     * Getter for the mirror.
-     *
-     * @return true if mirrored.
-     */
-    @Override
-    public boolean isMirrored()
-    {
-        return isBuildingMirrored;
+        return rotationMirror;
     }
 
     /**
@@ -369,7 +355,7 @@ public abstract class AbstractBuildingView implements IBuildingView
     {
         if (shouldOpenInv)
         {
-            Network.getNetwork().sendToServer(new OpenInventoryMessage(this));
+            new OpenInventoryMessage(this).sendToServer();
         }
         else
         {
@@ -398,12 +384,12 @@ public abstract class AbstractBuildingView implements IBuildingView
     }
 
     /**
-     * Read this view from a {@link FriendlyByteBuf}.
+     * Read this view from a {@link RegistryFriendlyByteBuf}.
      *
      * @param buf The buffer to read this view from.
      */
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buildingLevel = buf.readInt();
         buildingMaxLevel = buf.readInt();
@@ -415,8 +401,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         customName = buf.readUtf(32767);
         prestige = buf.readInt();
 
-        rotation = buf.readInt();
-        isBuildingMirrored = buf.readBoolean();
+        rotationMirror = RotationMirror.values()[buf.readByte()];
         claimRadius = buf.readInt();
 
         final List<IToken<?>> list = new ArrayList<>();
@@ -426,7 +411,7 @@ public abstract class AbstractBuildingView implements IBuildingView
             final CompoundTag compound = buf.readNbt();
             if (compound != null)
             {
-                list.add(StandardFactoryController.getInstance().deserialize(compound));
+                list.add(StandardFactoryController.getInstance().deserializeTag(RegistryCompat.access(buf), compound));
             }
         }
 
@@ -434,7 +419,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         final CompoundTag compound = buf.readNbt();
         if (compound != null)
         {
-            requesterId = StandardFactoryController.getInstance().deserialize(compound);
+            requesterId = StandardFactoryController.getInstance().deserializeTag(RegistryCompat.access(buf), compound);
         }
         containerlist.clear();
         containerlist.add(getPosition());
@@ -443,7 +428,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         {
             containerlist.add(buf.readBlockPos());
         }
-        loadRequestSystemFromNBT(buf.readNbt());
+        loadRequestSystemFromNBT(RegistryCompat.access(buf), buf.readNbt());
         isDeconstructed = buf.readBoolean();
         isAssignmentAllowed = buf.readBoolean();
 
@@ -468,9 +453,9 @@ public abstract class AbstractBuildingView implements IBuildingView
         return prestige;
     }
 
-    private void loadRequestSystemFromNBT(final CompoundTag compound)
+    private void loadRequestSystemFromNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        this.rsDataStoreToken = StandardFactoryController.getInstance().deserialize(compound.getCompound(TAG_RS_BUILDING_DATASTORE));
+        this.rsDataStoreToken = StandardFactoryController.getInstance().deserializeTag(provider, compound.getCompoundOrEmpty(TAG_RS_BUILDING_DATASTORE));
     }
 
     private IRequestSystemBuildingDataStore getDataStore()
@@ -589,7 +574,7 @@ public abstract class AbstractBuildingView implements IBuildingView
         try
         {
             final MutableComponent component = Component.literal("");
-            component.append(Component.translatable(this.getCustomName().isEmpty() ? this.getBuildingType().getTranslationKey() : this.getCustomName()));
+            component.append(Component.translatableEscape(this.getCustomName().isEmpty() ? this.getBuildingType().getTranslationKey() : this.getCustomName()));
             if (getColony() == null || !getCitizensByRequest().containsKey(request.getId()))
             {
                 return component;
@@ -640,7 +625,7 @@ public abstract class AbstractBuildingView implements IBuildingView
     public void setCustomName(final String name)
     {
         this.customName = name;
-        Network.getNetwork().sendToServer(new HutRenameMessage(this, name));
+        new HutRenameMessage(this, name).sendToServer();
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.colony.connections.ColonyConnectionNode;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -9,6 +11,7 @@ import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.MathUtils;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -99,23 +102,26 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
     }
 
     @Override
-    public void load(@NotNull final CompoundTag compound)
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.load(compound);
-        this.colonyId = compound.getInt(TAG_COLONY_ID);
-        this.colonyNameCache = compound.getString(TAG_NAME);
+        super.loadAdditional(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
+
+        this.colonyId = compound.getIntOr(TAG_COLONY_ID, 0);
+        this.colonyNameCache = compound.getStringOr(TAG_NAME, "");
         if (compound.contains(TAG_POS))
         {
             this.anchor = BlockPosUtil.read(compound, TAG_POS);
         }
-        this.rotation = compound.getFloat(TAG_ROTATION);
-        this.targetColonyId = compound.getInt(TAG_TARGET_COLONY_ID);
-        this.targetColonyNameCache = compound.getString(TAG_TARGET_COLONY_NAME);
-        this.distance = compound.getInt(TAG_DISTANCE);
-        this.targetColonyDistance = compound.getInt(TAG_TARGET_DISTANCE);
+        this.rotation = compound.getFloatOr(TAG_ROTATION, 0f);
+        this.targetColonyId = compound.getIntOr(TAG_TARGET_COLONY_ID, 0);
+        this.targetColonyNameCache = compound.getStringOr(TAG_TARGET_COLONY_NAME, "");
+        this.distance = compound.getIntOr(TAG_DISTANCE, 0);
+        this.targetColonyDistance = compound.getIntOr(TAG_TARGET_DISTANCE, 0);
         if (compound.contains(TAG_CACHED_ABOVE))
         {
-            this.cachedSignAboveColony = compound.getInt(TAG_CACHED_ABOVE);
+            this.cachedSignAboveColony = compound.getIntOr(TAG_CACHED_ABOVE, 0);
         }
         if (compound.contains(TAG_PREV_POS))
         {
@@ -125,12 +131,21 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
         {
             this.nextPosition = BlockPosUtil.read(compound, TAG_NEXT_POS);
         }
-    }
+        }
 
     @Override
-    public void saveAdditional(@NotNull final CompoundTag compound)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compound, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
+    }
+
+    private void saveAdditionalTag(final CompoundTag compound, final HolderLookup.Provider provider)
+    {
+
         compound.putInt(TAG_COLONY_ID, this.colonyId);
         compound.putString(TAG_NAME, this.colonyNameCache);
         if (anchor != null)
@@ -145,7 +160,7 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
         compound.putInt(TAG_CACHED_ABOVE, this.cachedSignAboveColony);
         BlockPosUtil.write(compound, TAG_NEXT_POS, nextPosition);
         BlockPosUtil.write(compound, TAG_PREV_POS, previousPosition);
-    }
+        }
 
     @Nullable
     @Override
@@ -156,17 +171,11 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(final HolderGetter.Provider provider)
     {
-        return this.saveWithId();
+        return this.saveWithoutMetadata(provider);
     }
 
-    @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
-    {
-        final CompoundTag compound = packet.getTag();
-        this.load(compound);
-    }
 
     /**
      * Update method to be called by Minecraft every tick
@@ -174,7 +183,7 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
     @Override
     public void tick()
     {
-        if (!level.isClientSide && (level.getGameTime() + tickOffset) % TICKS_PER_SECOND * 60 == 0)
+        if (!level.isClientSide() && (level.getGameTime() + tickOffset) % TICKS_PER_SECOND * 60 == 0)
         {
             final BlockEntity blockEntity = level.getBlockEntity(getBlockPos().above());
             if (blockEntity instanceof TileEntityColonySign tileEntityColonySign)
@@ -393,5 +402,20 @@ public class TileEntityColonySign extends BlockEntity implements ITickable
     public BlockPos getNextPosition()
     {
         return nextPosition;
+    }
+
+    @Override
+    public void preRemoveSideEffects(final BlockPos pos, final BlockState state)
+    {
+        // Former BlockColonySign#onRemove.
+        if (level != null && !level.isClientSide())
+        {
+            final IColony colony = IColonyManager.getInstance().getColonyByDimension(getColonyId(), level.dimension());
+            if (colony != null)
+            {
+                colony.getConnectionManager().removeConnectionNode(pos);
+            }
+        }
+        super.preRemoveSideEffects(pos, state);
     }
 }

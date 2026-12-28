@@ -3,17 +3,19 @@
   "crafter": "baker_crafting",
   "inputs": [
     {
-      "item": "minecolonies:durum"
+      "id": "minecolonies:durum"
     },
     {
-      "item": "minecolonies:butter"
+      "id": "minecolonies:butter"
     },
     {
-      "item": "minecraft:honey_bottle"
+      "id": "minecraft:honey_bottle"
     }
   ],
   "intermediate": "minecraft:air",
   "loot-table": "minecolonies:recipes/glass_bottle",
-  "result": "minecolonies:lembas_scone",
+  "result": {
+    "id": "minecolonies:lembas_scone"
+  },
   "show-tooltip": true
 }

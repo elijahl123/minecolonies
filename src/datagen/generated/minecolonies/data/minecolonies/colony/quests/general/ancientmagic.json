@@ -31,9 +31,10 @@
     {
       "type": "minecolonies:delivery",
       "details": {
-        "item": "minecolonies:scroll_buff",
+        "item": {
+          "id": "minecolonies:scroll_buff"
+        },
         "next-objective": 2,
-        "qty": 1,
         "target": 1
       }
     },
@@ -79,25 +80,43 @@
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:potion",
-        "nbt": "{Potion:\"minecraft:luck\"}",
-        "qty": 1
+        "item": {
+          "components": {
+            "minecraft:potion_contents": {
+              "potion": "minecraft:luck"
+            }
+          },
+          "count": 1,
+          "id": "minecraft:potion"
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:potion",
-        "nbt": "{Potion:\"minecraft:luck\"}",
-        "qty": 1
+        "item": {
+          "components": {
+            "minecraft:potion_contents": {
+              "potion": "minecraft:luck"
+            }
+          },
+          "count": 1,
+          "id": "minecraft:potion"
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:potion",
-        "nbt": "{Potion:\"minecraft:luck\"}",
-        "qty": 1
+        "item": {
+          "components": {
+            "minecraft:potion_contents": {
+              "potion": "minecraft:luck"
+            }
+          },
+          "count": 1,
+          "id": "minecraft:potion"
+        }
       }
     },
     {

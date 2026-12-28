@@ -68,9 +68,9 @@ public class AttackMoveAI<T extends Mob & IThreatTableEntity> extends TargetAI<T
         final boolean canSeeTarget = user.getSensing().hasLineOfSight(target);
         if (canSeeTarget)
         {
-            nextTarget.setLastSeen(user.level.getGameTime());
+            nextTarget.setLastSeen(user.level().getGameTime());
         }
-        else if ((user.level.getGameTime() - nextTarget.getLastSeen()) > STOP_PERSECUTION_AFTER)
+        else if ((user.level().getGameTime() - nextTarget.getLastSeen()) > STOP_PERSECUTION_AFTER)
         {
             resetTarget();
             return null;
@@ -137,7 +137,7 @@ public class AttackMoveAI<T extends Mob & IThreatTableEntity> extends TargetAI<T
             return CombatAIStates.NO_TARGET;
         }
 
-        if (nextAttackTime >= user.level.getGameTime() || !isInDistanceForAttack(target))
+        if (nextAttackTime >= user.level().getGameTime() || !isInDistanceForAttack(target))
         {
             return null;
         }
@@ -147,7 +147,7 @@ public class AttackMoveAI<T extends Mob & IThreatTableEntity> extends TargetAI<T
             pathAttempts = 0;
             user.getLookControl().setLookAt(target);
             doAttack(target);
-            nextAttackTime = user.level.getGameTime() + getAttackDelay();
+            nextAttackTime = user.level().getGameTime() + getAttackDelay();
         }
 
         return null;
@@ -181,8 +181,8 @@ public class AttackMoveAI<T extends Mob & IThreatTableEntity> extends TargetAI<T
      */
     protected void doAttack(final LivingEntity target)
     {
-        target.hurt(target.level.damageSources().source(DamageSourceKeys.DEFAULT, user), 5);
-        user.swing(InteractionHand.MAIN_HAND);
+        target.hurtOrSimulate(target.level().damageSources().source(DamageSourceKeys.DEFAULT, user), 5);
+        user.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
     }
 
     /**

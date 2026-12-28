@@ -2,10 +2,10 @@ package com.minecolonies.core.colony.jobs.guard;
 
 import com.minecolonies.core.colony.jobs.AbstractJobGuard;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.component.DataComponents;
 import com.minecolonies.api.client.render.modeltype.ModModelTypes;
 import com.minecolonies.api.colony.ICitizenData;
-import com.minecolonies.api.colony.jobs.IJobWithColonyFlag;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
@@ -17,6 +17,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.InteractionHand;
@@ -25,14 +26,13 @@ import org.jetbrains.annotations.NotNull;
 import static com.minecolonies.api.research.util.ResearchConstants.SHIELD_USAGE;
 import static com.minecolonies.api.util.constant.CitizenConstants.GUARD_HEALTH_MOD_LEVEL_NAME;
 import static com.minecolonies.api.util.constant.GuardConstants.CAVALRY_HP_BONUS;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_BANNER_PATTERNS;
 
 import java.util.UUID;
 
 /**
  * The Cavalry job class.
  */
-public class JobCavalry extends AbstractJobGuard<JobCavalry> implements IJobWithColonyFlag
+public class JobCavalry extends AbstractJobGuard<JobCavalry>
 {
     public static final float MOUNT_DAMAGE_SPLIT = .20f;
     public static final int DININGHALL_HORSE_PARKING_RANGE = 40;
@@ -74,35 +74,35 @@ public class JobCavalry extends AbstractJobGuard<JobCavalry> implements IJobWith
             final AttributeModifier healthModLevel =
               new AttributeModifier(GUARD_HEALTH_MOD_LEVEL_NAME,
                 getCitizen().getCitizenSkillHandler().getLevel(Skill.Stamina) + CAVALRY_HP_BONUS,
-                AttributeModifier.Operation.ADDITION);
+                AttributeModifier.Operation.ADD_VALUE);
             AttributeModifierUtils.addHealthModifier(citizen, healthModLevel);
         }
     }
 
     @Override
-    public ResourceLocation getModel()
+    public Identifier getModel()
     {
         return ModModelTypes.KNIGHT_GUARD_ID;
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         if (myMount != null)
         {
-            compound.putUUID(TAG_MOUNT, myMount);
+            compound.store(TAG_MOUNT, net.minecraft.core.UUIDUtil.CODEC, myMount);
         }
 
         return compound;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        myMount = compound.contains(TAG_MOUNT) ? compound.getUUID(TAG_MOUNT) : null;
+        super.deserializeNBT(provider, compound);
+        myMount = compound.contains(TAG_MOUNT) ? compound.read(TAG_MOUNT, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
     /**
@@ -118,20 +118,19 @@ public class JobCavalry extends AbstractJobGuard<JobCavalry> implements IJobWith
         boolean applicableDamageSource = damageSource.is(DamageTypeTags.IS_EXPLOSION) || damageSource.is(DamageTypeTags.IS_PROJECTILE);
 
         if(applicableDamageSource && this.getColony().getResearchManager().getResearchEffects().getEffectStrength(SHIELD_USAGE) > 0
-                && InventoryUtils.getMatchingSlot(this.getCitizen().getInventory(), Items.SHIELD) != -1)
+                && InventoryUtils.findFirstSlotInItemHandlerWith(this.getCitizen().getInventory(), Items.SHIELD) != -1)
         {
             if (!this.getCitizen().getEntity().isPresent())
             {
                 return true;
             }
             final AbstractEntityCitizen worker = this.getCitizen().getEntity().get();
-            CitizenItemUtils.setHeldItem(worker, InteractionHand.OFF_HAND, InventoryUtils.getMatchingSlot(this.getCitizen().getInventory(), Items.SHIELD));
+            CitizenItemUtils.setHeldItem(worker, InteractionHand.OFF_HAND, InventoryUtils.findFirstSlotInItemHandlerWith(this.getCitizen().getInventory(), Items.SHIELD));
             worker.startUsingItem(InteractionHand.OFF_HAND);
 
             // Apply the colony Flag to the shield
             ItemStack shieldStack = worker.getInventoryCitizen().getHeldItem(InteractionHand.OFF_HAND);
-            CompoundTag nbt = shieldStack.getOrCreateTagElement("BlockEntityTag");
-            nbt.put(TAG_BANNER_PATTERNS, worker.getCitizenColonyHandler().getColonyOrRegister().getColonyFlag());
+            shieldStack.set(DataComponents.BANNER_PATTERNS, getColony().getColonyFlag());
 
             worker.decreaseSaturationForContinuousAction();
             return true;
@@ -187,23 +186,5 @@ public class JobCavalry extends AbstractJobGuard<JobCavalry> implements IJobWith
     public static EquipmentTypeEntry getWeaponType()
     {
         return ModEquipmentTypes.spear.get();
-    }
-
-    @Override
-    public void onColonyFlagChanged()
-    {
-        if (this.getCitizen().getEntity().isPresent())
-        {
-            final AbstractEntityCitizen worker = this.getCitizen().getEntity().get();
-            int shieldSlot = InventoryUtils.getMatchingSlot(this.getCitizen().getInventory(), Items.SHIELD);
-
-            if (shieldSlot < 0) return;
-
-            CitizenItemUtils.setHeldItem(worker, InteractionHand.OFF_HAND, shieldSlot);
-            worker.startUsingItem(InteractionHand.OFF_HAND);
-            ItemStack shieldStack = worker.getInventoryCitizen().getHeldItem(InteractionHand.OFF_HAND);
-            CompoundTag nbt = shieldStack.getOrCreateTagElement("BlockEntityTag");
-            nbt.put(TAG_BANNER_PATTERNS, worker.getCitizenColonyHandler().getColonyOrRegister().getColonyFlag());
-        }
     }
 }

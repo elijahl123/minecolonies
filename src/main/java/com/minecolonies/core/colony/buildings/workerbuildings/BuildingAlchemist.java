@@ -8,14 +8,16 @@ import com.minecolonies.api.crafting.registry.CraftingType;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -102,56 +104,50 @@ public class BuildingAlchemist extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        final ListTag sandPos = compound.getList(TAG_PLANTGROUND, CompoundTag.TAG_COMPOUND);
+        super.deserializeNBT(provider, compound);
+        final ListTag sandPos = compound.getListOrEmpty(TAG_PLANTGROUND);
         for (int i = 0; i < sandPos.size(); ++i)
         {
-            soulsand.add(NbtUtils.readBlockPos(sandPos.getCompound(i).getCompound(TAG_POS)));
+            soulsand.add(NBTUtils.readBlockPos(sandPos.get(i)));
         }
 
-        final ListTag leavesPos = compound.getList(TAG_LEAVES, CompoundTag.TAG_COMPOUND);
+        final ListTag leavesPos = compound.getListOrEmpty(TAG_LEAVES);
         for (int i = 0; i < leavesPos.size(); ++i)
         {
-            leaves.add(NbtUtils.readBlockPos(leavesPos.getCompound(i).getCompound(TAG_POS)));
+            leaves.add(NBTUtils.readBlockPos(leavesPos.get(i)));
         }
 
-        final ListTag brewingStandPos = compound.getList(TAG_BREWING_STAND, CompoundTag.TAG_COMPOUND);
+        final ListTag brewingStandPos = compound.getListOrEmpty(TAG_BREWING_STAND);
         for (int i = 0; i < brewingStandPos.size(); ++i)
         {
-            brewingStands.add(NbtUtils.readBlockPos(brewingStandPos.getCompound(i).getCompound(TAG_POS)));
+            brewingStands.add(NBTUtils.readBlockPos(brewingStandPos.get(i)));
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         @NotNull final ListTag sandCompoundList = new ListTag();
         for (@NotNull final BlockPos entry : soulsand)
         {
-            @NotNull final CompoundTag sandCompound = new CompoundTag();
-            sandCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            sandCompoundList.add(sandCompound);
+            sandCompoundList.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_PLANTGROUND, sandCompoundList);
 
         @NotNull final ListTag leavesCompoundList = new ListTag();
         for (@NotNull final BlockPos entry : leaves)
         {
-            @NotNull final CompoundTag leaveCompound = new CompoundTag();
-            leaveCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            leavesCompoundList.add(leaveCompound);
+            leavesCompoundList.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_LEAVES, leavesCompoundList);
 
         @NotNull final ListTag brewingStandCompoundList = new ListTag();
         for (@NotNull final BlockPos entry : brewingStands)
         {
-            @NotNull final CompoundTag brewingStandCompound = new CompoundTag();
-            brewingStandCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            brewingStandCompoundList.add(brewingStandCompound);
+            brewingStandCompoundList.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_BREWING_STAND, brewingStandCompoundList);
 

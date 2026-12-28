@@ -3,7 +3,6 @@ package com.minecolonies.core.commands.commandTypes;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.commands.CommandRuntimeException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -21,7 +20,7 @@ public interface IMCColonyOfficerCommand extends IMCCommand
     @Override
     default boolean checkPreCondition(final CommandContext<CommandSourceStack> context)
     {
-        if (context.getSource().hasPermission(OP_PERM_LEVEL))
+        if (IMCCommand.hasOpPermission(context.getSource()))
         {
             return true;
         }
@@ -33,12 +32,8 @@ public interface IMCColonyOfficerCommand extends IMCCommand
             return false;
         }
 
-        final IColony colony;
-        try
-        {
-            colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
-        }
-        catch (CommandRuntimeException e)
+        final IColony colony = ColonyIdArgument.tryGetColony(context, COLONYID_ARG, true);
+        if (colony == null)
         {
             return false;
         }

@@ -13,9 +13,8 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.ITeleporter;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -74,7 +73,7 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     @Override
-    public boolean canBeLeashed(Player player)
+    public boolean canBeLeashed()
     {
         return false;
     }
@@ -98,7 +97,7 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     @Override
     protected boolean isHorizontalCollisionMinor(Vec3 vec3)
     {
-        lastHorizontalCollision = level.getGameTime();
+        lastHorizontalCollision = level().getGameTime();
         return super.isHorizontalCollisionMinor(vec3);
     }
 
@@ -109,25 +108,7 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
      */
     public boolean hadHorizontalCollission()
     {
-        return level.getGameTime() - lastHorizontalCollision < 10;
-    }
-
-    @Override
-    public boolean checkBedExists()
-    {
-        return false;
-    }
-
-    @Override
-    protected void removeFrost()
-    {
-
-    }
-
-    @Override
-    protected void tryAddFrost()
-    {
-
+        return level().getGameTime() - lastHorizontalCollision < 10;
     }
 
     @Override
@@ -149,7 +130,7 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     @Override
-    protected void onChangedBlock(final BlockPos pos)
+    protected void onChangedBlock(final ServerLevel level, final BlockPos pos)
     {
         // This just tries to apply soulspeed or frostwalker
     }
@@ -158,17 +139,17 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
      * Ignores cramming
      */
     @Override
-    public void pushEntities()
+    protected void pushEntities()
     {
         if (this.level().isClientSide())
         {
-            this.level.getEntities(EntityTypeTest.forClass(Player.class), this.getBoundingBox(), EntityUtils.pushableBy()).forEach(this::doPush);
+            this.level().getEntities(EntityTypeTest.forClass(Player.class), this.getBoundingBox(), EntityUtils.pushableBy()).forEach(this::doPush);
         }
         else
         {
             if (this.tickCount % 10 == randomVariance % 10)
             {
-                entityPushCache = level.getEntitiesOfClass(LivingEntity.class, getBoundingBox(), EntitySelector.pushableBy(this));
+                entityPushCache = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox(), EntitySelector.pushableBy(this));
             }
 
             if (!entityPushCache.isEmpty())
@@ -190,9 +171,14 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
      */
     @Nullable
     @Override
-    public Entity changeDimension(@NotNull final ServerLevel serverWorld, @NotNull final ITeleporter teleporter)
+    public Entity teleport(final TeleportTransition teleportTransition)
     {
-        return null;
+        // FABRIC-PORT: 26.x routes same-dimension teleports (/tp, teleportTo) through here too; only block dimension changes.
+        if (teleportTransition.newLevel().dimension() != level().dimension())
+        {
+            return null;
+        }
+        return super.teleport(teleportTransition);
     }
 
     @Override
@@ -201,21 +187,16 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
         return false;
     }
 
+    // FABRIC-PORT: updateFluidOnEyes was merged into the fluid interaction update in 26.x, which is throttled below.
+    // Only throttle on dry land: in 26.x the in-water state that travel() uses comes only from this update, so while swimming a stale
+    // "dry" result made citizens fall through the water with air physics for up to 10 ticks (they sank to the bottom and drowned).
+    // Also update at once when the block they are in holds a fluid, so landing in water is noticed before fall damage is applied.
     @Override
-    public void updateFluidOnEyes()
+    protected boolean updateFluidInteraction()
     {
-        if (tickCount % 20 == randomVariance)
+        if (isInFluid || tickCount % 10 == randomVariance % 10 || !level().getFluidState(blockPosition()).isEmpty())
         {
-            super.updateFluidOnEyes();
-        }
-    }
-
-    @Override
-    protected boolean updateInWaterStateAndDoFluidPushing()
-    {
-        if (tickCount % 10 == randomVariance % 10)
-        {
-            isInFluid = super.updateInWaterStateAndDoFluidPushing();
+            isInFluid = super.updateFluidInteraction();
         }
 
         return isInFluid;
@@ -232,7 +213,7 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     @Override
-    protected void handleNetherPortal()
+    protected void handlePortal()
     {
         // Noop our entities dont use portals
     }
@@ -255,40 +236,22 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     @Override
-    public boolean isInWaterRainOrBubble()
+    public boolean isInWaterOrRain()
     {
         // Used to extinguish fire, only check if on fire
-        if (getRemainingFireTicks() > 0 || level.isClientSide)
+        if (getRemainingFireTicks() > 0 || level().isClientSide())
         {
-            return super.isInWaterRainOrBubble();
+            return super.isInWaterOrRain();
         }
 
         return false;
     }
 
     @Override
-    protected void tryAddSoulSpeed()
-    {
-
-    }
-
-    @Override
-    protected void removeSoulSpeed()
-    {
-
-    }
-
-    @Override
-    public boolean canSpawnSoulSpeedParticle()
-    {
-        return false;
-    }
-
-    @Override
-    public void updateFallFlying()
+    protected void updateFallFlying()
     {
         // Simplified updateFallflying to only set flags when they did change
-        if (!this.level().isClientSide && tickCount % 5 == randomVariance % 5)
+        if (!this.level().isClientSide() && tickCount % 5 == randomVariance % 5)
         {
             boolean flag = this.getSharedFlag(7);
             if (!flag || this.onGround() || this.isPassenger() || this.hasEffect(MobEffects.LEVITATION))
@@ -299,10 +262,6 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
         }
     }
 
-    @Override
-    protected void sendDebugPackets()
-    {
-    }
 
     @Override
     public void setTicksFrozen(int p_146918_)
@@ -310,11 +269,6 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
 
     }
 
-    @Override
-    public void updateSwimAmount()
-    {
-
-    }
 
     /**
      * Static Byte values to avoid frequent autoboxing
@@ -342,23 +296,34 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
     }
 
     @Override
-    public void knockback(double power, double xRatio, double zRatio)
+    public void knockback(final double power, final double xRatio, final double zRatio, final DamageSource source, final float damage, final boolean comesFromEffect)
     {
-        if (level.getGameTime() - lastKnockBack > 20 * 3)
+        if (level().getGameTime() - lastKnockBack > 20 * 3)
         {
-            lastKnockBack = level.getGameTime();
-            super.knockback(power, xRatio, zRatio);
+            lastKnockBack = level().getGameTime();
+            super.knockback(power, xRatio, zRatio, source, damage, comesFromEffect);
         }
     }
 
+    /**
+     * Knockback without damage context (1.21.1 signature, kept for API compatibility).
+     */
+    public void knockback(final double power, final double xRatio, final double zRatio)
+    {
+        knockback(power, xRatio, zRatio, damageSources().generic(), 0, false);
+    }
+
+    /**
+     * FABRIC-PORT: 26.x made Entity#hurt final; server-side damage handling moved to hurtServer.
+     */
     @Override
-    public boolean hurt(final DamageSource dmgSource, final float dmg)
+    public boolean hurtServer(final ServerLevel level, final DamageSource dmgSource, final float dmg)
     {
         if (dmgSource.getEntity() instanceof AbstractFastMinecoloniesEntity otherFastMinecolEntity && otherFastMinecolEntity.getTeamId() == getTeamId())
         {
             return false;
         }
-        return super.hurt(dmgSource, dmg);
+        return super.hurtServer(level, dmgSource, dmg);
     }
 
     /**
@@ -367,15 +332,4 @@ public abstract class AbstractFastMinecoloniesEntity extends PathfinderMob imple
      * @return the team name.
      */
     public abstract int getTeamId();
-
-    /**
-     * Preven dimension changes
-     *
-     * @return
-     */
-    @Override
-    public boolean canChangeDimensions()
-    {
-        return false;
-    }
 }

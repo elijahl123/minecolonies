@@ -11,7 +11,6 @@ import com.minecolonies.api.colony.requestsystem.requestable.IStackBasedTask;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractWindowSkeleton;
 import com.minecolonies.core.client.gui.WindowRequestDetail;
 import com.minecolonies.core.colony.requestsystem.requests.StandardRequests;
@@ -20,10 +19,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -179,15 +177,15 @@ public abstract class RequestTreeWindowModule implements IWindowWithLayoutModule
 
     @Override
     @NotNull
-    public final ResourceLocation getLayout()
+    public final Identifier getLayout()
     {
-        return new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutrequeststree.xml");
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutrequeststree.xml");
     }
 
     @Override
     public void onUpdate()
     {
-        if (!Screen.hasShiftDown())
+        if (!Minecraft.getInstance().hasShiftDown())
         {
             lifeCount++;
         }
@@ -325,7 +323,7 @@ public abstract class RequestTreeWindowModule implements IWindowWithLayoutModule
      */
     public final void cancel(@NotNull final IRequest<?> request)
     {
-        Network.getNetwork().sendToServer(new UpdateRequestStateMessage(colony, request.getId(), RequestState.CANCELLED, null));
+        new UpdateRequestStateMessage(colony, request.getId(), RequestState.CANCELLED, null).sendToServer();
         refreshOpenRequests();
         onCancel(request);
     }

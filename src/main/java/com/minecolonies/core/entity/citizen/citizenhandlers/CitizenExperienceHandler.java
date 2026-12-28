@@ -12,7 +12,7 @@ import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
@@ -129,9 +129,7 @@ public class CitizenExperienceHandler implements ICitizenExperienceHandler
     {
         int experience;
 
-        if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide && citizen.getRecentlyHit() > 0 && citizen.checkCanDropLoot() && CompatibilityUtils.getWorldFromCitizen(
-          citizen).getGameRules().getBoolean(
-          GameRules.RULE_DOMOBLOOT))
+        if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide() && citizen.getRecentlyHit() > 0 && citizen.checkCanDropLoot() && ((net.minecraft.server.level.ServerLevel) CompatibilityUtils.getWorldFromCitizen(citizen)).getGameRules().get(GameRules.MOB_DROPS))
         {
             experience = (int) (citizen.getCitizenData().getCitizenSkillHandler().getTotalXP());
 
@@ -163,7 +161,7 @@ public class CitizenExperienceHandler implements ICitizenExperienceHandler
     @Override
     public void gatherXp()
     {
-        if (citizen.level.isClientSide)
+        if (citizen.level().isClientSide())
         {
             return;
         }
@@ -171,14 +169,14 @@ public class CitizenExperienceHandler implements ICitizenExperienceHandler
         final int growSize = counterMovedXp > 0 || citizen.getRandom().nextInt(100) < 20 ? 4 : 2;
 
         final AABB box = citizen.getBoundingBox().inflate(growSize);
-        if (!WorldUtil.isAABBLoaded(citizen.level, box))
+        if (!WorldUtil.isAABBLoaded(citizen.level(), box))
         {
             return;
         }
 
         boolean movedXp = false;
 
-        for (@NotNull final ExperienceOrb orb : citizen.level.getEntitiesOfClass(ExperienceOrb.class, box))
+        for (@NotNull final ExperienceOrb orb : citizen.level().getEntitiesOfClass(ExperienceOrb.class, box))
         {
             if (orb.tickCount < 5)
             {

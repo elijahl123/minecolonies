@@ -1,8 +1,8 @@
 package com.minecolonies.core.colony.events.raid;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.storage.ServerFutureProcessor;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.ldtteam.structurize.util.RotationMirror;
 import com.minecolonies.api.colony.ColonyState;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.colonyEvents.EventStatus;
@@ -10,8 +10,7 @@ import com.minecolonies.api.colony.colonyEvents.IColonyRaidEvent;
 import com.minecolonies.api.colony.colonyEvents.IColonyStructureSpawnEvent;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesRaider;
 import com.minecolonies.api.entity.mobs.RaiderMobUtils;
-import com.minecolonies.api.util.BlockPosUtil;
-import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.MessageUtils.MessagePriority;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.api.util.WorldUtil;
@@ -20,6 +19,7 @@ import com.minecolonies.core.colony.events.raid.pirateEvent.ShipBasedRaiderUtils
 import com.minecolonies.core.colony.events.raid.pirateEvent.ShipSize;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
@@ -36,7 +36,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.pathfinder.Path;
@@ -46,6 +45,7 @@ import java.util.*;
 
 import static com.minecolonies.api.util.constant.Constants.STORAGE_STYLE;
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
+import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_POS;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 
 /**
@@ -66,9 +66,10 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     public static final String TAG_POS           = "pos";
     public static final String TAG_SPAWNERS      = "spawners";
     public static final String TAG_SHIPSIZE      = "shipSize";
-    public static final String TAG_SHIPROTATION             = "shipRotation";
+    public static final String TAG_SHIP_ROTMIR   = "shipRotMir";
     public static final String TAG_RAIDER_THRESHOLD_TRACKER = "raiderkillthresholdtracker";
     public static final String TAG_MAX_RAIDER_COUNT         = "maxRaiderCount";
+    public static final String TAG_RAID_BAR_PEAK            = "raidBarPeak";
 
     /**
      * The max distance for spawning raiders when the ship is unloaded
@@ -93,7 +94,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     /**
      * The raids visual raidbar
      */
-    protected final ServerBossEvent raidBar = new ServerBossEvent(Component.literal("Colony Raid"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
+    protected final ServerBossEvent raidBar = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal("Colony Raid"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.NOTCHED_10);
 
     /**
      * The ID of this raid
@@ -133,7 +134,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     /**
      * Rotation of the ship to spawn
      */
-    protected int shipRotation = 0;
+    protected RotationMirror shipRotationMirror = RotationMirror.NONE;
 
     /**
      * List of all spawners.
@@ -166,6 +167,11 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     protected int spawnerThresholdKillTracker = 0;
 
     /**
+     * Highest remaining enemy count seen so far; the raid bar shows the current count relative to it.
+     */
+    private int raidBarPeak = 0;
+
+    /**
      * Create a new ship based raid event.
      *
      * @param colony the colony.
@@ -182,8 +188,8 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         status = EventStatus.PREPARING;
 
         ServerFutureProcessor.queueBlueprint(new ServerFutureProcessor.BlueprintProcessingData(StructurePacks.getBlueprintFuture(STORAGE_STYLE,
-          "decorations" + ShipBasedRaiderUtils.SHIP_FOLDER + shipSize.schematicPrefix + this.getShipDesc() + ".blueprint"), colony.getWorld(), (blueprint -> {
-            blueprint.setRotationMirror(RotationMirror.of(BlockPosUtil.getRotationFromRotations(shipRotation), Mirror.NONE), colony.getWorld());
+          "decorations" + ShipBasedRaiderUtils.SHIP_FOLDER + shipSize.schematicPrefix + this.getShipDesc() + ".blueprint", colony.getWorld().registryAccess()), colony.getWorld(), (blueprint -> {
+            blueprint.setRotationMirror(shipRotationMirror, colony.getWorld());
 
             if (spawnPathResult != null && spawnPathResult.isDone())
             {
@@ -235,6 +241,44 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     }
 
     /**
+     * Enemies still to beat: live raiders, raiders waiting to respawn, and the kills still needed before the
+     * remaining spawners are sunk (a spawner goes after maxRaiderCount / maxSpawners + 1 kills).
+     *
+     * @return the remaining enemy count.
+     */
+    private int remainingEnemies()
+    {
+        int left = raiders.size() + respawns.size();
+        if (!spawners.isEmpty() && maxSpawners > 0)
+        {
+            final int perSpawner = maxRaiderCount / maxSpawners + 1;
+            left += Math.max(0, spawners.size() * perSpawner - spawnerThresholdKillTracker);
+        }
+        return left;
+    }
+
+    /**
+     * Sets the raid bar to the remaining enemies relative to the most seen during this raid, so it falls with
+     * every kill (and rises a little when reinforcements land) instead of jumping from full to empty.
+     */
+    private void refreshRaidBarProgress()
+    {
+        final int left = remainingEnemies();
+        raidBarPeak = Math.max(raidBarPeak, left);
+        raidBar.setProgress(raidBarPeak <= 0 ? 0f : Math.min(1f, (float) left / raidBarPeak));
+    }
+
+    /**
+     * Hides the raid bar once the raid is beaten (the ship stays until it sails off, the bar does not).
+     */
+    private void hideRaidBar()
+    {
+        raidBar.setProgress(0f);
+        raidBar.setVisible(false);
+        raidBar.removeAllPlayers();
+    }
+
+    /**
      * Gets the raids display name
      *
      * @return
@@ -250,6 +294,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (spawners.size() <= 0 && raiders.size() == 0 && respawns.isEmpty())
         {
             status = EventStatus.WAITING;
+            hideRaidBar();
             return;
         }
 
@@ -272,6 +317,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         spawners.removeIf(spawner -> colony.getWorld() != null
                                        && WorldUtil.isBlockLoaded(colony.getWorld(), spawner)
                                        && colony.getWorld().getBlockState(spawner).getBlock() != Blocks.SPAWNER);
+        refreshRaidBarProgress();
 
         // Spawns landing troops.
         if (raiders.size() < spawners.size() * 2)
@@ -334,7 +380,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         {
             spawners.remove(te.getBlockPos());
 
-            raidBar.setProgress((float) spawners.size() / maxSpawners);
+            refreshRaidBarProgress();
             checkRaidEnd();
         }
     }
@@ -349,6 +395,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
             status = EventStatus.WAITING;
             colony.getRaiderManager().onRaidEventFinished(this);
             daysToGo = 1;
+            hideRaidBar();
             MessageUtils.format(INDIVIDUAL_RAID_FINISH + "." + this.getEventTypeID().getPath() + ColonyConstants.rand.nextInt(3),
               BlockPosUtil.calcDirection(colony.getCenter(), spawnPoint).getLongText()).sendTo(colony, true).forManagers();
         }
@@ -372,11 +419,11 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (!spawners.isEmpty() && spawnerThresholdKillTracker > maxRaiderCount/maxSpawners)
         {
             colony.getWorld().removeBlock(spawners.remove(0), false);
-            raidBar.setProgress((float) spawners.size() / maxSpawners);
             spawnerThresholdKillTracker = 0;
         }
 
         raiders.remove(entity);
+        refreshRaidBarProgress();
         checkRaidEnd();
     }
 
@@ -392,6 +439,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         if (raiders.keySet().size() < getMaxRaiders())
         {
             raiders.put(entity, entity.getUUID());
+            refreshRaidBarProgress();
         }
         else
         {
@@ -440,11 +488,11 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     /**
      * Sets the ships rotation
      *
-     * @param shipRotation the ship rotation.
+     * @param shipRotationMirror the ship rotation.
      */
-    public void setShipRotation(final int shipRotation)
+    public void setShipRotation(final RotationMirror shipRotationMirror)
     {
-        this.shipRotation = shipRotation;
+        this.shipRotationMirror = shipRotationMirror;
     }
 
     @Override
@@ -498,7 +546,7 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         CompoundTag compound = new CompoundTag();
         compound.putInt(TAG_EVENT_ID, id);
@@ -508,42 +556,42 @@ public abstract class AbstractShipRaidEvent implements IColonyRaidEvent, IColony
         @NotNull final ListTag spawnerListCompound = new ListTag();
         for (@NotNull final BlockPos entry : spawners)
         {
-            @NotNull final CompoundTag spawnerCompound = new CompoundTag();
-            spawnerCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            spawnerListCompound.add(spawnerCompound);
+            spawnerListCompound.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_SPAWNERS, spawnerListCompound);
 
         compound.putInt(TAG_SPAWNER_COUNT, maxSpawners);
         BlockPosUtil.write(compound, TAG_SPAWN_POS, spawnPoint);
         compound.putInt(TAG_SHIPSIZE, shipSize.ordinal());
-        compound.putInt(TAG_SHIPROTATION, shipRotation);
+        compound.putByte(TAG_SHIP_ROTMIR, (byte) shipRotationMirror.ordinal());
         BlockPosUtil.writePosListToNBT(compound, TAG_WAYPOINT, wayPoints);
         compound.putInt(TAG_MAX_RAIDER_COUNT, maxRaiderCount);
         compound.putInt(TAG_RAIDER_THRESHOLD_TRACKER, spawnerThresholdKillTracker);
+        compound.putInt(TAG_RAID_BAR_PEAK, raidBarPeak);
         return compound;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        id = compound.getInt(TAG_EVENT_ID);
-        status = EventStatus.values()[compound.getInt(TAG_EVENT_STATUS)];
-        daysToGo = compound.getInt(TAG_DAYS_LEFT);
+        id = compound.getIntOr(TAG_EVENT_ID, 0);
+        status = EventStatus.values()[compound.getIntOr(TAG_EVENT_STATUS, 0)];
+        daysToGo = compound.getIntOr(TAG_DAYS_LEFT, 0);
 
-        @NotNull final ListTag spawnerListCompound = compound.getList(TAG_SPAWNERS, Tag.TAG_COMPOUND);
+        @NotNull final ListTag spawnerListCompound = compound.getListOrEmpty(TAG_SPAWNERS);
         for (int i = 0; i < spawnerListCompound.size(); i++)
         {
-            spawners.add(NbtUtils.readBlockPos(spawnerListCompound.getCompound(i).getCompound(TAG_POS)));
+            spawners.add(NBTUtils.readBlockPos(spawnerListCompound.get(i)));
         }
 
-        maxSpawners = compound.getInt(TAG_SPAWNER_COUNT);
+        maxSpawners = compound.getIntOr(TAG_SPAWNER_COUNT, 0);
         spawnPoint = BlockPosUtil.read(compound, TAG_SPAWN_POS);
-        shipSize = ShipSize.values()[compound.getInt(TAG_SHIPSIZE)];
-        shipRotation = compound.getInt(TAG_SHIPROTATION);
+        shipSize = ShipSize.values()[compound.getIntOr(TAG_SHIPSIZE, 0)];
+        shipRotationMirror = RotationMirror.values()[compound.getByteOr(TAG_SHIP_ROTMIR, (byte) 0)];
         wayPoints = BlockPosUtil.readPosListFromNBT(compound, TAG_WAYPOINT);
-        maxRaiderCount = compound.getInt(TAG_MAX_RAIDER_COUNT);
-        spawnerThresholdKillTracker = compound.getInt(TAG_RAIDER_THRESHOLD_TRACKER);
+        maxRaiderCount = compound.getIntOr(TAG_MAX_RAIDER_COUNT, 0);
+        spawnerThresholdKillTracker = compound.getIntOr(TAG_RAIDER_THRESHOLD_TRACKER, 0);
+        raidBarPeak = compound.getIntOr(TAG_RAID_BAR_PEAK, 0);
     }
 
     @Override

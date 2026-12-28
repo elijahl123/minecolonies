@@ -8,13 +8,12 @@ import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.buildings.modules.IAssignmentModuleView;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.Tuple;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.client.gui.WindowHireWorker;
 import com.minecolonies.core.network.messages.server.colony.building.worker.RecallCitizenMessage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -49,7 +48,7 @@ public class SpecialAssignmentModuleWindow extends AbstractModuleWindow<IAssignm
      *
      * @param resource Resource of the window.
      */
-    public SpecialAssignmentModuleWindow(final IAssignmentModuleView moduleView, final ResourceLocation resource)
+    public SpecialAssignmentModuleWindow(final IAssignmentModuleView moduleView, final Identifier resource)
     {
         super(moduleView, resource);
         super.registerButton(BUTTON_HIRE, this::hireClicked);
@@ -61,7 +60,7 @@ public class SpecialAssignmentModuleWindow extends AbstractModuleWindow<IAssignm
      */
     private void recallClicked()
     {
-        Network.getNetwork().sendToServer(new RecallCitizenMessage(buildingView));
+        new RecallCitizenMessage(buildingView).sendToServer();
     }
 
     /**
@@ -90,7 +89,7 @@ public class SpecialAssignmentModuleWindow extends AbstractModuleWindow<IAssignm
         {
             for (final int worker : module.getAssignedCitizens())
             {
-                workers.add(new Tuple<>(Component.translatable(module.getJobEntry().getTranslationKey()).getString(), worker));
+                workers.add(new Tuple<>(Component.translatableEscape(module.getJobEntry().getTranslationKey()).getString(), worker));
             }
         }
 
@@ -113,7 +112,7 @@ public class SpecialAssignmentModuleWindow extends AbstractModuleWindow<IAssignm
                     if (worker != null)
                     {
                         rowPane.findPaneOfTypeByID(LABEL_WORKERNAME, Text.class)
-                          .setText(Component.literal(Component.translatable(workers.get(index).getA()).getString() + ": " + worker.getName()));
+                          .setText(Component.literal(Component.translatableEscape(workers.get(index).getA()).getString() + ": " + worker.getName()));
                     }
                 }
             });

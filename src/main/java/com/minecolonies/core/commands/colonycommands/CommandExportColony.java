@@ -22,7 +22,7 @@ public class CommandExportColony implements IMCOPCommand
     public int onExecute(final CommandContext<CommandSourceStack> context)
     {
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
-        BackUpHelper.backupColonyData();
+        BackUpHelper.backupColonyData(context.getSource().getLevel().registryAccess());
 
         final String filename = BackUpHelper.exportColony(colony);
         context.getSource().sendSuccess(() -> Component.translatable(COMMAND_COLONY_EXPORT_SUCCESS, filename), true);

@@ -1,6 +1,7 @@
 package com.minecolonies.core.entity.ai.workers.util;
 
 import com.google.common.collect.ImmutableList;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.Vec2i;
 import net.minecraft.nbt.CompoundTag;
@@ -9,6 +10,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
+
+import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_ROTATION_MIRROR;
 
 /**
  * Miner Node Data StructureIterator.
@@ -23,7 +26,6 @@ public class MineNode
      */
     private static final String TAG_X       = "idX";
     private static final String TAG_Z       = "idZ";
-    private static final String TAG_ROT     = "rotation";
     private static final String TAG_STYLE   = "Style";
     private static final String TAG_STATUS  = "Status";
     private static final String TAG_PARENTX = "ParentX";
@@ -52,7 +54,7 @@ public class MineNode
     /**
      * The rotation that was calculated and used at build time
      */
-    private Optional<Integer> rot = Optional.empty();
+    private Optional<RotationMirror> rotMir = Optional.empty();
 
     /**
      * Central position of parent node.
@@ -104,26 +106,26 @@ public class MineNode
         final int z;
         if (hasDoubles)
         {
-            x = Mth.floor(compound.getDouble(TAG_X));
-            z = Mth.floor(compound.getDouble(TAG_Z));
+            x = Mth.floor(compound.getDoubleOr(TAG_X, 0d));
+            z = Mth.floor(compound.getDoubleOr(TAG_Z, 0d));
         }
         else
         {
-            x = compound.getInt(TAG_X);
-            z = compound.getInt(TAG_Z);
+            x = compound.getIntOr(TAG_X, 0);
+            z = compound.getIntOr(TAG_Z, 0);
         }
 
         NodeType style;
         try
         {
-            style = NodeType.valueOf(compound.getString(TAG_STYLE));
+            style = NodeType.valueOf(compound.getStringOr(TAG_STYLE, ""));
         }
         catch (final IllegalArgumentException ex)
         {
             style = NodeType.BEND_RIGHT;
         }
 
-        final NodeStatus status = NodeStatus.valueOf(compound.getString(TAG_STATUS));
+        final NodeStatus status = NodeStatus.valueOf(compound.getStringOr(TAG_STATUS, ""));
 
         Vec2i parent = null;
         if (compound.contains(TAG_PARENTX))
@@ -131,12 +133,12 @@ public class MineNode
             if (hasDoubles)
             {
                 parent = new Vec2i(
-                  Mth.floor(compound.getDouble(TAG_PARENTX)),
-                  Mth.floor(compound.getDouble(TAG_PARENTZ)));
+                  Mth.floor(compound.getDoubleOr(TAG_PARENTX, 0d)),
+                  Mth.floor(compound.getDoubleOr(TAG_PARENTZ, 0d)));
             }
             else
             {
-                parent = new Vec2i(compound.getInt(TAG_PARENTX), compound.getInt(TAG_PARENTZ));
+                parent = new Vec2i(compound.getIntOr(TAG_PARENTX, 0), compound.getIntOr(TAG_PARENTZ, 0));
             }
         }
 
@@ -148,12 +150,10 @@ public class MineNode
         }
         node.setStyle(style);
         node.setStatus(status);
-
-        if (compound.contains(TAG_ROT))
+        if (compound.contains(TAG_ROTATION_MIRROR))
         {
-            node.setRot(compound.getInt(TAG_ROT));
+            node.setRotationMirror(RotationMirror.values()[compound.getByteOr(TAG_ROTATION_MIRROR, (byte) 0)]);
         }
-
         return node;
     }
 
@@ -167,10 +167,7 @@ public class MineNode
         compound.putInt(TAG_X, x);
         compound.putInt(TAG_Z, z);
 
-        if (rot.isPresent())
-        {
-            compound.putInt(TAG_ROT, rot.get());
-        }
+        rotMir.ifPresent(r -> compound.putByte(TAG_ROTATION_MIRROR, (byte) r.ordinal()));
 
         compound.putString(TAG_STYLE, style.name());
         compound.putString(TAG_STATUS, status.name());
@@ -442,9 +439,9 @@ public class MineNode
      *
      * @return
      */
-    public Optional<Integer> getRot()
+    public Optional<RotationMirror> getRotationMirror()
     {
-        return rot;
+        return rotMir;
     }
 
     /**
@@ -452,8 +449,8 @@ public class MineNode
      *
      * @param rot
      */
-    public void setRot(int rot)
+    public void setRotationMirror(final RotationMirror rot)
     {
-        this.rot = Optional.of(rot);
+        this.rotMir = Optional.ofNullable(rot);
     }
 }

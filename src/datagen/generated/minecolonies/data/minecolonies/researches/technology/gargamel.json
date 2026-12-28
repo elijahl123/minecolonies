@@ -2,14 +2,12 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:crimson_fungus",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:crimson_fungus"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:warped_fungus",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:warped_fungus"
     }
   ],
   "effects": [

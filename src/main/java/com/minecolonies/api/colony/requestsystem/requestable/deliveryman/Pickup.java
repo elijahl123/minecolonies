@@ -4,8 +4,9 @@ import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.requestsystem.factory.IFactoryController;
 import com.minecolonies.api.util.ReflectionUtils;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
@@ -45,12 +46,12 @@ public class Pickup extends AbstractDeliverymanRequestable
     }
 
     @NotNull
-    public static CompoundTag serialize(@NotNull final IFactoryController controller, final Pickup pickup)
+    public static CompoundTag serialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, final Pickup pickup)
     {
         final CompoundTag compound = new CompoundTag();
-        compound.put(NBT_PRIORITY, controller.serialize(pickup.getPriority()));
-        compound.put(NBT_DAY, controller.serialize(pickup.getDay()));
-        compound.put(NBT_QTY, controller.serialize(pickup.getQuantity()));
+        compound.put(NBT_PRIORITY, controller.serializeTag(provider, pickup.getPriority()));
+        compound.put(NBT_DAY, controller.serializeTag(provider, pickup.getDay()));
+        compound.put(NBT_QTY, controller.serializeTag(provider, pickup.getQuantity()));
 
         return compound;
     }
@@ -92,13 +93,13 @@ public class Pickup extends AbstractDeliverymanRequestable
     }
 
     @NotNull
-    public static Pickup deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag compound)
+    public static Pickup deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag compound)
     {
-        final int priority = controller.deserialize(compound.getCompound(NBT_PRIORITY));
+        final int priority = controller.deserializeTag(provider, compound.getCompoundOrEmpty(NBT_PRIORITY));
         final int day;
         if (compound.contains(NBT_DAY))
         {
-            day = controller.deserialize(compound.getCompound(NBT_DAY));
+            day = controller.deserializeTag(provider, compound.getCompoundOrEmpty(NBT_DAY));
         }
         else
         {
@@ -108,7 +109,7 @@ public class Pickup extends AbstractDeliverymanRequestable
         final int qty;
         if (compound.contains(NBT_QTY))
         {
-            qty = controller.deserialize(compound.getCompound(NBT_QTY));
+            qty = controller.deserializeTag(provider, compound.getCompoundOrEmpty(NBT_QTY));
         }
         else
         {
@@ -125,7 +126,7 @@ public class Pickup extends AbstractDeliverymanRequestable
      * @param buffer     the the buffer to write to.
      * @param input      the input to serialize.
      */
-    public static void serialize(final IFactoryController controller, final FriendlyByteBuf buffer, final Pickup input)
+    public static void serialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer, final Pickup input)
     {
         buffer.writeInt(input.getPriority());
         buffer.writeInt(input.getDay());
@@ -139,7 +140,7 @@ public class Pickup extends AbstractDeliverymanRequestable
      * @param buffer     the buffer to read.
      * @return the deliverable.
      */
-    public static Pickup deserialize(final IFactoryController controller, final FriendlyByteBuf buffer)
+    public static Pickup deserialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer)
     {
         final int priority = buffer.readInt();
         final int day = buffer.readInt();

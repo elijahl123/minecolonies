@@ -52,7 +52,7 @@ public class TileEntityEnchanter extends TileEntityColonyBuilding
     {
         super.tick();
 
-        if (!level.isClientSide)
+        if (!level.isClientSide())
         {
             return;
         }
@@ -102,11 +102,11 @@ public class TileEntityEnchanter extends TileEntityColonyBuilding
         float circleBasedRot = (float) ((this.tRot - this.bookRotation + Math.PI % (2 * Math.PI)) - Math.PI);
 
         this.bookRotation += circleBasedRot * 0.4F;
-        this.bookSpread = Mth.clamp(this.bookSpread, 0.0F, 1.0F);
+        this.bookSpread = Math.clamp(this.bookSpread, 0.0F, 1.0F);
         ++this.tickCount;
         this.pageFlipPrev = this.pageFlip;
         float pageFlip = (this.flipT - this.pageFlip) * 0.4F;
-        pageFlip = Mth.clamp(pageFlip, -0.2F, 0.2F);
+        pageFlip = Math.clamp(pageFlip, -0.2F, 0.2F);
         this.flipA += (pageFlip - this.flipA) * 0.9F;
         this.pageFlip += this.flipA;
     }

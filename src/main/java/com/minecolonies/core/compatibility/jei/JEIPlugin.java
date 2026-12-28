@@ -11,6 +11,7 @@ import com.minecolonies.api.compatibility.Compatibility;
 import com.minecolonies.api.compatibility.IJeiProxy;
 import com.minecolonies.api.crafting.IGenericRecipe;
 import com.minecolonies.api.crafting.registry.CraftingType;
+import com.minecolonies.api.eventbus.events.CustomRecipesReloadedEvent;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.TranslationConstants;
@@ -25,14 +26,16 @@ import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.helpers.IModIdHelper;
 import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.IFocusFactory;
+import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.types.IRecipeType;
 import mezz.jei.api.registration.*;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -45,6 +48,10 @@ import java.util.function.BiConsumer;
 @mezz.jei.api.JeiPlugin
 public class JEIPlugin implements IModPlugin
 {
+    @Nullable IJeiRuntime jei;
+    boolean recipesLoaded;
+    boolean subscribed;
+
     public JEIPlugin()
     {
         Compatibility.jeiProxy = new IJeiProxy()
@@ -77,14 +84,12 @@ public class JEIPlugin implements IModPlugin
 
     @NotNull
     @Override
-    public ResourceLocation getPluginUid()
+    public Identifier getPluginUid()
     {
-        return new ResourceLocation(Constants.MOD_ID);
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, Constants.MOD_ID);
     }
 
     private final List<JobBasedRecipeCategory<?>> categories = new ArrayList<>();
-    @Nullable
-    private IJeiRuntime jei;
 
     @Override
     public void registerCategories(@NotNull final IRecipeCategoryRegistration registration)
@@ -93,18 +98,20 @@ public class JEIPlugin implements IModPlugin
         final IGuiHelper guiHelper = jeiHelpers.getGuiHelper();
         final IModIdHelper modIdHelper = jeiHelpers.getModIdHelper();
 
-        registration.addRecipeCategories(new ToolRecipeCategory(guiHelper));
-        registration.addRecipeCategories(new CropRecipeCategory(guiHelper));
-        registration.addRecipeCategories(new CompostRecipeCategory(guiHelper));
-        registration.addRecipeCategories(new FishermanRecipeCategory(guiHelper));
-        registration.addRecipeCategories(new FloristRecipeCategory(guiHelper));
+        registration.addRecipeCategories(
+          new CropRecipeCategory(guiHelper),
+            new ToolRecipeCategory(guiHelper),
+            new CompostRecipeCategory(guiHelper),
+            new FishermanRecipeCategory(guiHelper),
+            new FloristRecipeCategory(guiHelper)
+        );
 
         categories.clear();
         for (final BuildingEntry building : IMinecoloniesAPI.getInstance().getBuildingRegistry())
         {
             final Map<JobEntry, GenericRecipeCategory> craftingCategories = new HashMap<>();
 
-            for (final BuildingEntry.ModuleProducer producer : building.getModuleProducers())
+            for (final BuildingEntry.ModuleProducer<?, ?> producer : building.getModuleProducers())
             {
                 if (!producer.hasServerModule())
                 {
@@ -162,29 +169,59 @@ public class JEIPlugin implements IModPlugin
     @Override
     public void registerRecipes(@NotNull final IRecipeRegistration registration)
     {
-        registration.addIngredientInfo(new ItemStack(ModBlocks.blockHutComposter.asItem()), VanillaTypes.ITEM_STACK,
-                Component.translatable(TranslationConstants.PARTIAL_JEI_INFO + ModJobs.COMPOSTER_ID.getPath()));
-
-        registration.addRecipes(ModRecipeTypes.TOOLS, ToolRecipeCategory.findRecipes());
-        registration.addRecipes(ModRecipeTypes.CROPS, CropRecipeCategory.findRecipes());
-        registration.addRecipes(ModRecipeTypes.COMPOSTING, CompostRecipeCategory.findRecipes());
-        registration.addRecipes(ModRecipeTypes.FISHING, FishermanRecipeCategory.findRecipes());
-        registration.addRecipes(ModRecipeTypes.FLOWERS, FloristRecipeCategory.findRecipes());
-
-        final ClientLevel level = Objects.requireNonNull(Minecraft.getInstance().level);
-        final Map<CraftingType, List<IGenericRecipe>> vanilla = RecipeAnalyzer.buildVanillaRecipesMap(level.getRecipeManager(), level);
-        final List<Animal> animals = RecipeAnalyzer.createAnimals(level);
-
-        for (final JobBasedRecipeCategory<?> category : this.categories)
+        if (!subscribed)
         {
-            addJobBasedRecipes(vanilla, animals, category, registration::addRecipes, level);
+            // check required because Minecolonies event bus doesn't support unsubscribe, unlike NeoForge.
+            // assumes that JEI re-uses this instance instead of creating fresh ones on reload/reconnect.
+            IMinecoloniesAPI.getInstance().getEventBus().subscribe(CustomRecipesReloadedEvent.class, this::onRecipesLoaded);
+            subscribed = true;
+        }
+
+        registration.addIngredientInfo(ModBlocks.blockHutComposter,
+                Component.translatableEscape(TranslationConstants.PARTIAL_JEI_INFO + ModJobs.COMPOSTER_ID.getPath()));
+
+        // we actually populate the recipes in onRecipesLoaded, since that happens later
+    }
+
+    private void onRecipesLoaded(@NotNull final CustomRecipesReloadedEvent event)
+    {
+        this.recipesLoaded = true;
+
+        if (this.jei != null)
+        {
+            // defer recipe loading until after the compatibility manager is populated, because they use it
+            final IRecipeManager recipeManager = this.jei.getRecipeManager();
+            recipeManager.addRecipes(ModRecipeTypes.COMPOSTING, CompostRecipeCategory.findRecipes());
+            recipeManager.addRecipes(ModRecipeTypes.FLOWERS, FloristRecipeCategory.findRecipes());
+
+            recipeManager.addRecipes(ModRecipeTypes.TOOLS, ToolRecipeCategory.findRecipes(Minecraft.getInstance().level));
+            recipeManager.addRecipes(ModRecipeTypes.CROPS, CropRecipeCategory.findRecipes());
+            recipeManager.addRecipes(ModRecipeTypes.FISHING, FishermanRecipeCategory.findRecipes());
+
+            final ClientLevel level = Objects.requireNonNull(Minecraft.getInstance().level);
+            // FABRIC-PORT: 26.x clients no longer receive the full vanilla recipe set (1.21.1 used the client level's recipe manager).
+            // In singleplayer the integrated server's recipe manager has all recipes; on a dedicated server the recipes of the crafting,
+            // smelting, brewing and architect's cutter serializers are synchronized to the client (MineColoniesFabric / MineColonies#preInit,
+            // Fabric RecipeSynchronization); the crafter recipes of other mods' serializers come through MineColonies' own payload
+            // (CrafterRecipeSync). Both are wrapped into a client-side recipe manager.
+            final net.minecraft.client.server.IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+            final net.minecraft.world.item.crafting.RecipeManager vanillaRecipes = server != null
+                ? server.getRecipeManager()
+                : RecipeAnalyzer.createRecipeManager(com.minecolonies.fabric.CrafterRecipeSync.withReceivedRecipes(level.recipeAccess().getSynchronizedRecipes().recipes()), level.registryAccess());
+            final Map<CraftingType, List<IGenericRecipe>> vanilla = RecipeAnalyzer.buildVanillaRecipesMap(vanillaRecipes, level);
+            final List<Animal> animals = RecipeAnalyzer.createAnimals(level);
+
+            for (final JobBasedRecipeCategory<?> category : this.categories)
+            {
+                addJobBasedRecipes(vanilla, animals, category, recipeManager::addRecipes, level);
+            }
         }
     }
 
     private <R> void addJobBasedRecipes(@NotNull final Map<CraftingType, List<IGenericRecipe>> vanilla,
                                         @NotNull final List<Animal> animals,
                                         @NotNull final JobBasedRecipeCategory<R> category,
-                                        @NotNull final BiConsumer<RecipeType<R>, List<R>> registrar,
+                                        @NotNull final BiConsumer<IRecipeType<R>, List<R>> registrar,
                                         @NotNull final Level world)
     {
         try
@@ -200,10 +237,10 @@ public class JEIPlugin implements IModPlugin
     @Override
     public void registerRecipeCatalysts(@NotNull final IRecipeCatalystRegistration registration)
     {
-        registration.addRecipeCatalyst(new ItemStack(ModBlocks.blockBarrel), ModRecipeTypes.COMPOSTING);
-        registration.addRecipeCatalyst(new ItemStack(ModBlocks.blockHutComposter), ModRecipeTypes.COMPOSTING);
-        registration.addRecipeCatalyst(new ItemStack(ModBlocks.blockHutFisherman), ModRecipeTypes.FISHING);
-        registration.addRecipeCatalyst(new ItemStack(ModBlocks.blockHutFlorist), ModRecipeTypes.FLOWERS);
+        registration.addRecipeCatalyst(ModBlocks.blockBarrel, ModRecipeTypes.COMPOSTING);
+        registration.addRecipeCatalyst(ModBlocks.blockHutComposter, ModRecipeTypes.COMPOSTING);
+        registration.addRecipeCatalyst(ModBlocks.blockHutFisherman, ModRecipeTypes.FISHING);
+        registration.addRecipeCatalyst(ModBlocks.blockHutFlorist, ModRecipeTypes.FLOWERS);
 
         for (final JobBasedRecipeCategory<?> category : this.categories)
         {
@@ -231,11 +268,17 @@ public class JEIPlugin implements IModPlugin
     public void onRuntimeAvailable(@NotNull final IJeiRuntime jeiRuntime)
     {
         this.jei = jeiRuntime;
+
+        if (this.recipesLoaded)
+        {
+            onRecipesLoaded(new CustomRecipesReloadedEvent());
+        }
     }
 
     @Override
     public void onRuntimeUnavailable()
     {
         this.jei = null;
+        this.recipesLoaded = false;
     }
 }

@@ -72,7 +72,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
         final int slot = getSlotWithPowder();
         if (slot == -1)
         {
-            if (building.getItemCount(CONCRETE) > 0)
+            if (InventoryUtils.getCountFromBuilding(building, CONCRETE) > 0)
             {
                 needsCurrently = new Tuple<>(CONCRETE, STACKSIZE);
                 return GATHERING_REQUIRED_MATERIALS;
@@ -88,9 +88,9 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
 
         final ItemStack stack = worker.getInventoryCitizen().getStackInSlot(slot);
         final Block block = ((BlockItem) stack.getItem()).getBlock();
-        if (InventoryUtils.extract(worker.getInventoryCitizen(), stack, 1).getB() >= 1)
+        if (InventoryUtils.attemptReduceStackInItemHandler(worker.getInventoryCitizen(), stack, 1))
         {
-            world.setBlock(posToPlace, block.defaultBlockState().updateShape(Direction.DOWN, block.defaultBlockState(), world, posToPlace, posToPlace), UPDATE_FLAG);
+            world.setBlock(posToPlace, block.defaultBlockState().updateShape(world, world, posToPlace, Direction.DOWN, posToPlace, block.defaultBlockState(), world.getRandom()), UPDATE_FLAG);
         }
 
         return getState();
@@ -147,13 +147,13 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
             final ItemStack inputStack = currentRecipeStorage.getCleanedInput().get(0).getItemStack();
             if (CONCRETE.test(inputStack))
             {
-                return InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), s -> ItemStackUtils.compareItemStacksIgnoreStackSize(s, inputStack));
+                return InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), s -> ItemStackUtils.compareItemStacksIgnoreStackSize(s, inputStack));
             }
             return -1;
         }
         else
         {
-            return InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), CONCRETE);
+            return InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), CONCRETE);
         }
     }
 

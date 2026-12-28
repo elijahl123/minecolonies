@@ -15,7 +15,7 @@ import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -58,7 +58,7 @@ public class EnchanterStationModuleWindow extends AbstractModuleWindow<Enchanter
      */
     public EnchanterStationModuleWindow(final EnchanterStationsModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutenchanter.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutenchanter.xml"));
         super.registerButton(BUTTON_SWITCH, this::switchClicked);
     }
 
@@ -88,17 +88,17 @@ public class EnchanterStationModuleWindow extends AbstractModuleWindow<Enchanter
                 String text = "";
                 if (bView instanceof AbstractBuildingView)
                 {
-                    text += bView.getCustomName().isEmpty() ? Component.translatable(bView.getBuildingType().getTranslationKey()).getString() : bView.getCustomName();
+                    text += bView.getCustomName().isEmpty() ? Component.translatableEscape(bView.getBuildingType().getTranslationKey()).getString() : bView.getCustomName();
                     text += " " + BlockPosUtil.getDistance2D(buildingView.getPosition(), bView.getPosition()) + "m";
                     rowPane.findPaneOfTypeByID(WORKER_NAME, Text.class).setText(Component.literal(text));
                     final Button switchButton = rowPane.findPaneOfTypeByID(BUTTON_SWITCH, Button.class);
                     if (selectedBuildings.contains(bView.getID()))
                     {
-                        switchButton.setText(Component.translatable(ON));
+                        switchButton.setText(Component.translatableEscape(ON));
                     }
                     else
                     {
-                        switchButton.setText(Component.translatable(OFF));
+                        switchButton.setText(Component.translatableEscape(OFF));
                     }
                 }
             }
@@ -117,12 +117,12 @@ public class EnchanterStationModuleWindow extends AbstractModuleWindow<Enchanter
 
         if (buttonText.equals(OFF))
         {
-            button.setText(Component.translatable(ON));
+            button.setText(Component.translatableEscape(ON));
             moduleView.addWorker(allBuildings.get(row).getID());
         }
         else
         {
-            button.setText(Component.translatable(OFF));
+            button.setText(Component.translatableEscape(OFF));
             moduleView.removeWorker(allBuildings.get(row).getID());
         }
         selectedBuildings = moduleView.getBuildingsToGatherFrom();

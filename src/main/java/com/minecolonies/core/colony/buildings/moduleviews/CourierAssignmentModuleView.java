@@ -9,13 +9,12 @@ import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.jobs.ModJobs;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.building.SpecialAssignmentModuleWindow;
 import com.minecolonies.core.network.messages.server.colony.building.CourierHiringModeMessage;
 import com.minecolonies.core.network.messages.server.colony.building.HireFireMessage;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -48,11 +47,11 @@ public class CourierAssignmentModuleView extends AbstractBuildingModuleView impl
     public void addCitizen(final @NotNull ICitizenDataView citizen)
     {
         workerIDs.add(citizen.getId());
-        Network.getNetwork().sendToServer(new HireFireMessage(buildingView, true, citizen.getId(), getProducer().getRuntimeID()));
+        new HireFireMessage(buildingView, true, citizen.getId(), getProducer().getRuntimeID()).sendToServer();
     }
 
     @Override
-    public void deserialize(@NotNull final FriendlyByteBuf buf)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
         final int size = buf.readInt();
         workerIDs.clear();
@@ -66,9 +65,9 @@ public class CourierAssignmentModuleView extends AbstractBuildingModuleView impl
     }
 
     @Override
-    public ResourceLocation getIconResourceLocation()
+    public Identifier getIconResourceLocation()
     {
-        return new ResourceLocation(Constants.MOD_ID, "textures/gui/modules/entity.png");
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/modules/entity.png");
     }
 
     @Override
@@ -81,7 +80,7 @@ public class CourierAssignmentModuleView extends AbstractBuildingModuleView impl
     public void removeCitizen(final @NotNull ICitizenDataView citizen)
     {
         workerIDs.remove(citizen.getId());
-        Network.getNetwork().sendToServer(new HireFireMessage(buildingView, false, citizen.getId(), getProducer().getRuntimeID()));
+        new HireFireMessage(buildingView, false, citizen.getId(), getProducer().getRuntimeID()).sendToServer();
     }
 
     @Override
@@ -94,7 +93,7 @@ public class CourierAssignmentModuleView extends AbstractBuildingModuleView impl
     public void setHiringMode(final HiringMode hiringMode)
     {
         this.hiringMode = hiringMode;
-        Network.getNetwork().sendToServer(new CourierHiringModeMessage(buildingView, hiringMode, getProducer().getRuntimeID()));
+        new CourierHiringModeMessage(buildingView, hiringMode, getProducer().getRuntimeID()).sendToServer();
     }
 
     @Override
@@ -122,7 +121,7 @@ public class CourierAssignmentModuleView extends AbstractBuildingModuleView impl
     @Override
     public BOWindow getWindow()
     {
-        return new SpecialAssignmentModuleWindow(this, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutcourierassignment.xml"));
+        return new SpecialAssignmentModuleWindow(this, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutcourierassignment.xml"));
     }
 
     @Override

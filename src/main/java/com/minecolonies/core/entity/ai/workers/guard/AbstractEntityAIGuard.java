@@ -17,7 +17,6 @@ import com.minecolonies.api.entity.citizen.Skill;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.ColonyConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.EntityListModule;
@@ -31,13 +30,13 @@ import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils
 import com.minecolonies.core.network.messages.client.SleepingParticleMessage;
 import com.minecolonies.core.util.TeleportHelper;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.ref.WeakReference;
@@ -45,7 +44,8 @@ import java.util.Random;
 
 import static com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState.*;
 import static com.minecolonies.api.research.util.ResearchConstants.*;
-import static com.minecolonies.api.util.constant.Constants.*;
+import static com.minecolonies.api.util.constant.Constants.GLOW_EFFECT_DURATION;
+import static com.minecolonies.api.util.constant.Constants.TICKS_SECOND;
 import static com.minecolonies.api.util.constant.GuardConstants.GUARD_FOLLOW_LOSE_RANGE;
 import static com.minecolonies.api.util.constant.GuardConstants.GUARD_FOLLOW_TIGHT_RANGE;
 import static com.minecolonies.core.colony.buildings.AbstractBuildingGuards.HOSTILE_LIST;
@@ -251,8 +251,8 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
         }
         else
         {
-            worker.swing(InteractionHand.OFF_HAND);
-            sleepingCitizen.hurt(world.damageSources().source(DamageSourceKeys.WAKEY, this.worker), 1);
+            worker.swing(InteractionHand.OFF_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+            sleepingCitizen.hurtOrSimulate(world.damageSources().source(DamageSourceKeys.WAKEY, this.worker), 1);
             sleepingCitizen.setLastHurtByMob(worker);
             return CombatAIStates.NO_TARGET;
         }
@@ -261,33 +261,27 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
     }
 
     /**
-     * Separate sleep chance so it can be overridden by guard type.
-     * @return chance of sleeping
-     */
-    protected double sleepChance()
-    {
-        return 1 / (1 + worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(SLEEP_LESS));
-    }
-
-    /**
      * Whether the guard should fall asleep.
      *
      * @return true if so
      */
-    protected boolean shouldSleep()
+    private boolean shouldSleep()
     {
-        if (buildingGuards.getRallyLocation() != null || worker.getLastHurtByMob() != null || target != null || fighttimer > 0 || job.getCitizen().getCitizenDiseaseHandler().isSick())
+        if (worker.getLastHurtByMob() != null || target != null || fighttimer > 0 || job.getCitizen().getCitizenDiseaseHandler().isSick())
         {
             return false;
         }
 
-        final double chance = sleepChance();
+        final double chance = 1 / (1 + worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(SLEEP_LESS));
 
         // Chance to fall asleep every 10sec, Chance is 1 in (10 + level/2) = 1 in Level1:5,Level2:6 Level6:8 Level 12:11 etc
         if (worker.getRandom().nextInt((int) (worker.getCitizenData().getCitizenSkillHandler().getLevel(Skill.Adaptability) * 0.5) + 20) == 1
               && worker.getRandom().nextDouble() < chance)
         {
-            startSleeping();
+            // Sleep for 2500-3000 ticks
+            sleepTimer = worker.getRandom().nextInt(500) + 2500;
+            worker.getNavigation().stop();
+            SittingEntity.sitDown(worker.blockPosition(), worker, sleepTimer);
 
             return true;
         }
@@ -300,9 +294,9 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
      *
      * @return the next state to go into
      */
-    protected IAIState sleepParticles()
+    private IAIState sleepParticles()
     {
-        Network.getNetwork().sendToTrackingEntity(new SleepingParticleMessage(worker.getX(), worker.getY() + 2.0d, worker.getZ()), worker);
+        new SleepingParticleMessage(worker.getX(), worker.getY() + 2.0d, worker.getZ()).sendToTrackingEntity(worker);
 
         if (worker.getHealth() < worker.getMaxHealth())
         {
@@ -319,7 +313,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
      */
     protected IAIState sleep()
     {
-        if (isSleepInterrupted() || (sleepTimer -= getTickRate()) < 0)
+        if (worker.getLastHurtByMob() != null || (sleepTimer -= getTickRate()) < 0)
         {
             stopSleeping();
             ((EntityCitizen) worker).getThreatTable().removeCurrentTarget();
@@ -335,45 +329,6 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
             30f);
         ((LookHandler) worker.getLookControl()).setLookAtCooldown(sleepTimer);
         return null;
-    }
-
-    /**
-     * Checks whether an external event requires the guard to stop sleeping.
-     *
-     * @return {@code true} when the guard has been called for a rally or attacked.
-     */
-    protected boolean isSleepInterrupted()
-    {
-        return buildingGuards.getRallyLocation() != null || worker.getLastHurtByMob() != null;
-    }
-
-    /**
-     * Start the sleeping animation and associated timer.
-     */
-    protected void startSleeping()
-    {
-        startSleepTimer();
-        SittingEntity.sitDown(worker.blockPosition(), worker, sleepTimer);
-    }
-
-    /**
-     * Starts the sleep timer and stops the worker's navigation.
-     */
-    protected void startSleepTimer()
-    {
-        // Sleep for 2500-3000 ticks
-        sleepTimer = worker.getRandom().nextInt(500) + 2500;
-        worker.getNavigation().stop();
-    }
-
-    /**
-     * Gets the remaining duration of the current sleeping activity.
-     *
-     * @return the remaining duration in ticks.
-     */
-    protected int getSleepTimer()
-    {
-        return sleepTimer;
     }
 
     /**
@@ -397,7 +352,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
      */
     private boolean shouldFlee()
     {
-        if (buildingGuards.shallRetrieveOnLowHealth() && worker.getHealth() < ((int) worker.getMaxHealth() * 0.2D) && worker.distanceToSqr(building.getID().getCenter()) > 20)
+        if (buildingGuards.shallRetrieveOnLowHealth() && worker.getHealth() < ((int) worker.getMaxHealth() * 0.2D) && worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(building.getID())) > 20)
         {
             return worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(RETREAT) > 0;
         }
@@ -436,12 +391,12 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
      */
     private IAIState flee()
     {
-        if (!worker.hasEffect(MobEffects.MOVEMENT_SPEED))
+        if (!worker.hasEffect(MobEffects.SPEED))
         {
             final double effect = worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(FLEEING_SPEED);
             if (effect > 0)
             {
-                worker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, (int) (0 + effect)));
+                worker.addEffect(new MobEffectInstance(MobEffects.SPEED, 200, (int) (0 + effect)));
             }
         }
 
@@ -484,7 +439,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
     {
         if (BlockPosUtil.getDistance2D(worker.blockPosition(), buildingGuards.getPositionToFollow()) > MAX_FOLLOW_DERIVATION)
         {
-            TeleportHelper.teleportCitizen(worker, worker.getCommandSenderWorld(), buildingGuards.getPositionToFollow());
+            TeleportHelper.teleportCitizen(worker, worker.level(), buildingGuards.getPositionToFollow());
             return null;
         }
 
@@ -512,14 +467,14 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
                                                randomGenerator.nextInt(GUARD_FOLLOW_TIGHT_RANGE) - GUARD_FOLLOW_TIGHT_RANGE / 2),
           GUARD_FOLLOW_TIGHT_RANGE) && citizenData != null)
         {
-            if (!worker.hasEffect(MobEffects.MOVEMENT_SPEED))
+            if (!worker.hasEffect(MobEffects.SPEED))
             {
                 // Guards will rally faster with higher skill.
                 // Considering 99 is the maximum for any skill, the maximum theoretical getJobModifier() = 99 + 99/4 = 124. We want them to have Speed 5
                 // when they're at half-max, so at about skill60. Therefore, divide the skill by 20.
-                worker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED,
+                worker.addEffect(new MobEffectInstance(MobEffects.SPEED,
                   5 * TICKS_SECOND,
-                    Mth.clamp((citizenData.getCitizenSkillHandler().getLevel(Skill.Adaptability) / 30), 0, 3),
+                    Math.clamp((citizenData.getCitizenSkillHandler().getLevel(Skill.Adaptability) / 30), 0, 3),
                   false,
                   false));
             }
@@ -657,7 +612,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
     {
         for (final EquipmentTypeEntry toolType : toolsNeeded)
         {
-            if (!hasEquipmentWithLevel(toolType, 0, buildingGuards.getMaxEquipmentLevel()))
+            if (!InventoryUtils.hasItemHandlerEquipmentWithLevel(getInventory(), toolType, 0, buildingGuards.getMaxEquipmentLevel()))
             {
                 return false;
             }
@@ -742,11 +697,11 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
 
         if (rallyLocation != null || buildingGuards.getTask().equals(GuardTaskSetting.FOLLOW))
         {
-            worker.addEffect(new MobEffectInstance(GLOW_EFFECT, GLOW_EFFECT_DURATION, 0, false, false));
+            worker.addEffect(new MobEffectInstance(MobEffects.GLOWING, GLOW_EFFECT_DURATION, 0, false, false));
         }
         else
         {
-            worker.removeEffect(GLOW_EFFECT);
+            worker.removeEffect(MobEffects.GLOWING);
         }
 
         if (rallyLocation != null && rallyLocation.isReachableFromLocation(worker.getLocation()))
@@ -855,7 +810,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
      */
     public static boolean isAttackableTarget(final AbstractEntityCitizen user, final LivingEntity entity)
     {
-        if (IColonyManager.getInstance().getCompatibilityManager().getAllMonsters().contains(ForgeRegistries.ENTITY_TYPES.getKey(entity.getType())) && !user.getCitizenData()
+        if (IColonyManager.getInstance().getCompatibilityManager().getAllMonsters().contains(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())) && !user.getCitizenData()
                                                                                                                                                           .getWorkBuilding()
                                                                                                                                                           .getModuleMatching(
                                                                                                                                                             EntityListModule.class,
@@ -863,7 +818,7 @@ public abstract class AbstractEntityAIGuard<J extends AbstractJobGuard<J>, B ext
                                                                                                                                                                    .equals(
                                                                                                                                                                      HOSTILE_LIST))
                                                                                                                                                           .isEntityInList(
-                                                                                                                                                            ForgeRegistries.ENTITY_TYPES.getKey(
+                                                                                                                                                            BuiltInRegistries.ENTITY_TYPE.getKey(
                                                                                                                                                               entity.getType())))
         {
             return true;

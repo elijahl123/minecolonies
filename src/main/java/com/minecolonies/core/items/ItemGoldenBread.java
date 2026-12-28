@@ -29,7 +29,7 @@ public class ItemGoldenBread extends ItemFood
      */
     private static FoodProperties goldenBread = (new FoodProperties.Builder())
                                         .nutrition(5)
-                                        .saturationMod(0.6F)
+                                        .saturationModifier(0.6F)
                                         .build(); 
 
     /**
@@ -39,7 +39,7 @@ public class ItemGoldenBread extends ItemFood
      */
     public ItemGoldenBread(final Properties properties)
     {
-        super((new Item.Properties()).food(goldenBread), 1);
+        super(properties.food(goldenBread), 1);
     }
 
    /**
@@ -48,7 +48,7 @@ public class ItemGoldenBread extends ItemFood
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level worldIn, LivingEntity entityLiving) {
         
-        if (!worldIn.isClientSide)
+        if (!worldIn.isClientSide())
         {
             entityLiving.heal(4);
         }
@@ -57,13 +57,12 @@ public class ItemGoldenBread extends ItemFood
     }    
 
     @Override
-    public void appendHoverText(
-    @NotNull final ItemStack stack, @Nullable final Level worldIn, @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flagIn)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flagIn)
     {
-        final MutableComponent guiHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_COREMOD_GOLDEN_BREAD_TOOLTIP_GUI);
+        final MutableComponent guiHint = Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_COREMOD_GOLDEN_BREAD_TOOLTIP_GUI);
         guiHint.setStyle(Style.EMPTY.withColor(ChatFormatting.GRAY));
-        tooltip.add(guiHint);
+        tooltip.accept(guiHint);
 
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        super.appendHoverText(stack, ctx, tooltipDisplay, tooltip, flagIn);
     }
 }

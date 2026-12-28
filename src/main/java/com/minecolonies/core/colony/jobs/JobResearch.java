@@ -1,6 +1,7 @@
 package com.minecolonies.core.colony.jobs;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
 import com.minecolonies.api.client.render.modeltype.ModModelTypes;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.entity.citizen.Skill;
@@ -47,7 +48,7 @@ public class JobResearch extends AbstractJob<EntityAIWorkResearcher, JobResearch
 
     @NotNull
     @Override
-    public ResourceLocation getModel()
+    public Identifier getModel()
     {
         return ModModelTypes.STUDENT_ID;
     }
@@ -89,18 +90,18 @@ public class JobResearch extends AbstractJob<EntityAIWorkResearcher, JobResearch
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compoundNBT = super.serializeNBT();
+        final CompoundTag compoundNBT = super.serializeNBT(provider);
         compoundNBT.putInt(TAG_CURR_MANA, this.currentMana);
         return compoundNBT;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        this.currentMana = compound.getInt(TAG_CURR_MANA);
+        super.deserializeNBT(provider, compound);
+        this.currentMana = compound.getIntOr(TAG_CURR_MANA, 0);
     }
 
     /**

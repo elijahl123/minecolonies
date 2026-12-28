@@ -6,8 +6,7 @@ import com.minecolonies.api.util.EntityUtils;
 import com.minecolonies.api.util.LookHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -19,7 +18,6 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -65,7 +63,7 @@ public class SittingEntity extends Entity
     /**
      * Do not let the entity be destroyed
      */
-    public boolean hurt(DamageSource source, float amount)
+    public boolean hurtServer(final net.minecraft.server.level.ServerLevel level, final DamageSource source, final float amount)
     {
         return false;
     }
@@ -79,25 +77,29 @@ public class SittingEntity extends Entity
     }
 
     @Override
-    protected void readAdditionalSaveData(final CompoundTag compound)
+    public void readAdditionalSaveData(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
 
-    }
+
+        }
 
     @Override
-    protected void addAdditionalSaveData(final CompoundTag compound)
+    public void addAdditionalSaveData(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-
+        final CompoundTag compound = new CompoundTag();
+        addAdditionalSaveDataTag(compound);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
     }
 
-    @Override
-    public Packet<ClientGamePacketListener> getAddEntityPacket()
+    private void addAdditionalSaveDataTag(final CompoundTag compound)
     {
-        return NetworkHooks.getEntitySpawningPacket(this);
-    }
+
+
+        }
 
     @Override
-    protected void defineSynchedData()
+    protected void defineSynchedData(final SynchedEntityData.Builder builder)
     {
 
     }
@@ -106,13 +108,13 @@ public class SittingEntity extends Entity
     public void remove(final RemovalReason removalReason)
     {
         super.remove(removalReason);
-        existingSittingEntities.getOrDefault(level.dimension(), new HashSet<>()).remove(sittingpos);
+        existingSittingEntities.getOrDefault(level().dimension(), new HashSet<>()).remove(sittingpos);
     }
 
     @Override
     public void tick()
     {
-        if (this.level.isClientSide)
+        if (this.level().isClientSide())
         {
             return;
         }
@@ -134,26 +136,26 @@ public class SittingEntity extends Entity
     protected void addPassenger(Entity passenger)
     {
         super.addPassenger(passenger);
-        if (this.level.isClientSide)
+        if (this.level().isClientSide())
         {
             return;
         }
 
-        passenger.dimensions = passenger.dimensions.scale(1.0f, 0.5f);
+        ((com.minecolonies.fabric.mixin.entity.EntityDimensionsAccessor) passenger).minecolonies$setDimensions(passenger.getType().getDimensions().scale(1.0f, 0.5f));
     }
 
     @Override
     protected void removePassenger(Entity passenger)
     {
         super.removePassenger(passenger);
-        if (this.level.isClientSide)
+        if (this.level().isClientSide())
         {
             return;
         }
 
         if (passenger instanceof LivingEntity)
         {
-            passenger.dimensions = ((LivingEntity) passenger).isBaby() ? passenger.getType().getDimensions().scale(0.5f) : passenger.getType().getDimensions();
+            ((com.minecolonies.fabric.mixin.entity.EntityDimensionsAccessor) passenger).minecolonies$setDimensions(((LivingEntity) passenger).isBaby() ? passenger.getType().getDimensions().scale(0.5f) : passenger.getType().getDimensions());
         }
     }
 
@@ -162,7 +164,7 @@ public class SittingEntity extends Entity
     public Vec3 getDismountLocationForPassenger(@NotNull final LivingEntity passenger)
     {
         final BlockPos start = sittingpos == BlockPos.ZERO ? blockPosition().above() : sittingpos;
-        final BlockPos spawn = EntityUtils.getSpawnPoint(this.level, start);
+        final BlockPos spawn = EntityUtils.getSpawnPoint(this.level(), start);
         if (spawn == null)
         {
             return super.getDismountLocationForPassenger(passenger);
@@ -216,19 +218,19 @@ public class SittingEntity extends Entity
             return true;
         }
 
-        if (existingSittingEntities.getOrDefault(entity.level.dimension(), new HashSet<>()).contains(pos))
+        if (existingSittingEntities.getOrDefault(entity.level().dimension(), new HashSet<>()).contains(pos))
         {
             return false;
         }
-        existingSittingEntities.computeIfAbsent(entity.level.dimension(), k -> new HashSet<>()).add(pos);
+        existingSittingEntities.computeIfAbsent(entity.level().dimension(), k -> new HashSet<>()).add(pos);
 
-        final SittingEntity sittingEntity = (SittingEntity) ModEntities.SITTINGENTITY.create(entity.level);
+        final SittingEntity sittingEntity = (SittingEntity) ModEntities.SITTINGENTITY.create(entity.level(), net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
 
         // Find the lowest box and sit on that
-        final BlockState state = entity.level.getBlockState(pos);
+        final BlockState state = entity.level().getBlockState(pos);
         double minY = 1;
 
-        final List<AABB> shapes = state.getCollisionShape(entity.level, pos).toAabbs();
+        final List<AABB> shapes = state.getCollisionShape(entity.level(), pos).toAabbs();
         for (final AABB box : shapes)
         {
             if (box.maxY < minY)
@@ -243,10 +245,10 @@ public class SittingEntity extends Entity
         }
 
         entity.getNavigation().stop();
-        sittingEntity.setPos(pos.getX() + 0.5, (pos.getY() + minY) - entity.getBbHeight() / 2 - 0.1, pos.getZ() + 0.5);
+        sittingEntity.setPos(pos.getX() + 0.5, (pos.getY() + minY) - entity.getBbHeight() / 2 - 0.25, pos.getZ() + 0.5);
         sittingEntity.setMaxLifeTime(maxLifeTime);
         sittingEntity.setSittingPos(pos);
-        entity.level.addFreshEntity(sittingEntity);
+        entity.level().addFreshEntity(sittingEntity);
         entity.startRiding(sittingEntity);
 
         if (state.getBlock() instanceof StairBlock && entity instanceof AbstractFastMinecoloniesEntity abstractFastMinecoloniesEntity)

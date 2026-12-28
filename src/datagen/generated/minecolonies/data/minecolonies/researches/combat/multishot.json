@@ -2,9 +2,8 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:bow",
-      "quantity": 9
+      "count": 9,
+      "item": "minecraft:bow"
     }
   ],
   "effects": [

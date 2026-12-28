@@ -15,11 +15,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -56,6 +54,11 @@ public final class BlockPosUtil
      * All directions.
      */
     public static final List<Direction> HORIZONTAL_DIRS = Arrays.asList(Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST);
+
+    /**
+     * Hopefully future proof safe zero pos
+     */
+    public static final BlockPos SAFE_ZERO = BlockPos.ZERO.below(1 << 12); // should be less than two bytes of var_int
 
     /**
      * Selects a solid position with air above
@@ -189,10 +192,10 @@ public final class BlockPosUtil
     @NotNull
     public static BlockPos read(@NotNull final CompoundTag compound, final String name)
     {
-        final CompoundTag coordsCompound = compound.getCompound(name);
-        final int x = coordsCompound.getInt("x");
-        final int y = coordsCompound.getInt("y");
-        final int z = coordsCompound.getInt("z");
+        final CompoundTag coordsCompound = compound.getCompoundOrEmpty(name);
+        final int x = coordsCompound.getIntOr("x", 0);
+        final int y = coordsCompound.getIntOr("y", 0);
+        final int z = coordsCompound.getIntOr("z", 0);
         return new BlockPos(x, y, z);
     }
 
@@ -252,7 +255,7 @@ public final class BlockPosUtil
     public static List<BlockPos> readPosListFromNBT(final CompoundTag compoundNBT, final String tagname)
     {
         final List<BlockPos> result = new ArrayList<>();
-        ListTag listNBT = compoundNBT.getList(tagname, Tag.TAG_COMPOUND);
+        ListTag listNBT = compoundNBT.getListOrEmpty(tagname);
         for (int i = 0; i < listNBT.size(); i++)
         {
             result.add(readFromListNBT(listNBT, i));
@@ -271,10 +274,10 @@ public final class BlockPosUtil
     @NotNull
     public static BlockPos readFromListNBT(@NotNull final ListTag tagList, final int index)
     {
-        final CompoundTag coordsCompound = tagList.getCompound(index);
-        final int x = coordsCompound.getInt("x");
-        final int y = coordsCompound.getInt("y");
-        final int z = coordsCompound.getInt("z");
+        final CompoundTag coordsCompound = tagList.getCompoundOrEmpty(index);
+        final int x = coordsCompound.getIntOr("x", 0);
+        final int y = coordsCompound.getIntOr("y", 0);
+        final int z = coordsCompound.getIntOr("z", 0);
         return new BlockPos(x, y, z);
     }
 
@@ -371,9 +374,9 @@ public final class BlockPosUtil
     public static double getValidHeight(@NotNull final Vec3 position, @NotNull final Level world)
     {
         double returnHeight = position.y;
-        if (position.y < world.getMinBuildHeight())
+        if (position.y < world.getMinY())
         {
-            returnHeight = world.getMinBuildHeight();
+            returnHeight = world.getMinY();
         }
 
         while (returnHeight >= 1 && world.isEmptyBlock(new BlockPos(Mth.floor(position.x),
@@ -968,8 +971,8 @@ public final class BlockPosUtil
          */
         DirectionResult(final String longText, final String shortText)
         {
-            this.longText = Component.translatable(longText);
-            this.shortText = Component.translatable(shortText);
+            this.longText = Component.translatableEscape(longText);
+            this.shortText = Component.translatableEscape(shortText);
         }
 
         /**
@@ -999,27 +1002,6 @@ public final class BlockPosUtil
         public Component getShortText()
         {
             return shortText;
-        }
-    }
-
-    /**
-     * Get the rotation enum value from the amount of rotations.
-     *
-     * @param rotations the amount of rotations.
-     * @return the enum Rotation.
-     */
-    public static Rotation getRotationFromRotations(final int rotations)
-    {
-        switch (rotations)
-        {
-            case ROTATE_ONCE:
-                return Rotation.CLOCKWISE_90;
-            case ROTATE_TWICE:
-                return Rotation.CLOCKWISE_180;
-            case ROTATE_THREE_TIMES:
-                return Rotation.COUNTERCLOCKWISE_90;
-            default:
-                return Rotation.NONE;
         }
     }
 
@@ -1226,18 +1208,5 @@ public final class BlockPosUtil
         return location.getX() >= x1 - 1 && location.getX() <= x2 + 1
                  && location.getY() >= y1 - 1 && location.getY() <= y2 + 1
                  && location.getZ() >= z1 - 1 && location.getZ() <= z2 + 1;
-    }
-
-    /**
-     * Calculate chunkpos distance squared from two chunkpos.
-     * @param a the first one.
-     * @param b the second one.
-     * @return the distance squared.
-     */
-    public static int chunkDistanceSquared(final ChunkPos a, final ChunkPos b)
-    {
-        int i = a.x - b.x;
-        int j = a.z - b.z;
-        return i * i + j * j;
     }
 }

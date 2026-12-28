@@ -15,6 +15,7 @@ import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.constant.StatisticsConstants;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
@@ -30,17 +31,16 @@ import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import com.minecolonies.core.items.ItemBannerRallyGuards;
 import com.minecolonies.core.util.AttributeModifierUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Tuple;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -66,15 +66,15 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
      * Settings.
      */
     public static final ISettingKey<BoolSetting>       RETREAT      =
-      new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "retreat"));
+      new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "retreat"));
     public static final ISettingKey<BoolSetting>            HIRE_TRAINEE =
-      new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "hiretrainee"));
+      new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "hiretrainee"));
     public static final ISettingKey<GuardPatrolModeSetting> PATROL_MODE =
-      new SettingKey<>(GuardPatrolModeSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "patrolmode"));
+      new SettingKey<>(GuardPatrolModeSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "patrolmode"));
     public static final ISettingKey<GuardFollowModeSetting> FOLLOW_MODE =
-      new SettingKey<>(GuardFollowModeSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "followmode"));
+      new SettingKey<>(GuardFollowModeSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "followmode"));
     public static final ISettingKey<GuardTaskSetting>       GUARD_TASK  =
-      new SettingKey<>(GuardTaskSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "guardtask"));
+      new SettingKey<>(GuardTaskSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "guardtask"));
 
 
     //manual patroll. retreat, hire from training
@@ -165,17 +165,13 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack) && ItemStackUtils.doesItemServeAsWeapon(itemStack), new Tuple<>(1, true));
 
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-                                 && itemStack.getItem() instanceof ArmorItem
-                                 && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.CHEST, new Tuple<>(1, true));
+                                 && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.CHEST), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-                                 && itemStack.getItem() instanceof ArmorItem
-                                 && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.HEAD, new Tuple<>(1, true));
+                                 && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.HEAD), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-                                 && itemStack.getItem() instanceof ArmorItem
-                                 && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.LEGS, new Tuple<>(1, true));
+                                 && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.LEGS), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-                                 && itemStack.getItem() instanceof ArmorItem
-                                 && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.FEET, new Tuple<>(1, true));
+                                 && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.FEET), new Tuple<>(1, true));
 
         keepX.put(itemStack -> {
             if (ItemStackUtils.isEmpty(itemStack) || !(itemStack.getItem() instanceof ArrowItem))
@@ -197,15 +193,13 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
     @Override
     public void onUpgradeComplete(@Nullable final Blueprint blueprint, final int newLevel)
     {
-        Set<ICitizenData> militaryUnits = getAllAssignedMilitaryUnits();
-
-        if (militaryUnits != null)
+        if (getAllAssignedCitizen() != null)
         {
-            for (final ICitizenData optCitizen : militaryUnits)
+            for (final ICitizenData optCitizen : getAllAssignedCitizen())
             {
                 if (optCitizen.getEntity().isPresent())
                 {
-                    final AttributeModifier healthModBuildingHP = new AttributeModifier(GUARD_HEALTH_MOD_BUILDING_NAME, getBonusHealth(), AttributeModifier.Operation.ADDITION);
+                    final AttributeModifier healthModBuildingHP = new AttributeModifier(GUARD_HEALTH_MOD_BUILDING_NAME, getBonusHealth(), AttributeModifier.Operation.ADD_VALUE);
                     AttributeModifierUtils.addHealthModifier(optCitizen.getEntity().get(), healthModBuildingHP);
                 }
             }
@@ -219,35 +213,35 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
     //// ---- Overrides ---- \\\\
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
-        final ListTag wayPointTagList = compound.getList(NBT_PATROL_TARGETS, Tag.TAG_COMPOUND);
+        final ListTag wayPointTagList = compound.getListOrEmpty(NBT_PATROL_TARGETS);
         for (int i = 0; i < wayPointTagList.size(); ++i)
         {
-            final CompoundTag blockAtPos = wayPointTagList.getCompound(i);
+            final CompoundTag blockAtPos = wayPointTagList.getCompoundOrEmpty(i);
             final BlockPos pos = BlockPosUtil.read(blockAtPos, NBT_TARGET);
             patrolTargets.add(pos);
         }
 
-        guardPos = NbtUtils.readBlockPos(compound.getCompound(NBT_GUARD));
+        guardPos = NBTUtils.readBlockPos(compound, NBT_GUARD);
         if (compound.contains(NBT_MINE_POS))
         {
-            minePos = NbtUtils.readBlockPos(compound.getCompound(NBT_MINE_POS));
+            minePos = NBTUtils.readBlockPos(compound, NBT_MINE_POS);
         }
 
         if (compound.contains(NBT_PLAYER_UUID))
         {
-            followPlayerUUID = compound.getUUID(NBT_PLAYER_UUID);
+            followPlayerUUID = compound.read(NBT_PLAYER_UUID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         }
 
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         @NotNull final ListTag wayPointTagList = new ListTag();
         for (@NotNull final BlockPos pos : patrolTargets)
@@ -258,22 +252,22 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
             wayPointTagList.add(wayPointCompound);
         }
         compound.put(NBT_PATROL_TARGETS, wayPointTagList);
-        compound.put(NBT_GUARD, NbtUtils.writeBlockPos(guardPos));
+        compound.put(NBT_GUARD, NBTUtils.writeBlockPos(guardPos));
         if (minePos != null)
         {
-            compound.put(NBT_MINE_POS, NbtUtils.writeBlockPos(minePos));
+            compound.put(NBT_MINE_POS, NBTUtils.writeBlockPos(minePos));
         }
 
         if (followPlayerUUID != null)
         {
-            compound.putUUID(NBT_PLAYER_UUID, followPlayerUUID);
+            compound.store(NBT_PLAYER_UUID, net.minecraft.core.UUIDUtil.CODEC, followPlayerUUID);
         }
 
         return compound;
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         super.serializeToView(buf, fullSync);
         buf.writeInt(patrolTargets.size());
@@ -283,9 +277,8 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
             buf.writeBlockPos(pos);
         }
 
-        Set<ICitizenData> militaryUnits = getAllAssignedMilitaryUnits();
-        buf.writeInt(militaryUnits.size());
-        for (final ICitizenData citizen : militaryUnits)
+        buf.writeInt(this.getAllAssignedCitizen().size());
+        for (final ICitizenData citizen : this.getAllAssignedCitizen())
         {
             buf.writeInt(citizen.getId());
         }
@@ -434,7 +427,7 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
                     this.pathResult = null;
                 }
             }
-            else if (useRandomPatrolPosition())
+            else if (colony.getWorld().getRandom().nextBoolean())
             {
                 final PathJobRandomPos job = new PathJobRandomPos(colony.getWorld(), lastPatrolPoint, 20, 40, null);
                 this.pathResult = job.getResult();
@@ -442,12 +435,12 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
             }
             else
             {
-                pos = getPatrolTarget();
+                pos = getRandomPatrolTarget();
             }
 
             if (pos != null)
             {
-                if (limitPatrolDistance() && BlockPosUtil.getDistance(pos, getPosition()) > getPatrolDistance())
+                if (BlockPosUtil.getDistance(pos, getPosition()) > getPatrolDistance())
                 {
                     lastPatrolPoint = getPosition();
                     return lastPatrolPoint;
@@ -479,29 +472,9 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
      * @return the next random patrol target.
      */
     @Nullable
-    protected BlockPos getPatrolTarget()
+    protected BlockPos getRandomPatrolTarget()
     {
         return colony.getServerBuildingManager().getRandomBuilding(b -> b.getBuildingLevel() >= 1);
-    }
-
-    /**
-     * Determines whether automatic patrol routing may generate a random nearby position instead of selecting a building.
-     *
-     * @return {@code true} when a random nearby patrol position should be generated.
-     */
-    protected boolean useRandomPatrolPosition()
-    {
-        return colony.getWorld().random.nextBoolean();
-    }
-
-    /**
-     * Determines whether a patrol target is limited by patrol distance.
-     *
-     * @return {@code true} when the patrol distance must be enforced.
-     */
-    protected boolean limitPatrolDistance()
-    {
-        return true;
     }
 
     @Override
@@ -577,7 +550,7 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
     public BlockPos getPositionToFollow()
     {
         Player followPlayer = getPlayerFromUUID(followPlayerUUID, this.colony.getWorld());
-        if (getSetting(GUARD_TASK).getValue().equals(GuardTaskSetting.FOLLOW) && followPlayer != null && followPlayer.level.dimension() == this.colony.getDimension())
+        if (getSetting(GUARD_TASK).getValue().equals(GuardTaskSetting.FOLLOW) && followPlayer != null && followPlayer.level().dimension() == this.colony.getDimension())
         {
             return followPlayer.blockPosition();
         }
@@ -732,7 +705,7 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
     }
 
     /**
-     * Populates the mobs list from the ForgeRegistries.
+     * Populates the mobs list from the BuiltInRegistries.
      */
     @Override
     public void calculateMobs()
@@ -781,7 +754,7 @@ public abstract class AbstractBuildingGuards extends AbstractBuilding implements
         }
 
         @Override
-        public void deserialize(@NotNull final FriendlyByteBuf buf)
+        public void deserialize(@NotNull final RegistryFriendlyByteBuf buf)
         {
             super.deserialize(buf);
 

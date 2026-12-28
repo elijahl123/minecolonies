@@ -1,72 +1,57 @@
 package com.minecolonies.core.research;
 
-import com.minecolonies.api.network.IMessage;
+import com.ldtteam.shim.util.RegistryCompat;
+import com.ldtteam.common.network.AbstractClientPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.research.IGlobalResearchTree;
-import net.minecraft.client.Minecraft;
+import com.minecolonies.api.util.constant.Constants;
+import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.entity.player.Player;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * The message used to synchronize global research trees from a server to a remote client.
  */
-public class GlobalResearchTreeMessage implements IMessage
+public class GlobalResearchTreeMessage extends AbstractClientPlayMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forClient(Constants.MOD_ID, "global_research_tree", GlobalResearchTreeMessage::new, true, false);
 
     /**
      * The buffer with the data.
      */
-    private FriendlyByteBuf treeBuffer;
-
-    /**
-     * Empty constructor used when registering the message
-     */
-    public GlobalResearchTreeMessage()
-    {
-        super();
-    }
+    private final RegistryFriendlyByteBuf treeBuffer;
 
     /**
      * Add or Update a GlobalResearchTree on the client.
      *
      * @param buf               the bytebuffer.
      */
-    public GlobalResearchTreeMessage(final FriendlyByteBuf buf)
+    public GlobalResearchTreeMessage(final RegistryFriendlyByteBuf buf)
     {
-        this.treeBuffer = new FriendlyByteBuf(buf.copy());
+        super(TYPE);
+        this.treeBuffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), RegistryCompat.access(buf));
+    }
+
+    protected GlobalResearchTreeMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+        treeBuffer = new RegistryFriendlyByteBuf(Unpooled.copiedBuffer(buf.readSlice(buf.readVarInt())), RegistryCompat.access(buf));
     }
 
     @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        treeBuffer = new FriendlyByteBuf(buf.retain());
+        int len = treeBuffer.readableBytes();
+        buf.writeVarInt(len);
+        buf.writeBytes(treeBuffer, treeBuffer.readerIndex(), len);
     }
 
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    public void onExecute(final IPayloadContext context, final Player player)
     {
-        buf.writeBytes(treeBuffer);
-    }
-
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.CLIENT;
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        if (Minecraft.getInstance().level != null)
-        {
-            IGlobalResearchTree.getInstance().handleGlobalResearchTreeMessage(treeBuffer);
-        }
-        treeBuffer.release();
+        IGlobalResearchTree.getInstance().handleGlobalResearchTreeMessage(treeBuffer);
     }
 }

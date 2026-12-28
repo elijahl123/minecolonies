@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.pathfinding.pathjobs;
 
+import com.minecolonies.core.entity.pathfinding.PathfindingUtils;
 import com.ldtteam.domumornamentum.block.decorative.FloatingCarpetBlock;
 import com.ldtteam.domumornamentum.block.decorative.PanelBlock;
 import com.ldtteam.domumornamentum.block.decorative.ShingleBlock;
@@ -13,7 +14,6 @@ import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.ShapeUtil;
 import com.minecolonies.api.util.constant.ColonyConstants;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.blocks.BlockDecorationController;
 import com.minecolonies.core.entity.pathfinding.*;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
@@ -33,10 +33,10 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -44,8 +44,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.Callable;
 
-import static com.minecolonies.api.util.constant.PathingConstants.HALF_A_BLOCK;
-import static com.minecolonies.api.util.constant.PathingConstants.MAX_JUMP_HEIGHT;
+import static com.minecolonies.api.util.constant.PathingConstants.*;
 import static com.minecolonies.core.entity.pathfinding.PathingOptions.MAX_COST;
 
 /**
@@ -192,7 +191,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
 
         this.maxNodes = Math.min(MAX_NODES, range * range);
         nodesToVisit = new PriorityQueue<>(range * 2);
-        this.start = new BlockPos(start);
+        this.start = start.immutable();
 
         cachedBlockLookup = new CachingBlockLookup(start, this.world);
 
@@ -222,7 +221,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
         range = Math.max(10, range);
         this.maxNodes = Math.min(MAX_NODES, range * range);
         nodesToVisit = new PriorityQueue<>(range * 2);
-        this.start = new BlockPos(start);
+        this.start = start.immutable();
 
         world = chunkCache;
         cachedBlockLookup = new CachingBlockLookup(start, this.world);
@@ -271,7 +270,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
         this.maxNodes = Math.min(MAX_NODES, estimate);
 
         nodesToVisit = new PriorityQueue<>(maxNodes / 4);
-        this.start = new BlockPos(start);
+        this.start = start.immutable();
 
         cachedBlockLookup = new CachingBlockLookup(start, this.world);
         actualWorld = world;
@@ -767,7 +766,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
             newY = getGroundHeight(node, nextX, nextY, nextZ);
         }
 
-        if (newY < world.getMinBuildHeight())
+        if (newY < world.getMinY())
         {
             return;
         }
@@ -1149,7 +1148,6 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
      * @param parent
      * @param swimstart
      * @param swimming
-     * @param blockState
      * @param state
      * @return
      */
@@ -1221,6 +1219,13 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
             --pathLength;
 
             final BlockPos pos = new BlockPos(node.x, node.y, node.z);
+
+            if (node.isSwimming())
+            {
+                //  Not truly necessary but helps prevent them spinning in place at swimming nodes
+                pos.offset(BLOCKPOS_DOWN);
+            }
+
             final PathPointExtended p = new PathPointExtended(pos);
             if (railsLength >= MineColonies.getConfig().getServer().minimumRailsToPath.get())
             {
@@ -1299,7 +1304,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
 
         //  Do we have something to stand on in the target space?
         final BlockState below = cachedBlockLookup.getBlockState(x, y - 1, z);
-        final SurfaceType walkability = SurfaceType.getDangerSurfaceType(world, below, tempWorldPos.set(x, y - 1, z), pathingOptions);
+        final SurfaceType walkability = SurfaceType.getSurfaceType(world, below, tempWorldPos.set(x, y - 1, z), pathingOptions);
         if (walkability == SurfaceType.WALKABLE)
         {
             //  Level path
@@ -1387,18 +1392,11 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
         if (!block.isAir())
         {
             final VoxelShape shape = block.getCollisionShape(world, tempWorldPos.set(x, y, z));
-            final double maxShapeY = ShapeUtil.max(shape, Direction.Axis.Y);
-
-            if (maxShapeY < 0.5)
+            if (!pathingOptions.canPassDanger() && ShapeUtil.max(shape, Direction.Axis.Y) < 0.5 && PathfindingUtils.isDangerous(cachedBlockLookup.getBlockState(x, y - 1, z)))
             {
-                final BlockState below = cachedBlockLookup.getBlockState(x, y - 1, z);
-                if (pathingOptions.isDangerousToPath(below))
-                {
-                    return false;
-                }
+                return false;
             }
-            
-            if (block.blocksMotion() && !(ShapeUtil.isEmpty(shape) || maxShapeY <= 0.1))
+            if (PathfindingUtils.blocksMotion(block) && !(ShapeUtil.isEmpty(shape) || ShapeUtil.max(shape, Direction.Axis.Y) <= 0.1))
             {
                 if (block.getBlock() instanceof TrapDoorBlock || block.getBlock() instanceof PanelBlock)
                 {
@@ -1457,10 +1455,10 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
                              || block.getBlock() instanceof BlockDecorationController
                              || block.getBlock() instanceof SignBlock
                              || block.getBlock() instanceof AbstractBannerBlock
-                             || !block.getBlock().properties.hasCollision;
+                             || !((com.minecolonies.fabric.mixin.api.BlockBehaviourAccessor) block.getBlock()).minecolonies$hasCollision();
                 }
             }
-            else if (pathingOptions.isDangerousToPath(block))
+            else if (!pathingOptions.canPassDanger() && PathfindingUtils.isDangerous(block))
             {
                 return false;
             }
@@ -1471,16 +1469,14 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
                     return true;
                 }
 
-                if (PathfindingUtils.isLava(block))
-                {
-                    return !pathingOptions.isDangerousToPath(block);
-                }
-
                 if (ShapeUtil.isEmpty(shape) || ShapeUtil.max(shape, Direction.Axis.Y) <= 0.1
                     && !PathfindingUtils.isLiquid((block)) && (block.getBlock() != Blocks.SNOW || block.getValue(SnowLayerBlock.LAYERS) == 1))
                 {
-                    final BlockPathTypes pathType = block.getBlockPathType(world, tempWorldPos.set(x, y, z), entity);
-                    if (pathType == null || pathType.getDanger() == null)
+                    // NeoForge IBlockStateExtension#getBlockPathType default: lava -> LAVA, burning (fire, lit campfire) -> fire (non-negative malus), else null
+                    final PathType pathType = block.getBlock() == Blocks.LAVA ? PathType.LAVA
+                        : block.is(net.minecraft.tags.BlockTags.FIRE) || net.minecraft.world.level.block.CampfireBlock.isLitCampfire(block) ? PathType.FIRE
+                        : null;
+                    if (pathType == null || pathType.getMalus() < 0)
                     {
                         return true;
                     }
@@ -1509,7 +1505,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
         if (ShapeUtil.isEmpty(shape) || ShapeUtil.max(shape, Direction.Axis.Y) <= 0.1)
         {
             return !head
-                     || !(state.getBlock() instanceof WoolCarpetBlock || state.getBlock() instanceof FloatingCarpetBlock || state.getBlock() instanceof WaterlilyBlock)
+                     || !(state.getBlock() instanceof WoolCarpetBlock || state.getBlock() instanceof FloatingCarpetBlock || state.getBlock() instanceof LilyPadBlock)
                      || PathfindingUtils.isLadder(state, pathingOptions);
         }
         return isPassable(state, x, y, z, parent, head);
@@ -1529,7 +1525,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
     {
         final boolean canJump = parent != null && !parent.isLadder() && !parent.isSwimming();
         //  Need to try jumping up one, if we can
-        if (!canJump || SurfaceType.getDangerSurfaceType(world, target, tempWorldPos.set(x, y, z), getPathingOptions()) != SurfaceType.WALKABLE)
+        if (!canJump || SurfaceType.getSurfaceType(world, target, tempWorldPos.set(x, y, z), getPathingOptions()) != SurfaceType.WALKABLE)
         {
             return Integer.MIN_VALUE;
         }
@@ -1624,11 +1620,11 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
         //  Nothing to stand on
         if (!canDrop || ((parent.x != x || parent.z != z) && isPassable(parent.x, parent.y - 1, parent.z, false, parent)
                            &&
-            SurfaceType.getDangerSurfaceType(world,
+                           SurfaceType.getSurfaceType(world,
                              cachedBlockLookup.getBlockState(parent.x, parent.y - 1, parent.z),
                              tempWorldPos.set(parent.x, parent.y - 1, parent.z),
                              getPathingOptions())
-                == SurfaceType.DROPABLE))
+                             == SurfaceType.DROPABLE))
         {
             return Integer.MIN_VALUE;
         }
@@ -1640,7 +1636,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
             {
                 return Integer.MIN_VALUE;
             }
-            if (SurfaceType.getDangerSurfaceType(world, below, tempWorldPos.set(x, y - i, z), getPathingOptions()) == SurfaceType.WALKABLE)
+            if (SurfaceType.getSurfaceType(world, below, tempWorldPos.set(x, y - i, z), getPathingOptions()) == SurfaceType.WALKABLE)
             {
                 //  Level path
                 return y - i + 1;
@@ -1733,7 +1729,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
                 }
             }
         }
-        else if (parentBlock instanceof FloatingCarpetBlock || parentBlock instanceof WaterlilyBlock)
+        else if (parentBlock instanceof FloatingCarpetBlock || parentBlock instanceof LilyPadBlock)
         {
             if (dY < 0)
             {
@@ -1931,7 +1927,7 @@ public abstract class AbstractPathJob implements Callable<Path>, IPathJob
 
             for (final ServerPlayer player : debugWatchers)
             {
-                Network.getNetwork().sendToPlayer(message, player);
+                message.sendToPlayer(player);
             }
         }
     }

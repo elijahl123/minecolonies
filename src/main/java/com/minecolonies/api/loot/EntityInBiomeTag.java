@@ -1,24 +1,25 @@
 package com.minecolonies.api.loot;
 
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonSerializationContext;
-import net.minecraft.resources.ResourceLocation;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.GsonHelper;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /** A loot condition that checks if the entity producing loot is in a biome with a particular tag. */
 public class EntityInBiomeTag implements LootItemCondition
 {
+    public static final EntityInBiomeTag           ANY   = new EntityInBiomeTag(null);
+    public static final MapCodec<EntityInBiomeTag> CODEC = RecordCodecBuilder.mapCodec(builder -> builder
+        .group(TagKey.hashedCodec(Registries.BIOME).optionalFieldOf("tag", null).forGetter(t -> t.tag))
+        .apply(builder, EntityInBiomeTag::ofNullable));
+
     @Nullable
     private final TagKey<Biome> tag;
 
@@ -29,7 +30,7 @@ public class EntityInBiomeTag implements LootItemCondition
 
     public static LootItemCondition.Builder any()
     {
-        return () -> new EntityInBiomeTag(null);
+        return () -> ANY;
     }
 
     public static LootItemCondition.Builder of(@NotNull final TagKey<Biome> category)
@@ -37,11 +38,22 @@ public class EntityInBiomeTag implements LootItemCondition
         return () -> new EntityInBiomeTag(category);
     }
 
+    private static EntityInBiomeTag ofNullable(final TagKey<Biome> tag)
+    {
+        return tag == null ? ANY : new EntityInBiomeTag(tag);
+    }
+
     @NotNull
     @Override
-    public LootItemConditionType getType()
+    public MapCodec<? extends LootItemCondition> codec()
     {
-        return ModLootConditions.entityInBiomeTag.get();
+        return CODEC;
+    }
+
+    @Override
+    public void validate(final net.minecraft.world.level.storage.loot.ValidationContext context)
+    {
+        // nothing to validate
     }
 
     @Override
@@ -52,7 +64,7 @@ public class EntityInBiomeTag implements LootItemCondition
             return true;
         }
 
-        final Entity entity = lootContext.getParamOrNull(LootContextParams.THIS_ENTITY);
+        final Entity entity = lootContext.getOptional(LootContextParams.THIS_ENTITY);
         if (entity != null && entity.level() != null)
         {
             return entity.level().getBiome(entity.blockPosition()).is(tag);
@@ -61,27 +73,10 @@ public class EntityInBiomeTag implements LootItemCondition
         return false;
     }
 
-    public static class Serializer implements net.minecraft.world.level.storage.loot.Serializer<EntityInBiomeTag>
+    @Override
+    public @org.jetbrains.annotations.Nullable Boolean constantValue(final LootItemCondition.ConstantConditionEvaluationContext context)
     {
-        @Override
-        public void serialize(@NotNull final JsonObject json,
-                              @NotNull final EntityInBiomeTag condition,
-                              @NotNull final JsonSerializationContext context)
-        {
-            if (condition.tag != null)
-            {
-                json.addProperty("tag", condition.tag.location().toString());
-            }
-        }
-
-        @NotNull
-        @Override
-        public EntityInBiomeTag deserialize(@NotNull final JsonObject json,
-                                            @NotNull final JsonDeserializationContext context)
-        {
-            final String tagId = GsonHelper.getAsString(json, "tag", "");
-            final TagKey<Biome> tag = tagId.isEmpty() ? null : ForgeRegistries.BIOMES.tags().createTagKey(new ResourceLocation(tagId));
-            return new EntityInBiomeTag(tag);
-        }
+        // Only known at runtime.
+        return null;
     }
 }

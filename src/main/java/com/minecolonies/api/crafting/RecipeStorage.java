@@ -13,18 +13,19 @@ import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.constant.TypeConstants;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSet;
+import net.minecraft.util.context.ContextKeySet;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.registries.IForgeRegistry;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,7 +48,7 @@ public class RecipeStorage implements IRecipeStorage
      * Where this recipe came from
      * For custom recipes, it's the id of the recipe
      */
-    private final ResourceLocation recipeSource;
+    private final Identifier recipeSource;
 
     /**
      * Input required for the recipe.
@@ -100,7 +101,7 @@ public class RecipeStorage implements IRecipeStorage
     /**
      * The Resource location of the Loot Table to use for possible outputs
      */
-    private final ResourceLocation lootTable;
+    private final ResourceKey<LootTable> lootTable;
 
     /**
      * The tool required to craft this recipe (in addition to any in the recipe itself)
@@ -120,19 +121,19 @@ public class RecipeStorage implements IRecipeStorage
     /**
      * The loot parameter set definition
      */
-    public static final LootContextParamSet recipeLootParameters = (new LootContextParamSet.Builder())
+    public static final ContextKeySet recipeLootParameters = (new ContextKeySet.Builder())
                 .required(LootContextParams.ORIGIN)
                 .required(LootContextParams.THIS_ENTITY)
                 .required(LootContextParams.TOOL)
                 .optional(LootContextParams.DAMAGE_SOURCE)
-                .optional(LootContextParams.KILLER_ENTITY)
-                .optional(LootContextParams.DIRECT_KILLER_ENTITY)
+                .optional(LootContextParams.ATTACKING_ENTITY)
+                .optional(LootContextParams.DIRECT_ATTACKING_ENTITY)
                 .build();
 
     public static class Builder
     {
-        private ResourceLocation recipeType = null;
-        private ResourceLocation recipeSource = null;
+        private Identifier recipeType = null;
+        private Identifier recipeSource = null;
         @NotNull private List<ItemStorage> input = List.of();
         @NotNull private ItemStack primaryOutput = ItemStack.EMPTY;
         @NotNull private List<ItemStack> alternateOutputs = List.of();
@@ -140,7 +141,7 @@ public class RecipeStorage implements IRecipeStorage
         private Block intermediate = Blocks.AIR;
         private int gridSize = 1;
         private IToken<?> token = null;
-        private ResourceLocation lootTable = null;
+        private ResourceKey<LootTable> lootTable = null;
         private EquipmentTypeEntry requiredTool = ModEquipmentTypes.none.get();
 
         /**
@@ -174,7 +175,7 @@ public class RecipeStorage implements IRecipeStorage
          * @param type What type of recipe this is. (ie: minecolonies:classic)
          * @return this
          */
-        public Builder withRecipeType(@Nullable final ResourceLocation type)
+        public Builder withRecipeType(@Nullable final Identifier type)
         {
             this.recipeType = type;
             return this;
@@ -185,7 +186,7 @@ public class RecipeStorage implements IRecipeStorage
          * @param id the source of this recipe (ie: minecolonies:crafter/recipename, "player name", "improvement", etc)
          * @return this
          */
-        public Builder withRecipeId(@Nullable final ResourceLocation id)
+        public Builder withRecipeId(@Nullable final Identifier id)
         {
             this.recipeSource = id;
             return this;
@@ -272,7 +273,7 @@ public class RecipeStorage implements IRecipeStorage
          * @param lootTable Loot table to use for possible alternate outputs
          * @return this
          */
-        public Builder withLootTable(@Nullable final ResourceLocation lootTable)
+        public Builder withLootTable(@Nullable final ResourceKey<LootTable> lootTable)
         {
             this.lootTable = lootTable;
             return this;
@@ -333,9 +334,9 @@ public class RecipeStorage implements IRecipeStorage
         this.lootTable = builder.lootTable;
         this.requiredTool = builder.requiredTool;
 
-        final ResourceLocation type = builder.recipeType != null ? builder.recipeType
+        final Identifier type = builder.recipeType != null ? builder.recipeType
                 : builder.alternateOutputs.isEmpty() ? ModRecipeTypes.CLASSIC_ID : ModRecipeTypes.MULTI_OUTPUT_ID;
-        final IForgeRegistry<RecipeTypeEntry> recipeTypes = MinecoloniesAPIProxy.getInstance().getRecipeTypeRegistry();
+        final Registry<RecipeTypeEntry> recipeTypes = MinecoloniesAPIProxy.getInstance().getRecipeTypeRegistry();
         this.recipeType = recipeTypes.getValue(type).getHandlerProducer().apply(this);
 
         this.processInputsAndTools(builder.secondaryOutputs);
@@ -371,7 +372,7 @@ public class RecipeStorage implements IRecipeStorage
                 continue;
             }
 
-            final ItemStack container = inputItem.getItemStack().getCraftingRemainingItem();
+            final ItemStack container = ItemStackUtils.getCraftingRemainingItem(inputItem.getItemStack());
             if (secOutputs == null && !ItemStackUtils.isEmpty(container))
             {
                 container.setCount(inputItem.getAmount());
@@ -452,7 +453,7 @@ public class RecipeStorage implements IRecipeStorage
         for (final ItemStorage storage : items)
         {
             final ItemStack stack = storage.getItemStack();
-            final int availableCount = InventoryUtils.getItemCount(
+            final int availableCount = InventoryUtils.getItemCountInItemHandlers(
               ImmutableList.copyOf(inventories),
               itemStack -> !ItemStackUtils.isEmpty(itemStack)
                              && ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, stack, false, !storage.ignoreNBT()));
@@ -473,10 +474,10 @@ public class RecipeStorage implements IRecipeStorage
         for (final ItemStorage storage : items)
         {
             final ItemStack stack = storage.getItemStack();
-            final int availableCount = InventoryUtils.getItemCount(citizen,
+            final int availableCount = InventoryUtils.getItemCountInItemHandlers(citizen,
               itemStack -> !ItemStackUtils.isEmpty(itemStack)
                              && ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, stack, false, !storage.ignoreNBT()))
-                                         + building.getItemCount(storage);;
+                                         + InventoryUtils.getCountFromBuilding(building, storage);;
 
             if (!canFulfillItemStorage(qty, existingRequirements, availableCount, storage))
             {
@@ -511,7 +512,7 @@ public class RecipeStorage implements IRecipeStorage
         }
         else
         {
-            final ItemStack container = stack.getCraftingRemainingItem();
+            final ItemStack container = ItemStackUtils.getCraftingRemainingItem(stack);
             if(ItemStackUtils.isEmpty(container) || !ItemStackUtils.compareItemStacksIgnoreStackSize(stack, container, false, !storage.ignoreNBT()))
             {
                 neededCount = storage.getAmount() * qty;
@@ -646,7 +647,7 @@ public class RecipeStorage implements IRecipeStorage
         {
             for (final ItemStorage stack : input)
             {
-                final ItemStack container = stack.getItemStack().getCraftingRemainingItem();
+                final ItemStack container = ItemStackUtils.getCraftingRemainingItem(stack.getItemStack());
                 if (!ItemStackUtils.isEmpty(container))
                 {
                     container.setCount(stack.getAmount());
@@ -661,7 +662,7 @@ public class RecipeStorage implements IRecipeStorage
             int freeSpace = 0;
             for (final IItemHandler handler : handlers)
             {
-                freeSpace += InventoryUtils.getEmptySlots(handler);
+                freeSpace += handler.getSlots() - InventoryUtils.getAmountOfStacksInItemHandler(handler);
             }
 
             return freeSpace >= resultStacks.size() - getInput().size();
@@ -684,7 +685,7 @@ public class RecipeStorage implements IRecipeStorage
             return null;
         }
 
-        final AbstractEntityCitizen citizen = (AbstractEntityCitizen) context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        final AbstractEntityCitizen citizen = (AbstractEntityCitizen) context.contextMap().get(LootContextParams.THIS_ENTITY);
 
         for (final ItemStorage storage : getCleanedInput())
         {
@@ -700,7 +701,7 @@ public class RecipeStorage implements IRecipeStorage
             {
                 boolean isTool = ItemStackUtils.compareItemStackListIgnoreStackSize(tools, stack, false, !storage.ignoreNBT());
                 int slotOfStack =
-                  InventoryUtils.getMatchingSlot(handler, itemStack ->
+                  InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(handler, itemStack ->
                           ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, stack, false, !storage.ignoreNBT()) &&
                                   (!isTool || !stack.isDamageableItem() || ItemStackUtils.getDurability(itemStack) > 0));
 
@@ -715,7 +716,7 @@ public class RecipeStorage implements IRecipeStorage
                             {
                                 // The 4 parameter inner call from forge is for adding a callback to alter the damage caused,
                                 // but unlike its description does not actually damage the item(despite the same function name). So used to just calculate the damage.
-                                toDamage.hurtAndBreak(toDamage.getItem().damageItem(stack, 1, citizen, item -> item.broadcastBreakEvent(InteractionHand.MAIN_HAND)), citizen, item -> item.broadcastBreakEvent(InteractionHand.MAIN_HAND));
+                                toDamage.hurtAndBreak(1, citizen, EquipmentSlot.MAINHAND);
                             }
                             if (!ItemStackUtils.isEmpty(toDamage))
                             {
@@ -740,7 +741,7 @@ public class RecipeStorage implements IRecipeStorage
                         amountNeeded -= count;
                         if (amountNeeded > 0)
                         {
-                            slotOfStack = InventoryUtils.getMatchingSlot(handler,
+                            slotOfStack = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(handler,
                             itemStack -> !ItemStackUtils.isEmpty(itemStack) && ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, stack, false, !storage.ignoreNBT()));
                         }
                     }
@@ -783,11 +784,9 @@ public class RecipeStorage implements IRecipeStorage
             resultStacks.add(outputStack.copy());
             if (doInsert)
             {
-                ItemStack insertStack = outputStack.copy();
                 for (final IItemHandler handler : handlers)
                 {
-                    insertStack = InventoryUtils.insert(handler, insertStack);
-                    if (insertStack.isEmpty())
+                    if (InventoryUtils.addItemStackToItemHandler(handler, outputStack.copy()))
                     {
                         break;
                     }
@@ -798,7 +797,7 @@ public class RecipeStorage implements IRecipeStorage
 
         if (loot == null && lootTable != null)
         {
-            loot = context.getLevel().getServer().getLootData().getLootTable(lootTable);
+            loot = context.getLevel().getServer().reloadableRegistries().getLootTable(lootTable);
         }
 
         if(loot != null && context != null)
@@ -811,11 +810,9 @@ public class RecipeStorage implements IRecipeStorage
         {
             for (final ItemStack stack : secondaryStacks)
             {
-                ItemStack insertStack = stack.copy();
                 for (final IItemHandler handler : handlers)
                 {
-                    insertStack = InventoryUtils.insert(handler, insertStack);
-                    if (insertStack.isEmpty())
+                    if (InventoryUtils.addItemStackToItemHandler(handler, stack.copy()))
                     {
                         break;
                     }
@@ -862,7 +859,7 @@ public class RecipeStorage implements IRecipeStorage
     }
 
     @Override
-    public ResourceLocation getRecipeSource()
+    public Identifier getRecipeSource()
     {
         return recipeSource; 
     }
@@ -885,7 +882,7 @@ public class RecipeStorage implements IRecipeStorage
     }
 
     @Override
-    public ResourceLocation getLootTable()
+    public ResourceKey<LootTable> getLootTable()
     {
         return lootTable;
     }

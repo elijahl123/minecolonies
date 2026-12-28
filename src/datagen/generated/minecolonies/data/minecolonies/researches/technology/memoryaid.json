@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:paper",
-      "quantity": 32
+      "count": 32,
+      "item": "minecraft:paper"
     }
   ],
   "effects": [

@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:emerald",
-      "quantity": 128
+      "count": 128,
+      "item": "minecraft:emerald"
     }
   ],
   "effects": [

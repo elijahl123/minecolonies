@@ -132,7 +132,7 @@ public abstract class PercentageHarvestPlantModule extends AbstractPlantationMod
         final List<BlockPos> workingPositions = getWorkingPositions().stream().collect(CollectorUtils.toShuffledList());
         final List<BlockPos> harvestablePositions = new ArrayList<>();
 
-        final double minimumPlantFraction = Mth.clamp(getMinimumPlantPercentage(), 0, 100) / 100d;
+        final double minimumPlantFraction = Math.clamp(getMinimumPlantPercentage(), 0, 100) / 100d;
         final int minimumPlantCount = (int) Math.ceil(minimumPlantFraction * workingPositions.size());
 
         for (BlockPos position : workingPositions)

@@ -2,9 +2,8 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:shield",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:shield"
     }
   ],
   "effects": [

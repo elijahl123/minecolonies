@@ -10,16 +10,17 @@ import com.minecolonies.api.research.util.ResearchState;
 import com.minecolonies.api.util.*;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingUniversity;
 import com.minecolonies.core.event.QuestObjectiveEventHandler;
-
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 import static com.minecolonies.api.research.util.ResearchConstants.MAX_DEPTH;
@@ -34,22 +35,22 @@ public class LocalResearchTree implements ILocalResearchTree
     /**
      * The map containing all researches by ID.
      */
-    private final Map<ResourceLocation, Map<ResourceLocation, ILocalResearch>> researchTree = new HashMap<>();
+    private final Map<Identifier, Map<Identifier, ILocalResearch>> researchTree = new HashMap<>();
 
     /**
      * All research in progress.
      */
-    private final Map<ResourceLocation, ILocalResearch> inProgress = new HashMap<>();
+    private final Map<Identifier, ILocalResearch> inProgress = new HashMap<>();
 
     /**
      * All completed research.
      */
-    private final Set<ResourceLocation> isComplete = new HashSet<>();
+    private final Set<Identifier> isComplete = new HashSet<>();
 
     /**
      * Map containing all branches for which the max level research has been occupied already.
      */
-    private final Set<ResourceLocation> maxLevelResearchCompleted = new HashSet<>();
+    private final Set<Identifier> maxLevelResearchCompleted = new HashSet<>();
 
     /**
      * The colony reference.
@@ -62,7 +63,7 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public ILocalResearch getResearch(final ResourceLocation branch, final ResourceLocation id)
+    public ILocalResearch getResearch(final Identifier branch, final Identifier id)
     {
         if (!researchTree.containsKey(branch))
         {
@@ -72,7 +73,7 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public boolean hasCompletedResearch(final ResourceLocation researchId)
+    public boolean hasCompletedResearch(final Identifier researchId)
     {
         if (IGlobalResearchTree.getInstance().hasResearch(researchId))
         {
@@ -86,7 +87,7 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public void addResearch(final ResourceLocation branch, final ILocalResearch research)
+    public void addResearch(final Identifier branch, final ILocalResearch research)
     {
         if (!researchTree.containsKey(branch))
         {
@@ -117,7 +118,7 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public boolean branchFinishedHighestLevel(final ResourceLocation branch)
+    public boolean branchFinishedHighestLevel(final Identifier branch)
     {
         return maxLevelResearchCompleted.contains(branch);
     }
@@ -129,7 +130,7 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public void finishResearch(final ResourceLocation id)
+    public void finishResearch(final Identifier id)
     {
         inProgress.remove(id);
         isComplete.add(id);
@@ -185,22 +186,34 @@ public class LocalResearchTree implements ILocalResearchTree
             }
 
             // We know the university or player has the items, so now we can remove them safely.
-            for (IResearchCost cost : research.getCostList())
+            for (final SizedIngredient cost : research.getCostList())
             {
-                for (Item item : cost.getItems())
+                final int required = cost.count();
+                if (required <= 0)
                 {
-                    ItemStorage itemsToTake = new ItemStorage(item, cost.getCount());
-                    int count = itemsToTake.getAmount();
-                    if (building.hasItem(stack -> IGlobalResearch.isUniversityResearchMatch(stack, item)))
-                    {
-                        count -= building.extractItem(stack -> IGlobalResearch.isUniversityResearchMatch(stack, item), count);
-                    }
-                    if (count > 0)
-                    {
-                        InventoryUtils.extract(new InvWrapper(player.getInventory()), stack -> IGlobalResearch.isPlayerResearchMatch(stack, item), count);
-                    }
+                    continue;
                 }
 
+                // ItemStorage needs an ItemStack; for tag-based ingredients we just pick any representative
+                // and set the count to the total required. Predicates will enforce the actual match.
+                final ItemStack[] candidates = cost.getItems();
+                if (candidates == null || candidates.length == 0)
+                {
+                    continue;
+                }
+
+                final ItemStack representative = candidates[0].copy();
+                representative.setCount(required);
+
+                final ItemStorage itemsToTake = new ItemStorage(representative);
+
+                InventoryUtils.reduceBuildingThenPlayerInventory(
+                    building,
+                    player,
+                    itemsToTake,
+                    stack -> IGlobalResearch.isUniversityResearchMatch(stack, cost),
+                    stack -> IGlobalResearch.isPlayerResearchMatch(stack, cost)
+                );
             }
 
             MessageUtils.format(MESSAGE_RESEARCH_STARTED, MutableComponent.create(research.getName())).sendTo(player);
@@ -246,7 +259,7 @@ public class LocalResearchTree implements ILocalResearchTree
         // If complete, it's a request to undo the research.
         else if (research.getState() == ResearchState.FINISHED)
         {
-            for (ResourceLocation childIds : IGlobalResearchTree.getInstance().getResearch(research.getBranch(), research.getId()).getChildren())
+            for (Identifier childIds : IGlobalResearchTree.getInstance().getResearch(research.getBranch(), research.getId()).getChildren())
             {
                 if (researchTree.get(research.getBranch()).get(childIds) != null)
                 {
@@ -258,22 +271,33 @@ public class LocalResearchTree implements ILocalResearchTree
 
             if (!player.isCreative())
             {
-                final List<ItemStorage> costList = IGlobalResearchTree.getInstance().getResearchResetCosts();
+                final List<ItemStorage> costList = IGlobalResearchTree.getInstance().getResearchResetCosts(colony.getWorld().registryAccess());
                 final InvWrapper playerInv = new InvWrapper(player.getInventory());
                 for (final ItemStorage cost : costList)
                 {
-                    final int count = InventoryUtils.getItemCount(playerInv, stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, cost.getItemStack(), !cost.ignoreDamageValue(), !cost.ignoreNBT()));
+                    final int count = InventoryUtils.getItemCountInItemHandler(playerInv,
+                      stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, cost.getItemStack(), !cost.ignoreDamageValue(), !cost.ignoreNBT()));
                     if (count < cost.getAmount())
                     {
-                        MessageUtils.format("com.minecolonies.coremod.research.costnotavailable", MutableComponent.create(IGlobalResearchTree.getInstance().getResearch(research.getBranch(), research.getId()).getName())).sendTo(player);
+                        MessageUtils.format("com.minecolonies.coremod.research.costnotavailable",
+                          MutableComponent.create(IGlobalResearchTree.getInstance().getResearch(research.getBranch(), research.getId()).getName())).sendTo(player);
                         SoundUtils.playErrorSound(player, player.blockPosition());
                         return;
                     }
                 }
                 for (ItemStorage cost : costList)
                 {
-                    // We already checked before if there are enough items available.
-                    InventoryUtils.extract(playerInv, stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, cost.getItemStack(), !cost.ignoreDamageValue(), !cost.ignoreNBT()), cost.getAmount());
+                    final List<Integer> slotsWithMaterial = InventoryUtils.findAllSlotsInItemHandlerWith(playerInv,
+                      stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, cost.getItemStack(), !cost.ignoreDamageValue(), !cost.ignoreNBT()));
+                    int amount = cost.getAmount();
+                    for (Integer slotNum : slotsWithMaterial)
+                    {
+                        amount = amount - playerInv.extractItem(slotNum, amount, false).getCount();
+                        if (amount <= 0)
+                        {
+                            break;
+                        }
+                    }
                 }
             }
             MessageUtils.format("com.minecolonies.coremod.research.undo",
@@ -293,7 +317,7 @@ public class LocalResearchTree implements ILocalResearchTree
      * @param branch The research branch id.
      * @param id     The research id.
      */
-    private void removeResearch(final ResourceLocation branch, final ResourceLocation id)
+    private void removeResearch(final Identifier branch, final Identifier id)
     {
         if (!researchTree.get(branch).containsKey(id))
         {
@@ -321,9 +345,9 @@ public class LocalResearchTree implements ILocalResearchTree
             // Instead, we have to apply every extant effect again.
             // Because effects may cross branches, must check all branches, not just the current one.
             colony.getResearchManager().getResearchEffects().removeAllEffects();
-            for (final Map.Entry<ResourceLocation, Map<ResourceLocation, ILocalResearch>> branch : researchTree.entrySet())
+            for (final Map.Entry<Identifier, Map<Identifier, ILocalResearch>> branch : researchTree.entrySet())
             {
-                for (final Map.Entry<ResourceLocation, ILocalResearch> research : branch.getValue().entrySet())
+                for (final Map.Entry<Identifier, ILocalResearch> research : branch.getValue().entrySet())
                 {
                     if (research.getValue().getState() == ResearchState.FINISHED)
                     {
@@ -339,14 +363,14 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public void writeToNBT(final CompoundTag compound)
+    public void writeToNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         final ListTag researchList = new ListTag();
-        for (final Map<ResourceLocation, ILocalResearch> researchMap : researchTree.values())
+        for (final Map<Identifier, ILocalResearch> researchMap : researchTree.values())
         {
             for (final ILocalResearch research : researchMap.values())
             {
-                researchList.add(StandardFactoryController.getInstance().serialize(research));
+                researchList.add(StandardFactoryController.getInstance().serializeTag(provider, research));
             }
         }
 
@@ -354,14 +378,14 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public void readFromNBT(final CompoundTag compound, final IResearchEffectManager effects)
+    public void readFromNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound, final IResearchEffectManager effects)
     {
         researchTree.clear();
         inProgress.clear();
         isComplete.clear();
         maxLevelResearchCompleted.clear();
-        NBTUtils.streamCompound(compound.getList(TAG_RESEARCH_TREE, Tag.TAG_COMPOUND))
-          .map(researchCompound -> (ILocalResearch) StandardFactoryController.getInstance().deserialize(researchCompound))
+        NBTUtils.streamCompound(compound.getListOrEmpty(TAG_RESEARCH_TREE))
+          .map(researchCompound -> (ILocalResearch) StandardFactoryController.getInstance().deserializeTag(provider, researchCompound))
           .forEach(research -> {
               /// region Updated ID helper.
               if (!MinecoloniesAPIProxy.getInstance().getGlobalResearchTree().hasResearch(research.getBranch(), research.getId()))
@@ -370,8 +394,8 @@ public class LocalResearchTree implements ILocalResearchTree
                   {
                       final ResearchState currentState = research.getState();
                       final int progress = research.getProgress();
-                      research = new LocalResearch(new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, research.getId().getPath()),
-                        new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, research.getBranch().getPath()), research.getDepth());
+                      research = new LocalResearch(Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, research.getId().getPath()),
+                        Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, research.getBranch().getPath()), research.getDepth());
                       research.setState(currentState);
                       research.setProgress(progress);
                   }
@@ -413,13 +437,13 @@ public class LocalResearchTree implements ILocalResearchTree
     }
 
     @Override
-    public List<ResourceLocation> getCompletedList()
+    public List<Identifier> getCompletedList()
     {
         return new ArrayList<>(isComplete);
     }
 
     @Override
-    public boolean isComplete(final ResourceLocation location)
+    public boolean isComplete(final Identifier location)
     {
         return isComplete.contains(location);
     }

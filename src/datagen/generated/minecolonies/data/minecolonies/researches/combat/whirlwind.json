@@ -2,19 +2,16 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:redstone",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:redstone"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:gold_ingot",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:gold_ingot"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:lapis_lazuli",
-      "quantity": 128
+      "count": 128,
+      "item": "minecraft:lapis_lazuli"
     }
   ],
   "effects": [

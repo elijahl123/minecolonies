@@ -8,9 +8,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -19,7 +18,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.PlayerMainInvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import static com.minecolonies.api.util.constant.Constants.TICKS_SECOND;
@@ -52,7 +51,7 @@ public class ItemLargeBottle extends Item
             return super.interactLivingEntity(stack, player, entity, hand);
         }
 
-        if (player.getCooldowns().isOnCooldown(this))
+        if (player.getCooldowns().isOnCooldown(stack))
         {
             return super.interactLivingEntity(stack, player, entity, hand);
         }
@@ -60,23 +59,23 @@ public class ItemLargeBottle extends Item
         if (entity instanceof Cow && !entity.isBaby())
         {
             player.playSound(SoundEvents.COW_MILK, 1.0F, 1.0F);
-            if (!InventoryUtils.insert(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_milk_bottle.getDefaultInstance()).isEmpty())
+            if (!InventoryUtils.addItemStackToItemHandler(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_milk_bottle.getDefaultInstance()))
             {
-                player.drop(ModItems.large_milk_bottle.getDefaultInstance(), false);
+                player.drop(ModItems.large_milk_bottle.getDefaultInstance(), false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
             stack.shrink(1);
-            player.getCooldowns().addCooldown(this, TICKS_SECOND * 10);
+            player.getCooldowns().addCooldown(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this), TICKS_SECOND * 10);
             return InteractionResult.SUCCESS;
         }
         else if (entity instanceof final Goat goat && !entity.isBaby())
         {
-            player.playSound(goat.getMilkingSound(), 1.0F, 1.0F);
-            if (!InventoryUtils.insert(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_milk_bottle.getDefaultInstance()).isEmpty())
+            player.playSound((goat.isScreamingGoat() ? SoundEvents.GOAT_SCREAMING_MILK : SoundEvents.GOAT_MILK), 1.0F, 1.0F);
+            if (!InventoryUtils.addItemStackToItemHandler(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_milk_bottle.getDefaultInstance()))
             {
-                player.drop(ModItems.large_milk_bottle.getDefaultInstance(), false);
+                player.drop(ModItems.large_milk_bottle.getDefaultInstance(), false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
             stack.shrink(1);
-            player.getCooldowns().addCooldown(this, TICKS_SECOND * 10);
+            player.getCooldowns().addCooldown(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this), TICKS_SECOND * 10);
             return InteractionResult.SUCCESS;
         }
 
@@ -85,12 +84,12 @@ public class ItemLargeBottle extends Item
 
     @NotNull
     @Override
-    public InteractionResultHolder<ItemStack> use(@NotNull final Level level, final Player player, @NotNull final InteractionHand hand)
+    public InteractionResult use(@NotNull final Level level, final Player player, @NotNull final InteractionHand hand)
     {
         final ItemStack itemstack = player.getItemInHand(hand);
         if (this != ModItems.large_empty_bottle)
         {
-            return InteractionResultHolder.pass(itemstack);
+            return InteractionResult.PASS;
         }
 
         BlockHitResult blockhitresult = getPlayerPOVHitResult(level, player, ClipContext.Fluid.SOURCE_ONLY);
@@ -101,22 +100,22 @@ public class ItemLargeBottle extends Item
                 BlockPos blockpos = blockhitresult.getBlockPos();
                 if (!level.mayInteract(player, blockpos))
                 {
-                    return InteractionResultHolder.pass(itemstack);
+                    return InteractionResult.PASS;
                 }
 
                 if (level.getFluidState(blockpos).is(FluidTags.WATER))
                 {
                     level.playSound(player, player.getX(), player.getY(), player.getZ(), SoundEvents.BOTTLE_FILL, SoundSource.NEUTRAL, 1.0F, 1.0F);
-                    if (!InventoryUtils.insert(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_water_bottle.getDefaultInstance()).isEmpty())
+                    if (!InventoryUtils.addItemStackToItemHandler(new PlayerMainInvWrapper(player.getInventory()), ModItems.large_water_bottle.getDefaultInstance()))
                     {
-                        player.drop(ModItems.large_water_bottle.getDefaultInstance(), false);
+                        player.drop(ModItems.large_water_bottle.getDefaultInstance(), false, net.minecraft.util.Prediction.SERVER_ONLY);
                     }
                     itemstack.shrink(1);
-                    player.getCooldowns().addCooldown(this, TICKS_SECOND);
-                    return InteractionResultHolder.success(itemstack);
+                    player.getCooldowns().addCooldown(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(this), TICKS_SECOND);
+                    return InteractionResult.SUCCESS;
                 }
             }
         }
-        return InteractionResultHolder.pass(itemstack);
+        return InteractionResult.PASS;
     }
 }

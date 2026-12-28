@@ -11,11 +11,11 @@ import com.minecolonies.api.entity.ai.JobStatus;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.util.INBTSerializable;
+import com.ldtteam.shim.neoforge.common.util.INBTSerializable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
@@ -37,7 +37,7 @@ public interface IJob<AI extends ITickingStateAI> extends INBTSerializable<Compo
      *
      * @return Model of the citizen.
      */
-    ResourceLocation getModel();
+    Identifier getModel();
 
     /**
      * Get the Colony that this Job is associated with (shortcut for getAssignedCitizen().getColonyByPosFromWorld()).
@@ -238,7 +238,7 @@ public interface IJob<AI extends ITickingStateAI> extends INBTSerializable<Compo
      * Serialize the job to a buffer.
      * @param buffer the buffer to serialize it to.
      */
-    void serializeToView(final FriendlyByteBuf buffer);
+    void serializeToView(final RegistryFriendlyByteBuf buffer);
 
     /**
      * Get the time limit in seconds after which the job considers itself inactive.

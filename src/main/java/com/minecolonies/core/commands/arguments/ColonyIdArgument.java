@@ -1,16 +1,18 @@
 package com.minecolonies.core.commands.arguments;
 
+import net.minecraft.server.level.ServerPlayer;
+import com.mojang.brigadier.arguments.ArgumentType;
+import net.minecraft.commands.arguments.SerializableArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.util.constant.translation.CommandTranslationConstants;
-import com.mojang.authlib.GameProfile;
+import net.minecraft.server.players.NameAndId;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.commands.CommandRuntimeException;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -28,6 +30,12 @@ import java.util.UUID;
  */
 public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
 {
+    /**
+     * The only instance, and its registered argument type (see {@link ModArgumentTypes}).
+     */
+    private static final ColonyIdArgument INSTANCE = new ColonyIdArgument();
+    public static final SerializableArgument.Type<ColonyIdArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
+
     private static final SimpleCommandExceptionType ERROR_UNKNOWN_PLAYER = new SimpleCommandExceptionType(Component.translatable("argument.player.unknown"));
     private static final SimpleCommandExceptionType ERROR_UNKNOWN_COLONY =
         new SimpleCommandExceptionType(Component.translatable("com.minecolonies.command.argument.colony.unknown"));
@@ -37,9 +45,15 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         super(List.of(new HereOption(), new MineOption(), new ColonyIdOption(), new PlayerUuidOption(), new PlayerNameOption()));
     }
 
-    public static ColonyIdArgument id()
+    public static ArgumentType<OptionContainer<Integer>> id()
     {
-        return new ColonyIdArgument();
+        return INSTANCE.toBrigadier();
+    }
+
+    @Override
+    public SerializableArgument.Type<ColonyIdArgument> type()
+    {
+        return TYPE;
     }
 
     /**
@@ -97,7 +111,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
      * @param context the command context.
      * @param name    the argument name.
      * @return the colony.
-     * @throws CommandRuntimeException if a colony id cannot be parsed from the given argument (this is already reported back).
+     * @throws RuntimeException if a colony id cannot be parsed from the given argument (this is already reported back).
      */
     @NotNull
     public static IColony getColony(@NotNull final CommandContext<CommandSourceStack> context, @NotNull final String name)
@@ -109,10 +123,29 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         {
             final Component message = Component.translatable(CommandTranslationConstants.COMMAND_COLONY_ID_NOT_FOUND, colonyId);
             context.getSource().sendFailure(message);
-            throw new CommandRuntimeException(message);
+            throw new RuntimeException(message.getString());
         }
 
         return colony;
+    }
+
+    /**
+     * Find the colony of an already typed colony id argument while making suggestions, where only the player asking is known.
+     *
+     * @param context the suggestion context.
+     * @param name    the name of the argument.
+     * @return the colony, or null if there is none.
+     */
+    @Nullable
+    public static IColony getColonyForSuggestions(@NotNull final CommandContext<? extends SuggestionContext> context, @NotNull final String name)
+        throws CommandSyntaxException
+    {
+        if (context.getSource().entity() instanceof final ServerPlayer player)
+        {
+            final CommandSourceStack source = player.createCommandSourceStack();
+            return IColonyManager.getInstance().getColonyByWorld(getValue(context, source, name), source.getLevel());
+        }
+        return null;
     }
 
     private static int resolveByOwner(@NotNull final CommandSourceStack source, @NotNull final UUID id) throws CommandSyntaxException
@@ -130,7 +163,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public boolean matches(final String value)
         {
-            return Objects.equals(value, "@here");
+            return Objects.equals(value, "here");
         }
 
         @Override
@@ -145,9 +178,9 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
-            builder.suggest("@here", Component.translatable("com.minecolonies.command.argument.colony.here"));
+            builder.suggest("here", Component.translatable("com.minecolonies.command.argument.colony.here"));
         }
     }
 
@@ -156,19 +189,19 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public boolean matches(final String value)
         {
-            return Objects.equals(value, "@mine");
+            return Objects.equals(value, "mine");
         }
 
         @Override
         public Integer resolveValue(final CommandSourceStack source, final String value) throws CommandSyntaxException
         {
-            return resolveByOwner(source, source.getPlayerOrException().getGameProfile().getId());
+            return resolveByOwner(source, source.getPlayerOrException().getGameProfile().id());
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
-            builder.suggest("@mine", Component.translatable("com.minecolonies.command.argument.colony.mine"));
+            builder.suggest("mine", Component.translatable("com.minecolonies.command.argument.colony.mine"));
         }
     }
 
@@ -195,7 +228,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
             IColonyManager.getInstance().getIColonies(world).stream().map(IColony::getID).forEach(builder::suggest);
         }
@@ -224,7 +257,7 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
         }
     }
@@ -240,18 +273,18 @@ public class ColonyIdArgument extends MultipleOptionsArgument<Integer>
         @Override
         public Integer resolveValue(final CommandSourceStack source, final String value) throws CommandSyntaxException
         {
-            final Optional<GameProfile> profile = Optional.ofNullable(source.getServer().getProfileCache()).flatMap(m -> m.get(value));
+            final Optional<NameAndId> profile = source.getServer().services().nameToIdCache().get(value);
             if (profile.isPresent())
             {
-                return resolveByOwner(source, profile.get().getId());
+                return resolveByOwner(source, profile.get().id());
             }
             throw ERROR_UNKNOWN_PLAYER.create();
         }
 
         @Override
-        public void createSuggestions(final Level world, final SharedSuggestionProvider suggestionProvider, final SuggestionsBuilder builder)
+        public void createSuggestions(final Level world, final SuggestionContext suggestionProvider, final SuggestionsBuilder builder)
         {
-            suggestionProvider.getOnlinePlayerNames().forEach(builder::suggest);
+            suggestionProvider.onlinePlayerNames().forEach(builder::suggest);
         }
     }
 }

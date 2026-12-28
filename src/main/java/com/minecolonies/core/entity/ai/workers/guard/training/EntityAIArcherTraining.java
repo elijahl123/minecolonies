@@ -5,16 +5,19 @@ import com.minecolonies.api.entity.ai.statemachine.AITarget;
 import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.citizen.VisibleCitizenStatus;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
-import com.minecolonies.api.util.*;
+import com.minecolonies.api.util.InventoryUtils;
+import com.minecolonies.api.util.SoundUtils;
+import com.minecolonies.api.util.StatsUtil;
+import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingArchery;
 import com.minecolonies.core.colony.jobs.JobArcherTraining;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import com.minecolonies.core.util.WorkerUtil;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -68,7 +71,7 @@ public class EntityAIArcherTraining extends AbstractEntityAITraining<JobArcherTr
      * Shooting icon
      */
     private final static VisibleCitizenStatus ARCHER_TRAIN =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/archer_uni.png"), "com.minecolonies.gui.visiblestatus.archer_uni");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/archer_uni.png"), "com.minecolonies.gui.visiblestatus.archer_uni");
 
     /**
      * Current target to shoot at.
@@ -165,9 +168,9 @@ public class EntityAIArcherTraining extends AbstractEntityAITraining<JobArcherTr
         if (worker.isUsingItem())
         {
             WorkerUtil.faceBlock(currentShootingTarget, worker);
-            worker.swing(InteractionHand.MAIN_HAND);
+            worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
 
-            final Arrow arrow = ModEntities.MC_NORMAL_ARROW.create(world);
+            final Arrow arrow = ModEntities.MC_NORMAL_ARROW.create(world, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
             arrow.setBaseDamage(0);
             arrow.setOwner(worker);
             arrow.setPos(worker.getX(), worker.getY() + 1, worker.getZ());
@@ -180,7 +183,7 @@ public class EntityAIArcherTraining extends AbstractEntityAITraining<JobArcherTr
             arrow.shoot(xVector, yVector + distance * RANGED_AIM_SLIGHTLY_HIGHER_MULTIPLIER, zVector, RANGED_VELOCITY, (float) chance);
 
             worker.playSound(SoundEvents.SKELETON_SHOOT, (float) BASIC_VOLUME, (float) SoundUtils.getRandomPitch(worker.getRandom()));
-            worker.level.addFreshEntity(arrow);
+            worker.level().addFreshEntity(arrow);
 
             final double xDiff = currentShootingTarget.getX() - worker.getX();
             final double zDiff = currentShootingTarget.getZ() - worker.getZ();
@@ -248,7 +251,7 @@ public class EntityAIArcherTraining extends AbstractEntityAITraining<JobArcherTr
             return false;
         }
 
-        final int bowSlot = InventoryUtils.getMatchingSlot(getInventory(), stack -> ItemStackUtils.hasEquipmentLevel(stack, ModEquipmentTypes.bow.get(), 0, building.getMaxEquipmentLevel()));
+        final int bowSlot = InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(getInventory(), ModEquipmentTypes.bow.get(), 0, building.getMaxEquipmentLevel());
         CitizenItemUtils.setHeldItem(worker, InteractionHand.MAIN_HAND, bowSlot);
         return true;
     }

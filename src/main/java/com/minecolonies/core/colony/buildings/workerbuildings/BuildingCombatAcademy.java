@@ -10,6 +10,7 @@ import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.WorkAtHomeBuildingModule;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -76,24 +77,24 @@ public class BuildingCombatAcademy extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
         fightingPos.clear();
 
-        final ListTag targetList = compound.getList(TAG_COMBAT_TARGET, Tag.TAG_COMPOUND);
+        final ListTag targetList = compound.getListOrEmpty(TAG_COMBAT_TARGET);
         fightingPos.addAll(NBTUtils.streamCompound(targetList).map(targetCompound -> BlockPosUtil.read(targetCompound, TAG_TARGET)).collect(Collectors.toList()));
 
-        final ListTag partnersTagList = compound.getList(TAG_COMBAT_PARTNER, Tag.TAG_COMPOUND);
+        final ListTag partnersTagList = compound.getListOrEmpty(TAG_COMBAT_PARTNER);
         trainingPartners.putAll(NBTUtils.streamCompound(partnersTagList)
-                                  .collect(Collectors.toMap(targetCompound -> targetCompound.getInt(TAG_PARTNER1), targetCompound -> targetCompound.getInt(TAG_PARTNER2))));
+                                  .collect(Collectors.toMap(targetCompound -> targetCompound.getIntOr(TAG_PARTNER1, 0), targetCompound -> targetCompound.getIntOr(TAG_PARTNER2, 0))));
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         final ListTag targetList = fightingPos.stream().map(target -> BlockPosUtil.write(new CompoundTag(), TAG_TARGET, target)).collect(NBTUtils.toListNBT());
         compound.put(TAG_COMBAT_TARGET, targetList);

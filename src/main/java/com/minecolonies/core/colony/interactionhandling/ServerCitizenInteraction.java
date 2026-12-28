@@ -7,20 +7,23 @@ import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.interactionhandling.AbstractInteractionResponseHandler;
 import com.minecolonies.api.colony.interactionhandling.IChatPriority;
 import com.minecolonies.api.colony.interactionhandling.InteractionValidatorRegistry;
+import com.minecolonies.api.util.Log;
+import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.api.util.Tuple;
-import com.minecolonies.core.Network;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.core.client.gui.citizen.MainWindowCitizen;
 import com.minecolonies.core.network.messages.server.colony.InteractionResponse;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
@@ -76,12 +79,17 @@ public abstract class ServerCitizenInteraction extends AbstractInteractionRespon
       final boolean primary,
       final IChatPriority priority,
       final Predicate<ICitizenData> validator,
-      final Component validatorId,
+      @NotNull final Component validatorId,
       final Tuple<Component, Component>... responseTuples)
     {
         super(inquiry, primary, priority, responseTuples);
         this.validator = validator;
         this.validatorId = validatorId;
+        if (this.validatorId == null)
+        {
+            this.validatorId = Component.empty();
+            Log.getLogger().error("Validator id is null: " + this.getClass() + " " + this.getInquiry(), new Exception());
+        }
     }
 
     /**
@@ -145,23 +153,23 @@ public abstract class ServerCitizenInteraction extends AbstractInteractionRespon
             if (((TranslatableContents) response.getContents()).getKey().equals(INTERACTION_R_IGNORE))
             {
                 // 6 hours later
-                displayAtWorldTick = (int) (player.level.getGameTime() + (TICKS_SECOND * 60 * 60 * 6));
+                displayAtWorldTick = (int) (player.level().getGameTime() + (TICKS_SECOND * 60 * 60 * 6));
             }
             else if (((TranslatableContents) response.getContents()).getKey().equals(INTERACTION_R_REMIND))
             {
                 // 1 hour later
-                displayAtWorldTick = (int) (player.level.getGameTime() + (TICKS_SECOND * 60 * 60));
+                displayAtWorldTick = (int) (player.level().getGameTime() + (TICKS_SECOND * 60 * 60));
             }
             else if (((TranslatableContents) response.getContents()).getKey().equals(INTERACTION_R_OKAY) || ((TranslatableContents) response.getContents()).getKey().equals(INTERACTION_R_SKIP))
             {
                 // 5 minutes
-                displayAtWorldTick = (int) (player.level.getGameTime() + (TICKS_SECOND * 60 * 5));
+                displayAtWorldTick = (int) (player.level().getGameTime() + (TICKS_SECOND * 60 * 5));
             }
         }
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
     public boolean onClientResponseTriggered(final int responseId, final Player player, final ICitizenDataView data, final BOWindow window)
     {
         final Component response = getPossibleResponses().get(responseId);
@@ -172,39 +180,37 @@ public abstract class ServerCitizenInteraction extends AbstractInteractionRespon
             windowCitizen.open();
         }
 
-        Network.getNetwork().sendToServer(new InteractionResponse(data.getColonyId(), data.getId(), player.level.dimension(), this.getInquiry(), responseId));
+        new InteractionResponse(data.getColonyId(), data.getId(), player.level().dimension(), this.getInquiry(), responseId).sendToServer();
         return true;
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compoundNBT = super.serializeNBT();
+        final CompoundTag compoundNBT = super.serializeNBT(provider);
         compoundNBT.putInt(TAG_DELAY, displayAtWorldTick);
         final ListTag list = new ListTag();
         for (final Component element : parents)
         {
-            final CompoundTag elementTag = new CompoundTag();
-            elementTag.putString(TAG_PARENT, Component.Serializer.toJson(element));
-            list.add(elementTag);
+            list.add(Utils.serializeCodecMess(ComponentSerialization.CODEC, provider, element));
         }
         compoundNBT.put(TAG_PARENTS, list);
-        compoundNBT.putString(TAG_VALIDATOR_ID, Component.Serializer.toJson(validatorId));
+        compoundNBT.put(TAG_VALIDATOR_ID, Utils.serializeCodecMess(ComponentSerialization.CODEC, provider, validatorId));
         return compoundNBT;
     }
 
     @Override
-    public void deserializeNBT(@NotNull final CompoundTag compoundNBT)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compoundNBT)
     {
-        super.deserializeNBT(compoundNBT);
-        this.displayAtWorldTick = compoundNBT.getInt(TAG_DELAY);
+        super.deserializeNBT(provider, compoundNBT);
+        this.displayAtWorldTick = compoundNBT.getIntOr(TAG_DELAY, 0);
         this.parents.clear();
-        final ListTag list = compoundNBT.getList(TAG_PARENTS, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++)
+        final ListTag list = compoundNBT.getListOrEmpty(TAG_PARENTS);
+        for (Tag tag : list)
         {
-            this.parents.add(Component.Serializer.fromJson(compoundNBT.getString(TAG_PARENT)));
+            this.parents.add(Utils.deserializeCodecMess(ComponentSerialization.CODEC, provider, tag));
         }
-        this.validatorId = Component.Serializer.fromJson(compoundNBT.getString(TAG_VALIDATOR_ID));
+        this.validatorId = Utils.deserializeCodecMess(ComponentSerialization.CODEC, provider, compoundNBT.get(TAG_VALIDATOR_ID));
         loadValidator();
     }
 

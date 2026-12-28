@@ -1,15 +1,17 @@
 package com.minecolonies.core.network.messages.server.colony.building.university;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.research.IGlobalResearch;
 import com.minecolonies.api.research.IGlobalResearchTree;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingUniversity;
 import com.minecolonies.core.network.messages.server.AbstractBuildingServerMessage;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -17,25 +19,22 @@ import org.jetbrains.annotations.NotNull;
  */
 public class TryResearchMessage extends AbstractBuildingServerMessage<BuildingUniversity>
 {
-    /**
-     * Id of research to try research.
-     */
-    private ResourceLocation researchId;
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "try_research_message", TryResearchMessage::new);
 
     /**
      * Id of research to try research.
      */
-    private ResourceLocation branch;
+    private final Identifier researchId;
+
+    /**
+     * Id of research to try research.
+     */
+    private final Identifier branch;
 
     /**
      * If the request is a reset.
      */
-    private boolean reset;
-
-    /**
-     * Default constructor for forge
-     */
-    public TryResearchMessage() {super();}
+    private final boolean reset;
 
     /**
      * Construct a message to attempt to research.
@@ -44,40 +43,34 @@ public class TryResearchMessage extends AbstractBuildingServerMessage<BuildingUn
      * @param branch     the research branch.
      * @param building   the building we're executing on.
      */
-    public TryResearchMessage(final IBuildingView building, @NotNull final ResourceLocation researchId, final ResourceLocation branch, final boolean reset)
+    public TryResearchMessage(final IBuildingView building, @NotNull final Identifier researchId, final Identifier branch, final boolean reset)
     {
-        super(building);
+        super(TYPE, building);
         this.researchId = researchId;
         this.branch = branch;
         this.reset = reset;
     }
 
-    @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected TryResearchMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
-        researchId = buf.readResourceLocation();
-        branch = buf.readResourceLocation();
+        super(buf, type);
+        researchId = buf.readIdentifier();
+        branch = buf.readIdentifier();
         reset = buf.readBoolean();
     }
 
     @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        buf.writeResourceLocation(researchId);
-        buf.writeResourceLocation(branch);
+        super.toBytes(buf);
+        buf.writeIdentifier(researchId);
+        buf.writeIdentifier(branch);
         buf.writeBoolean(reset);
     }
 
     @Override
-    protected void onExecute(
-      final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony, final BuildingUniversity building)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony, final BuildingUniversity building)
     {
-        final Player player = ctxIn.getSender();
-        if (player == null)
-        {
-            return;
-        }
-
         final IGlobalResearch research = IGlobalResearchTree.getInstance().getResearch(branch, researchId);
         if(reset)
         {

@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:cookie",
-      "quantity": 512
+      "count": 512,
+      "item": "minecraft:cookie"
     }
   ],
   "effects": [

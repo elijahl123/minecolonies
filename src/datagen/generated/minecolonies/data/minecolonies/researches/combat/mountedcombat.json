@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:saddle",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:saddle"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:lead",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:lead"
     }
   ],
   "effects": [

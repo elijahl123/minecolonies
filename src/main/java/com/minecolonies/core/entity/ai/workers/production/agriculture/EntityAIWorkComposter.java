@@ -21,7 +21,7 @@ import com.minecolonies.core.entity.ai.workers.AbstractEntityAIInteract;
 import com.minecolonies.core.tileentities.TileEntityBarrel;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -82,7 +82,7 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
      * Composting icon
      */
     private final static VisibleCitizenStatus COMPOST =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/composter.png"), "com.minecolonies.gui.visiblestatus.composter");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/composter.png"), "com.minecolonies.gui.visiblestatus.composter");
 
     /**
      * Constructor for the AI
@@ -151,12 +151,18 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
             return getState();
         }
 
-        if (building.hasItem(stack -> list.contains(new ItemStorage(stack))))
+        if (InventoryUtils.hasItemInProvider(building, stack -> list.contains(new ItemStorage(stack))))
         {
-            building.extractInto(worker.getInventoryCitizen(), stack -> list.contains(new ItemStorage(stack)), Constants.STACKSIZE);
+            InventoryUtils.transferItemStackIntoNextFreeSlotFromProvider(
+              building,
+              InventoryUtils.findFirstSlotInProviderNotEmptyWith(building, stack -> list.contains(new ItemStorage(stack))),
+              worker.getInventoryCitizen());
         }
 
-        final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> list.contains(new ItemStorage(stack)));
+        final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(
+          worker.getInventoryCitizen(),
+          stack -> list.contains(new ItemStorage(stack))
+        );
         if (slot >= 0)
         {
             worker.setItemInHand(InteractionHand.MAIN_HAND, worker.getInventoryCitizen().getStackInSlot(slot));
@@ -247,8 +253,9 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
     {
         if (worker.getItemInHand(InteractionHand.MAIN_HAND) == ItemStack.EMPTY)
         {
-            final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(),
-                stack -> building.getModuleMatching(ItemListModule.class, m -> m.getId().equals(COMPOSTABLE_LIST)).isItemInList(new ItemStorage(stack)));
+            final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(
+              worker.getInventoryCitizen(),
+              stack -> building.getModuleMatching(ItemListModule.class, m -> m.getId().equals(COMPOSTABLE_LIST)).isItemInList(new ItemStorage(stack)));
 
             if (slot >= 0)
             {
@@ -321,19 +328,19 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
                 {
                     ItemStack product = new ItemStack(Blocks.PODZOL, 1);
                     StatsUtil.trackStatByName(building, PRODUCT_COLLECTED, product.getItem().getDescriptionId(), compost.getCount());
-                    InventoryUtils.insert(worker.getInventoryCitizen(), product);
+                    InventoryUtils.addItemStackToItemHandler(worker.getInventoryCitizen(), product);
                 }
                 else
                 {
                     ItemStack product =  new ItemStack(Blocks.DIRT, 1);
                     StatsUtil.trackStatByName(building, PRODUCT_COLLECTED, product.getItem().getDescriptionId(), compost.getCount());
-                    InventoryUtils.insert(worker.getInventoryCitizen(), product);
+                    InventoryUtils.addItemStackToItemHandler(worker.getInventoryCitizen(), product);
                 }
             }
             else
             {
                 StatsUtil.trackStatByName(building, PRODUCT_COLLECTED, compost.getItem().getDescriptionId(), compost.getCount());
-                InventoryUtils.insert(worker.getInventoryCitizen(), compost);
+                InventoryUtils.addItemStackToItemHandler(worker.getInventoryCitizen(), compost);
             }
 
             worker.getCitizenExperienceHandler().addExperience(BASE_XP_GAIN);

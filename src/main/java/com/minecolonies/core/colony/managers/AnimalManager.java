@@ -10,7 +10,6 @@ import java.util.Set;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.spongepowered.asm.util.asm.IAnnotatedElement;
 
 import com.minecolonies.api.colony.IAnimalData;
 import com.minecolonies.api.colony.IColony;
@@ -18,10 +17,9 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.managers.interfaces.IAnimalManager;
 import com.minecolonies.api.colony.managers.interfaces.IManagedAnimal;
 import com.minecolonies.api.util.Log;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.AnimalData;
 import com.minecolonies.core.network.messages.client.colony.ColonyViewAnimalViewDataMessage;
-
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -78,7 +76,7 @@ public class AnimalManager implements IAnimalManager
 
         if (animal.getManagedAnimalId() == 0 || animalMap.get(animal.getManagedAnimalId()) == null)
         {
-            if (!animalEntity.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(animalEntity))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -91,7 +89,7 @@ public class AnimalManager implements IAnimalManager
 
         if (data == null || !animalEntity.getUUID().equals(data.getUUID()))
         {
-            if (!animalEntity.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(animalEntity))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -121,7 +119,7 @@ public class AnimalManager implements IAnimalManager
             return;
         }
 
-        if (!animalEntity.isAddedToWorld())
+        if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(animalEntity))
         {
             Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
         }
@@ -200,9 +198,9 @@ public class AnimalManager implements IAnimalManager
     }
 
     /**
-     * Get the current amount of citizens, might be bigger then {@link #getMaxCitizens()}
+     * Get the current number of managed animals, might be bigger then {@link #getMaxCitizens()}
      *
-     * @return The current amount of citizens in the colony.
+     * @return The current number of managed animals
      */
     @Override
     public int getCurrentAnimalCount()
@@ -274,23 +272,23 @@ public class AnimalManager implements IAnimalManager
      * @param compound the compound to read it from.
      */
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         // If the tag doesn't exist, don't mutate current state.
-        if (!compound.contains(TAG_ANIMAL_MANAGER, Tag.TAG_COMPOUND))
+        if (!compound.contains(TAG_ANIMAL_MANAGER))
         {
             return;
         }
 
-        final CompoundTag animalManagerNBT = compound.getCompound(TAG_ANIMAL_MANAGER);
+        final CompoundTag animalManagerNBT = compound.getCompoundOrEmpty(TAG_ANIMAL_MANAGER);
 
         // Start from a clean slate so reloads don't accumulate stale entries.
         animalMap.clear();
 
         // Restore next id even if animals list is absent/corrupt.
-        if (animalManagerNBT.contains(TAG_NEXTID, Tag.TAG_INT))
+        if (animalManagerNBT.contains(TAG_NEXTID))
         {
-            nextAnimalID = animalManagerNBT.getInt(TAG_NEXTID);
+            nextAnimalID = animalManagerNBT.getIntOr(TAG_NEXTID, 0);
         }
         else
         {
@@ -298,17 +296,17 @@ public class AnimalManager implements IAnimalManager
         }
 
         // Read animals list (if present). If missing, we still keep nextAnimalID restored.
-        if (animalManagerNBT.contains(TAG_ANIMALS, Tag.TAG_LIST))
+        if (animalManagerNBT.contains(TAG_ANIMALS))
         {
-            final ListTag animalList = animalManagerNBT.getList(TAG_ANIMALS, Tag.TAG_COMPOUND);
+            final ListTag animalList = animalManagerNBT.getListOrEmpty(TAG_ANIMALS);
 
             for (int i = 0; i < animalList.size(); i++)
             {
-                final CompoundTag animalTag = animalList.getCompound(i);
+                final CompoundTag animalTag = animalList.getCompoundOrEmpty(i);
 
                 try
                 {
-                    final IAnimalData data = AnimalData.loadAnimalFromNBT(colony, animalTag);
+                    final IAnimalData data = AnimalData.loadAnimalFromNBT(colony, animalTag, provider);
                     if (data == null)
                     {
                         Log.getLogger().warn("Skipped null animal data at index {} while reading animal manager.", i);
@@ -342,14 +340,14 @@ public class AnimalManager implements IAnimalManager
      * @throws UnsupportedOperationException if not implemented.
      */
     @Override
-    public void write(@NotNull CompoundTag compoundNBT)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull CompoundTag compoundNBT)
     {
         final CompoundTag animalManagerNBT = new CompoundTag();
 
         final ListTag animalList = new ListTag();
         for (Map.Entry<Integer, IAnimalData> entry : animalMap.entrySet())
         {
-            animalList.add(entry.getValue().serializeNBT());
+            animalList.add(entry.getValue().serializeNBT(provider));
         }
 
         animalManagerNBT.put(TAG_ANIMALS, animalList);
@@ -437,11 +435,6 @@ public class AnimalManager implements IAnimalManager
         Set<ServerPlayer> players = new HashSet<>(newSubscribers);
         players.addAll(closeSubscribers);
 
-        final ColonyViewAnimalViewDataMessage message = new ColonyViewAnimalViewDataMessage(colony, toSend, refresh);
-
-        for (final ServerPlayer player : players)
-        {
-            Network.getNetwork().sendToPlayer(message, player);
-        }
+        new ColonyViewAnimalViewDataMessage(colony, toSend, refresh).sendToPlayer(players);
     }
 }

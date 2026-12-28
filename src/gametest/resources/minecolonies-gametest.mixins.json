@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.minecolonies.gametest.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "GameTestBatchFactoryMixin",
+    "GameTestHelperAccessor",
+    "EntitySoundInvoker",
+    "GameTestServerMixin",
+    "GameTestServerNetherMixin",
+    "LivingEntitySoundInvoker",
+    "MultipleTestTrackerAccessor",
+    "SoundCaptureMixin"
+  ],
+  "client": [
+    "HudAccessor",
+    "HudSelectedItemNameCaptureMixin",
+    "InputConstantsMixin",
+    "IntegratedServerMixin",
+    "MainMixin",
+    "MinecraftMixin",
+    "MouseHandlerAccessor",
+    "MouseHandlerMixin",
+    "RenderSystemMixin",
+    "SDLEventHandlerMixin",
+    "SoundEngineMixin",
+    "WindowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

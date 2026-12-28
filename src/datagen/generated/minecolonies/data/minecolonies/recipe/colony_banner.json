@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "B": "structurize:sceptergold",
+    "W": "#minecraft:wool"
+  },
+  "pattern": [
+    " W ",
+    " W ",
+    " B "
+  ],
+  "result": {
+    "id": "minecolonies:colony_banner"
+  }
+}

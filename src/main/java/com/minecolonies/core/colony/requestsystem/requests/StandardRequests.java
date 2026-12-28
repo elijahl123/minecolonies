@@ -15,6 +15,7 @@ import com.minecolonies.api.colony.requestsystem.requestable.deliveryman.Deliver
 import com.minecolonies.api.colony.requestsystem.requestable.deliveryman.Pickup;
 import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
+import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.constant.EquipmentLevelConstants;
 import com.minecolonies.api.util.constant.TranslationConstants;
@@ -25,17 +26,20 @@ import com.minecolonies.core.colony.jobs.views.CrafterJobView;
 import com.minecolonies.core.colony.jobs.views.DmanJobView;
 import com.minecolonies.core.colony.requestable.SmeltableOre;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 
@@ -145,7 +149,7 @@ public final class StandardRequests
         public Component getShortDisplayString()
         {
             final MutableComponent result = Component.literal("");
-            result.append(Component.translatable(stackList.getDescription()));
+            result.append(Component.translatableEscape(stackList.getDescription()));
             return result;
         }
 
@@ -172,13 +176,13 @@ public final class StandardRequests
         public ItemTagRequest(@NotNull final IRequester requester, @NotNull final IToken<?> token, @NotNull final RequestTag requested)
         {
             super(requester, token, requested);
-            stacks = ForgeRegistries.ITEMS.tags().getTag(requested.getTag()).stream().map(ItemStack::new).collect(Collectors.toList());
+            stacks = StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(requested.getTag()).spliterator(), false).map(ItemStack::new).collect(Collectors.toList());
         }
 
         public ItemTagRequest(@NotNull final IRequester requester, @NotNull final IToken<?> token, @NotNull final RequestState state, @NotNull final RequestTag requested)
         {
             super(requester, token, state, requested);
-            stacks = ForgeRegistries.ITEMS.tags().getTag(requested.getTag()).stream().map(ItemStack::new).collect(Collectors.toList());
+            stacks = StreamSupport.stream(BuiltInRegistries.ITEM.getTagOrEmpty(requested.getTag()).spliterator(), false).map(ItemStack::new).collect(Collectors.toList());
         }
 
         @NotNull
@@ -191,7 +195,7 @@ public final class StandardRequests
             // Instead, try to get a translated text first.
             final String tagKey = "com.minecolonies.coremod.tag." + getRequest().getTag().toString().toLowerCase().replace
                                                                                                                      ("namedtag[", "").replace(':', '.').replace("]", "");
-            final MutableComponent tagText = Component.translatable(tagKey);
+            final MutableComponent tagText = Component.translatableEscape(tagKey);
             // test the translated text; if there's a difference, the client has a matching translation key.
             if (!tagText.getString().equals(tagKey))
             {
@@ -240,7 +244,7 @@ public final class StandardRequests
         public Component getShortDisplayString()
         {
             return Component.literal("")
-                     .append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_DELIVERY)
+                     .append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_DELIVERY)
                                .append(Component.literal(getRequest().getStack().getCount() + " "))
                                .append(getRequest().getStack().getDisplayName()));
         }
@@ -255,7 +259,7 @@ public final class StandardRequests
         @Override
         public MutableComponent getDisplayPrefix()
         {
-            return Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_DELIVERY);
+            return Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_DELIVERY);
         }
 
         @Override
@@ -298,19 +302,19 @@ public final class StandardRequests
 
             if (posInList >= 0)
             {
-            	return posInList == 0 ? ImmutableList.of(Component.translatable(FROM, requester), Component.translatable(IN_PROGRESS)) : ImmutableList.of(Component.translatable(FROM, requester), Component.translatable(IN_QUEUE, posInList));
+            	return posInList == 0 ? ImmutableList.of(Component.translatableEscape(FROM, requester), Component.translatableEscape(IN_PROGRESS)) : ImmutableList.of(Component.translatableEscape(FROM, requester), Component.translatableEscape(IN_QUEUE, posInList));
             }
             else
             {
-                return ImmutableList.of(Component.translatable(FROM, requester));
+                return ImmutableList.of(Component.translatableEscape(FROM, requester));
             }
         }
 
         @NotNull
         @Override
-        public ResourceLocation getDisplayIcon()
+        public Identifier getDisplayIcon()
         {
-            return new ResourceLocation("minecolonies:textures/gui/citizen/delivery.png");
+            return Identifier.fromNamespaceAndPath("minecolonies", "textures/gui/citizen/delivery.png");
         }
     }
 
@@ -338,7 +342,7 @@ public final class StandardRequests
         public Component getShortDisplayString()
         {
             final MutableComponent result = Component.literal("");
-            result.append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_PICKUP));
+            result.append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_PICKUP));
             return result;
         }
 
@@ -351,10 +355,10 @@ public final class StandardRequests
 
         @NotNull
         @Override
-        public ResourceLocation getDisplayIcon()
+        public Identifier getDisplayIcon()
         {
             // This can be just the delivery icon. For the user, it's no big deal.
-            return new ResourceLocation("minecolonies:textures/gui/citizen/delivery.png");
+            return Identifier.fromNamespaceAndPath("minecolonies", "textures/gui/citizen/delivery.png");
         }
 
         @Override
@@ -385,11 +389,11 @@ public final class StandardRequests
 
             if (posInList >= 0)
             {
-                return posInList == 0 ? ImmutableList.of(Component.translatable(FROM, requester), Component.translatable(IN_PROGRESS)) : ImmutableList.of(Component.translatable(FROM, requester), Component.translatable(IN_QUEUE, posInList));
+                return posInList == 0 ? ImmutableList.of(Component.translatableEscape(FROM, requester), Component.translatableEscape(IN_PROGRESS)) : ImmutableList.of(Component.translatableEscape(FROM, requester), Component.translatableEscape(IN_QUEUE, posInList));
             }
             else
             {
-                return ImmutableList.of(Component.translatable(FROM, requester));
+                return ImmutableList.of(Component.translatableEscape(FROM, requester));
             }
         }
 
@@ -419,13 +423,13 @@ public final class StandardRequests
         @Override
         public final Component getShortDisplayString()
         {
-            return Component.translatable(RequestSystemTranslationConstants.REQUEST_SYSTEM_CRAFTING_DISPLAY, Component.literal(String.valueOf(getRequest().getMinCount())), getRequest().getStack().getDisplayName());
+            return Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_SYSTEM_CRAFTING_DISPLAY, Component.literal(String.valueOf(getRequest().getMinCount())), getRequest().getStack().getDisplayName());
         }
 
         @Override
         public MutableComponent getDisplayPrefix()
         {
-            return Component.translatable(RequestSystemTranslationConstants.REQUEST_SYSTEM_CRAFTING_DISPLAY_SHORT, Component.literal(String.valueOf(getRequest().getMinCount())));
+            return Component.translatableEscape(RequestSystemTranslationConstants.REQUEST_SYSTEM_CRAFTING_DISPLAY_SHORT, Component.literal(String.valueOf(getRequest().getMinCount())));
         }
 
         @Override
@@ -462,28 +466,28 @@ public final class StandardRequests
                 int posInList = getPosInList(colony, view, getId());
                 if (posInList >= 0)
                 {
-                	return posInList == 0 ? ImmutableList.of(Component.translatable(AT, requester), Component.translatable(IN_PROGRESS)) : ImmutableList.of(Component.translatable(FROM, requester), Component.translatable(IN_QUEUE, posInList));
+                	return posInList == 0 ? ImmutableList.of(Component.translatableEscape(AT, requester), Component.translatableEscape(IN_PROGRESS)) : ImmutableList.of(Component.translatableEscape(FROM, requester), Component.translatableEscape(IN_QUEUE, posInList));
                 }
                 else if (getState() == RequestState.FOLLOWUP_IN_PROGRESS)
                 {
-                    return ImmutableList.of(Component.translatable(AT, requester), Component.translatable(FINISHED));
+                    return ImmutableList.of(Component.translatableEscape(AT, requester), Component.translatableEscape(FINISHED));
                 }
                 else
                 {
-                    return ImmutableList.of(Component.translatable(AT, requester), Component.translatable(MISSING_DELIVERIES));
+                    return ImmutableList.of(Component.translatableEscape(AT, requester), Component.translatableEscape(MISSING_DELIVERIES));
                 }
             }
             catch (IllegalArgumentException ex)
             {
-                return ImmutableList.of(Component.translatable(AT, requester), Component.translatable(NOT_RESOLVED));
+                return ImmutableList.of(Component.translatableEscape(AT, requester), Component.translatableEscape(NOT_RESOLVED));
             }
         }
 
         @NotNull
         @Override
-        public final ResourceLocation getDisplayIcon()
+        public final Identifier getDisplayIcon()
         {
-            return new ResourceLocation(getDisplayIconFile());
+            return Identifier.parse(getDisplayIconFile());
         }
 
         protected abstract String getDisplayIconFile();
@@ -584,7 +588,7 @@ public final class StandardRequests
             if (getRequest().getMinLevel() > EquipmentLevelConstants.TOOL_LEVEL_HAND)
             {
                 result.append(Component.literal(" "));
-                result.append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_TOOL_MINIMUM_LEVEL_PREFIX));
+                result.append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_TOOL_MINIMUM_LEVEL_PREFIX));
                 result.append(Component.literal(" "));
                 result.append(getRequest().isArmor() ? ItemStackUtils.swapArmorGrade(getRequest().getMinLevel()) : ItemStackUtils.swapToolGrade(getRequest().getMinLevel()));
             }
@@ -594,11 +598,11 @@ public final class StandardRequests
                 if (getRequest().getMinLevel() > EquipmentLevelConstants.TOOL_LEVEL_HAND)
                 {
                     result.append(Component.literal(" "));
-                    result.append(Component.translatable(TranslationConstants.COM_MINECOLONIES_GENERAL_AND));
+                    result.append(Component.translatableEscape(TranslationConstants.COM_MINECOLONIES_GENERAL_AND));
                 }
 
                 result.append(Component.literal(" "));
-                result.append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_TOOL_MAXIMUM_LEVEL_PREFIX));
+                result.append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_TOOL_MAXIMUM_LEVEL_PREFIX));
                 result.append(Component.literal(" "));
                 result.append(getRequest().isArmor() ? ItemStackUtils.swapArmorGrade(getRequest().getMaxLevel()) : ItemStackUtils.swapToolGrade(getRequest().getMaxLevel()));
             }
@@ -645,7 +649,7 @@ public final class StandardRequests
         public Component getShortDisplayString()
         {
             final MutableComponent result = Component.literal("");
-            result.append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_FOOD));
+            result.append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_FOOD));
             return result;
         }
 
@@ -656,10 +660,9 @@ public final class StandardRequests
             if (foodExamples == null)
             {
                 foodExamples = ImmutableList.copyOf(IColonyManager.getInstance()
-                                                      .getCompatibilityManager()
-                                                      .getListOfAllItems()
+                                                      .getCompatibilityManager().getFood()
                                                       .stream()
-                                                      .filter(item -> item.isEdible())
+                                                      .map(ItemStorage::getItemStack)
                                                       .collect(Collectors.toList()));
             }
 
@@ -702,7 +705,7 @@ public final class StandardRequests
         @Override
         public Component getShortDisplayString()
         {
-            return Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_SMELTABLE_ORE);
+            return Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_SMELTABLE_ORE);
         }
 
         @NotNull
@@ -751,7 +754,7 @@ public final class StandardRequests
         public Component getShortDisplayString()
         {
             final MutableComponent result = Component.literal("");
-            result.append(Component.translatable(RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE));
+            result.append(Component.translatableEscape(RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE));
             return result;
         }
 
@@ -765,7 +768,7 @@ public final class StandardRequests
                                                           .getCompatibilityManager()
                                                           .getListOfAllItems()
                                                           .stream()
-                                                          .filter(FurnaceBlockEntity::isFuel)
+                                                          .filter(s -> s.has(net.minecraft.core.component.DataComponents.COOKING_FUEL))
                                                           .collect(Collectors.toList()));
             }
 

@@ -1,11 +1,13 @@
 package com.minecolonies.core.util.citizenutils;
 
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.util.*;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.network.messages.client.BlockParticleEffectMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -13,12 +15,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,7 +43,7 @@ public class CitizenItemUtils
      */
     public static void tryPickupItemEntity(@NotNull final AbstractEntityCitizen citizen, @NotNull final ItemEntity itemEntity)
     {
-        if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide)
+        if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide())
         {
             if (itemEntity.hasPickUpDelay())
             {
@@ -53,7 +55,7 @@ public class CitizenItemUtils
 
             if (citizen.getCitizenJobHandler().getColonyJob() == null || citizen.getCitizenJobHandler().getColonyJob().pickupSuccess(compareStack))
             {
-                final ItemStack resultStack = InventoryUtils.insert(citizen.getInventoryCitizen(), itemStack);
+                final ItemStack resultStack = InventoryUtils.addItemStackToItemHandlerWithResult(citizen.getInventoryCitizen(), itemStack);
                 final int resultingStackSize = ItemStackUtils.isEmpty(resultStack) ? 0 : ItemStackUtils.getSize(resultStack);
 
                 if (ItemStackUtils.isEmpty(resultStack) || ItemStackUtils.getSize(resultStack) != ItemStackUtils.getSize(compareStack))
@@ -159,48 +161,48 @@ public class CitizenItemUtils
 
         citizen.getLookControl().setLookAt(blockPos.getX(), blockPos.getY(), blockPos.getZ(), FACING_DELTA_YAW, citizen.getMaxHeadXRot());
 
-        citizen.swing(citizen.getUsedItemHand());
+        citizen.swing(citizen.getUsedItemHand(), SwingAnimation.DEFAULT, false);
 
         final BlockState blockState = CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos);
         final Block block = blockState.getBlock();
         if (breakBlock)
         {
-            if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide)
+            if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide())
             {
-                Network.getNetwork().sendToPosition(
-                  new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), BlockParticleEffectMessage.BREAK_BLOCK),
-                  new PacketDistributor.TargetPoint(
-                    blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_SOUND_RANGE, citizen.level.dimension()));
+                new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), BlockParticleEffectMessage.BREAK_BLOCK)
+                    .sendToTargetPoint((ServerLevel) citizen.level(), null, blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_SOUND_RANGE);
             }
-            CompatibilityUtils.getWorldFromCitizen(citizen).playSound(null,
-              blockPos,
-              block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getBreakSound(),
-              SoundSource.BLOCKS,
-              (block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getVolume() + 1.0F) * 0.5F,
-              block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getPitch() * 0.8F);
+            playBreakSound(citizen, blockPos, blockState);
             WorldUtil.removeBlock(CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, false);
 
             damageItemInHand(citizen, citizen.getUsedItemHand(), 1);
         }
         else
         {
-            if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide)
+            if (!CompatibilityUtils.getWorldFromCitizen(citizen).isClientSide())
             {
                 final BlockPos vector = blockPos.subtract(citizen.blockPosition());
                 final Direction facing = BlockPosUtil.directionFromDelta(vector.getX(), vector.getY(), vector.getZ()).getOpposite();
 
-                Network.getNetwork().sendToPosition(
-                  new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), facing.ordinal()),
-                  new PacketDistributor.TargetPoint(blockPos.getX(),
-                    blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_PARTICLE_RANGE, citizen.level.dimension()));
+                new BlockParticleEffectMessage(blockPos, CompatibilityUtils.getWorldFromCitizen(citizen).getBlockState(blockPos), facing.ordinal())
+                    .sendToTargetPoint((ServerLevel) citizen.level(), null, blockPos.getX(), blockPos.getY(), blockPos.getZ(), BLOCK_BREAK_PARTICLE_RANGE);
             }
-            CompatibilityUtils.getWorldFromCitizen(citizen).playSound(null,
-              blockPos,
-              block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getHitSound(),
-              SoundSource.BLOCKS,
-              (block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getVolume() + 1.0F) * 0.125F,
-              block.getSoundType(blockState, CompatibilityUtils.getWorldFromCitizen(citizen), blockPos, citizen).getPitch() * 0.5F);
+            playBreakSound(citizen, blockPos, blockState);
         }
+    }
+
+    /**
+     * Plays the break sound of a block for everyone near it.
+     *
+     * @param citizen    the citizen hitting the block.
+     * @param blockPos   the position of the block.
+     * @param blockState the state of the block.
+     */
+    private static void playBreakSound(@NotNull final AbstractEntityCitizen citizen, @NotNull final BlockPos blockPos, @NotNull final BlockState blockState)
+    {
+        final Level world = CompatibilityUtils.getWorldFromCitizen(citizen);
+        final BlockSoundSet sounds = blockState.getSounds(world);
+        sounds.breakSound().ifPresent(sound -> world.playSound(null, blockPos, sound, SoundSource.BLOCKS, sounds.volume(), sounds.pitch()));
     }
 
     /**
@@ -233,7 +235,7 @@ public class CitizenItemUtils
         //check if tool breaks
         if (citizen.getCitizenData()
               .getInventory()
-              .damageInventoryItem(citizen.getCitizenData().getInventory().getHeldItemSlot(hand), damage, citizen, item -> item.broadcastBreakEvent(hand)))
+              .damageInventoryItem(citizen.getCitizenData().getInventory().getHeldItemSlot(hand), damage, citizen, item -> {}))
         {
             if (hand == InteractionHand.MAIN_HAND)
             {
@@ -287,7 +289,7 @@ public class CitizenItemUtils
      */
     public static ItemEntity entityDropItem(@NotNull final AbstractEntityCitizen citizen, @NotNull final ItemStack itemstack)
     {
-        return citizen.spawnAtLocation(itemstack, 0.0F);
+        return citizen.level() instanceof ServerLevel serverLevel ? citizen.spawnAtLocation(serverLevel, itemstack, 0.0F) : null;
     }
 
     /**
@@ -310,15 +312,16 @@ public class CitizenItemUtils
         }
 
         final int armorDmg = Math.max(1, (int) (damage / 4));
-        for (int i = 0; i < 4; i++)
+        for (EquipmentSlot equipmentSlot : EquipmentSlot.values())
         {
-            final EquipmentSlot equipmentSlot = EquipmentSlot.byTypeAndIndex(EquipmentSlot.Type.ARMOR, i);
-            final ItemStack equipment = citizen.getInventoryCitizen().getArmorInSlot(equipmentSlot);
-            equipment.hurtAndBreak(armorDmg, citizen, (s) -> {
-                s.broadcastBreakEvent(equipmentSlot);
-                citizen.onArmorRemove(equipment, equipmentSlot);
-                citizen.getInventoryCitizen().markDirty();
-            });
+            if (equipmentSlot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR)
+            {
+                final ItemStack equipment = citizen.getInventoryCitizen().getArmorInSlot(equipmentSlot);
+                equipment.hurtAndBreak(armorDmg, (ServerLevel) citizen.level(), null, (s) -> {
+                    citizen.onArmorRemove(equipment, equipmentSlot);
+                    citizen.getInventoryCitizen().markDirty();
+                });
+            }
         }
     }
 
@@ -343,7 +346,7 @@ public class CitizenItemUtils
                 tool = citizen.getInventoryCitizen().getHeldItem(equipmentSlot == EquipmentSlot.MAINHAND ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
             }
 
-            if (!ItemStackUtils.isEmpty(tool) && tool.isDamaged() && tool.isEnchanted() && EnchantmentHelper.getEnchantments(tool).containsKey(Enchantments.MENDING))
+            if (!ItemStackUtils.isEmpty(tool) && tool.isDamaged() && tool.isEnchanted() && EnchantmentHelper.getItemEnchantmentLevel(Utils.getRegistryValue(Enchantments.MENDING, citizen.level()), tool) > 0)
             {
                 //2 xp to heal 1 dmg
                 final double dmgHealed = Math.min(localXp / 2, tool.getDamageValue());

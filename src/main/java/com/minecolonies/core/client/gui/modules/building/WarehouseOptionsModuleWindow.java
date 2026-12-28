@@ -8,7 +8,6 @@ import com.ldtteam.blockui.controls.Text;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.WarehouseOptionsModuleView;
 import com.minecolonies.core.colony.buildings.utils.BuildingBuilderResource;
@@ -20,12 +19,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.LABEL_X_OF_Z;
 import static com.minecolonies.api.util.constant.TranslationConstants.WAREHOUSE_SORTED;
@@ -58,7 +56,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
      */
     public WarehouseOptionsModuleWindow(final WarehouseOptionsModuleView module)
     {
-        super(module, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutwarehouseoptions.xml"));
+        super(module, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutwarehouseoptions.xml"));
         registerButton(RESOURCE_ADD, this::transferItems);
         registerButton(SORT_WAREHOUSE_BUTTON, this::sortWarehouse);
     }
@@ -70,8 +68,8 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
         {
             final ButtonImage sortButton = findPaneOfTypeByID(SORT_WAREHOUSE_BUTTON, ButtonImage.class);
             PaneBuilders.tooltipBuilder()
-                .append(Component.translatable("com.minecolonies.coremod.gui.warehouse.sort.disabled.1", BUILDING_LEVEL_FOR_SORTING))
-                .appendNL(Component.translatable("com.minecolonies.coremod.gui.warehouse.sort.disabled.2", BUILDING_LEVEL_FOR_SORTING))
+                .append(Component.translatableEscape("com.minecolonies.coremod.gui.warehouse.sort.disabled.1", BUILDING_LEVEL_FOR_SORTING))
+                .appendNL(Component.translatableEscape("com.minecolonies.coremod.gui.warehouse.sort.disabled.2", BUILDING_LEVEL_FOR_SORTING))
                 .hoverPane(sortButton)
                 .build();
             sortButton.disable();
@@ -81,7 +79,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
 
         updateResourcePane();
         //Make sure we have a fresh view
-        Network.getNetwork().sendToServer(new MarkBuildingDirtyMessage(this.buildingView));
+        new MarkBuildingDirtyMessage(this.buildingView).sendToServer();
     }
 
     /**
@@ -100,7 +98,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
         }
         else
         {
-            amountToSet = InventoryUtils.getItemCount(new PlayerMainInvWrapper(inventory), resource.getItem());
+            amountToSet = InventoryUtils.getItemCountInItemHandler(new InvWrapper(inventory), resource.getItem());
         }
         resource.setPlayerAmount(amountToSet);
 
@@ -116,7 +114,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
             availability = BuildingBuilderResource.RessourceAvailability.NOT_NEEDED;
         }
 
-        findPaneOfTypeByID(UPGRADE_PROGRESS_LABEL, Text.class).setText(Component.translatable(LABEL_X_OF_Z,
+        findPaneOfTypeByID(UPGRADE_PROGRESS_LABEL, Text.class).setText(Component.translatableEscape(LABEL_X_OF_Z,
             moduleView.getStorageUpgradeLevel(),
             BuildingWareHouse.MAX_STORAGE_UPGRADE));
 
@@ -153,8 +151,8 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
                     neededLabel.hide();
                     addButton.setText(Component.literal("X").setStyle(Style.EMPTY.withColor(ChatFormatting.DARK_RED)));
                     PaneBuilders.tooltipBuilder()
-                        .append(Component.translatable("com.minecolonies.coremod.gui.warehouse.upgrade.disabled.1", buildingView.getBuildingMaxLevel()))
-                        .appendNL(Component.translatable("com.minecolonies.coremod.gui.warehouse.upgrade.disabled.2", buildingView.getBuildingMaxLevel()))
+                        .append(Component.translatableEscape("com.minecolonies.coremod.gui.warehouse.upgrade.disabled.1", buildingView.getBuildingMaxLevel()))
+                        .appendNL(Component.translatableEscape("com.minecolonies.coremod.gui.warehouse.upgrade.disabled.2", buildingView.getBuildingMaxLevel()))
                         .hoverPane(addButton)
                         .build();
                 }
@@ -177,8 +175,8 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
 
         if(buildingView.getBuildingLevel() >= buildingView.getBuildingMaxLevel())
         {
-            final ItemStack resourceStackOfOne = new ItemStack(resource.getItem(), 1);
-            resourceStackOfOne.setTag(resource.getItemStack().getTag());
+            final ItemStack resourceStackOfOne = resource.getItemStack().copy();
+            resourceStackOfOne.setCount(1);
             findPaneOfTypeByID(RESOURCE_ICON, ItemIcon.class).setItem(resourceStackOfOne);
         }
     }
@@ -188,7 +186,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
      */
     private void transferItems()
     {
-        Network.getNetwork().sendToServer(new UpgradeWarehouseMessage(this.buildingView));
+        new UpgradeWarehouseMessage(this.buildingView).sendToServer();
         moduleView.incrementStorageUpgrade();
         lockUpgrade = true;
         this.updateResourcePane();
@@ -201,7 +199,7 @@ public class WarehouseOptionsModuleWindow extends AbstractModuleWindow<Warehouse
     {
         if (buildingView.getBuildingLevel() >= BUILDING_LEVEL_FOR_SORTING)
         {
-            Network.getNetwork().sendToServer(new SortBuildingMessage(this.buildingView));
+            new SortBuildingMessage(this.buildingView).sendToServer();
             MessageUtils.format(WAREHOUSE_SORTED).sendTo(Minecraft.getInstance().player);
         }
     }

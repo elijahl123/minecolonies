@@ -1,7 +1,6 @@
 package com.minecolonies.core.entity.pathfinding.pathresults;
 
 import com.minecolonies.api.util.Log;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.debug.messages.DebugOutputMessage;
 import com.minecolonies.core.entity.pathfinding.PathFindingStatus;
 import com.minecolonies.core.entity.pathfinding.PathfindingUtils;
@@ -298,7 +297,7 @@ public class PathResult<T extends AbstractPathJob>
 
                 for (final ServerPlayer player : watchers)
                 {
-                    Network.getNetwork().sendToPlayer(new DebugOutputMessage(debugInfo, false), player);
+                    new DebugOutputMessage(debugInfo, false).sendToPlayer(player);
                 }
             }
         }

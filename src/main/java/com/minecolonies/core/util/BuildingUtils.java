@@ -1,31 +1,24 @@
 package com.minecolonies.core.util;
 
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
-import com.ldtteam.structurize.blueprints.v1.Blueprint;
-import com.ldtteam.structurize.storage.StructurePacks;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
-import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.HiringMode;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.ICommonBuilding;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
+import com.minecolonies.api.util.IItemHandlerCapProvider;
 import com.minecolonies.api.util.InventoryUtils;
-import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.DirectionalBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.stringtemplate.v4.compiler.STParser.region_return;
 
 import java.util.ArrayList;
 import java.util.Set;
@@ -42,6 +35,27 @@ public final class BuildingUtils
         /*
          * Intentionally left empty.
          */
+    }
+
+    /**
+     * Get the hut from the inventory.
+     *
+     * @param inventory the inventory to search.
+     * @param hut       the hut to fetch.
+     * @return the stack or if not found empty.
+     */
+    public static ItemStack getItemStackForHutFromInventory(final Inventory inventory, final String hut)
+    {
+        final int slot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(IItemHandlerCapProvider.wrap(inventory.player, false),
+          item -> item.getItem() instanceof BlockItem && ((BlockItem) item.getItem()).getBlock() instanceof AbstractBlockHut && BuiltInRegistries.BLOCK.getKey(((BlockItem) item.getItem()).getBlock())
+                  .getPath()
+                  .endsWith(hut));
+
+        if (slot != -1)
+        {
+            return inventory.getItem(slot);
+        }
+        return ItemStack.EMPTY;
     }
 
     /**
@@ -92,82 +106,6 @@ public final class BuildingUtils
         return building.canAssignCitizens()
                 && (hiringMode == HiringMode.DEFAULT && building.getColony().getSettings().getSetting(BuildingTownHall.AUTO_HIRING_MODE).getValue() || hiringMode == HiringMode.AUTO)
                 && (job == null || getAllowedJobs(building.getColony().getWorld(), building.getPosition()).test(job));
-    }
-
-    /**
-     * Reports the clockwise rotations for a hut or decoration relative to its original blueprint.
-     * @param world the world.
-     * @param pos   the anchor pos.
-     * @return the number of rotations, or -1 if unable to calculate.
-     */
-    public static int getRotationFromBlueprint(@NotNull final Level world, @NotNull final BlockPos pos)
-    {
-        if (!WorldUtil.isBlockLoaded(world, pos))
-        {
-            return -1;
-        }
-
-        try
-        {
-            if (world.getBlockEntity(pos) instanceof final IBlueprintDataProviderBE blueprintDataProvider)
-            {
-                final String pack = blueprintDataProvider.getPackName();
-                final String path = blueprintDataProvider.getBlueprintPath();
-
-                Blueprint blueprint = StructurePacks.getBlueprint(pack, path, true);
-                if (blueprint == null && path.endsWith("0.blueprint"))
-                {
-                    blueprint = StructurePacks.getBlueprint(pack, path.replace("0.blueprint", "1.blueprint"), true);
-                }
-                if (blueprint != null)
-                {
-                    final BlockState worldState = world.getBlockState(pos);
-                    final BlockState structureState = blueprint.getBlockInfoAsMap().get(blueprint.getPrimaryBlockOffset()).getState();
-                    if (structureState != null)
-                    {
-                        final int structureRotation = getRotationFromBlock(structureState);
-                        final int worldRotation = getRotationFromBlock(worldState);
-
-                        if (structureRotation == -1 || worldRotation == -1)
-                        {
-                            Log.getLogger().error(String.format("Schematic %s doesn't have a correct Primary Offset", path));
-                            return -1;
-                        }
-
-                        return (4 + worldRotation - structureRotation) % 4;
-                    }
-                }
-
-                Log.getLogger().error(String.format("Failed to get rotation of building at pos: %s with path: %s", pos.toShortString(), path));
-            }
-            else
-            {
-                Log.getLogger().error(String.format("Failed to get rotation of building at pos: %s", pos.toShortString()));
-            }
-        }
-        catch (Exception e)
-        {
-            Log.getLogger().error(String.format("Failed to get rotation of building at pos: %s", pos.toShortString()), e);
-        }
-        return -1;
-    }
-
-    /**
-     * Reports the clockwise rotations for a hut or decoration block.
-     * @param blockState the hut or decoration block.
-     * @return the number of rotations, or -1 if an unexpected block type.
-     */
-    public static int getRotationFromBlock(@NotNull final BlockState blockState)
-    {
-        if (blockState.getBlock() instanceof AbstractBlockHut<?>)
-        {
-            return blockState.getValue(AbstractBlockHut.FACING).get2DDataValue();
-        }
-        else if (blockState.getBlock() instanceof DirectionalBlock)
-        {
-            return blockState.getValue(DirectionalBlock.FACING).get2DDataValue();
-        }
-        return -1;
     }
 
     /**

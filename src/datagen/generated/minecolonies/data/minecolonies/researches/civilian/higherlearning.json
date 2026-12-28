@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:book",
-      "quantity": 3
+      "count": 3,
+      "item": "minecraft:book"
     }
   ],
   "effects": [

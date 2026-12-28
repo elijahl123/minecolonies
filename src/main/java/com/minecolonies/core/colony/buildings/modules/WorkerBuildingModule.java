@@ -12,18 +12,18 @@ import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.colony.requestsystem.resolver.IRequestResolver;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.entity.citizen.Skill;
-import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.TypeConstants;
 import com.minecolonies.core.colony.requestsystem.resolvers.BuildingRequestResolver;
 import com.minecolonies.core.colony.requestsystem.resolvers.PrivateWorkerCraftingProductionResolver;
 import com.minecolonies.core.colony.requestsystem.resolvers.PrivateWorkerCraftingRequestResolver;
 import com.minecolonies.core.util.BuildingUtils;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -37,7 +37,7 @@ import static com.minecolonies.api.util.constant.NbtTagConstants.*;
  * The worker module for citizen where they are assigned to if they work at it.
  */
 public class WorkerBuildingModule extends AbstractAssignedCitizenModule
-    implements IAssignsJob, IBuildingEventsModule, ITickingModule, IPersistentModule, IBuildingWorkerModule, ICreatesResolversModule
+  implements IAssignsJob, IBuildingEventsModule, ITickingModule, IPersistentModule, IBuildingWorkerModule, ICreatesResolversModule
 {
     /**
      * Module specific skills.
@@ -63,14 +63,14 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     /**
      * Research requirement, default to null.
      */
-    private ResourceLocation researchRequirement = null;
+    private Identifier researchRequirement = null;
 
     public WorkerBuildingModule(
-        final JobEntry entry,
-        final Skill primary,
-        final Skill secondary,
-        final boolean canWorkingDuringRain,
-        final Function<IBuilding, Integer> sizeLimit)
+      final JobEntry entry,
+      final Skill primary,
+      final Skill secondary,
+      final boolean canWorkingDuringRain,
+      final Function<IBuilding, Integer> sizeLimit)
     {
         this.jobEntry = entry;
         this.primary = primary;
@@ -85,7 +85,7 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
         final Skill secondary,
         final boolean canWorkingDuringRain,
         final Function<IBuilding, Integer> sizeLimit,
-        final ResourceLocation researchRequirement)
+        final Identifier researchRequirement)
     {
         this.jobEntry = entry;
         this.primary = primary;
@@ -94,6 +94,7 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
         this.sizeLimit = sizeLimit;
         this.researchRequirement = researchRequirement;
     }
+
 
     @Override
     public boolean assignCitizen(final ICitizenData citizen)
@@ -104,19 +105,13 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
         }
 
         IJob job = citizen.getJob();
-        if (job != null && job.getWorkModule() == null)
+        if (job == null)
         {
-            // Assign to an existing job on load
-            if (job.assignTo(this))
-            {
-                return super.assignCitizen(citizen);
-            }
+            job = createJob(citizen);
         }
 
-        job = createJob(citizen);
         if (!job.assignTo(this))
         {
-            Log.getLogger().error("Module: {} produced Job is not compatible with the module itself!", this);
             return false;
         }
 
@@ -124,15 +119,15 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
         if (compound.contains(TAG_WORKER))
         {
-            final ListTag workersTagList = compound.getList(TAG_WORKER, Tag.TAG_COMPOUND);
+            final ListTag workersTagList = compound.getListOrEmpty(TAG_WORKER);
             for (int i = 0; i < workersTagList.size(); ++i)
             {
-                final ICitizenData data = building.getColony().getCitizenManager().getCivilian(workersTagList.getCompound(i).getInt(TAG_WORKER_ID));
+                final ICitizenData data = building.getColony().getCitizenManager().getCivilian(workersTagList.getCompoundOrEmpty(i).getIntOr(TAG_WORKER_ID, 0));
                 if (data != null && data.getJob() != null && data.getJob().getJobRegistryEntry() == jobEntry)
                 {
                     assignCitizen(data);
@@ -141,8 +136,8 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
         }
         else if (compound.contains(getModuleSerializationIdentifier()))
         {
-            final CompoundTag jobCompound = compound.getCompound(jobEntry.getKey().toString());
-            final int[] residentIds = jobCompound.getIntArray(TAG_WORKING_RESIDENTS);
+            final CompoundTag jobCompound = compound.getCompoundOrEmpty(jobEntry.getKey().toString());
+            final int[] residentIds = jobCompound.getIntArray(TAG_WORKING_RESIDENTS).orElseGet(() -> new int[0]);
             for (final int citizenId : residentIds)
             {
                 final ICitizenData citizen = building.getColony().getCitizenManager().getCivilian(citizenId);
@@ -154,7 +149,7 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
         }
         else
         {
-            final int[] residentIds = compound.getIntArray(TAG_WORKING_RESIDENTS);
+            final int[] residentIds = compound.getIntArray(TAG_WORKING_RESIDENTS).orElseGet(() -> new int[0]);
             for (final int citizenId : residentIds)
             {
                 final ICitizenData citizen = building.getColony().getCitizenManager().getCivilian(citizenId);
@@ -170,8 +165,7 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     public void onColonyTick(@NotNull final IColony colony)
     {
         // If we have no active worker, grab one from the Colony
-        if (!isFull() && BuildingUtils.canAutoHire(building, getHiringMode(), getJobEntry()) && (researchRequirement == null
-            || colony.getResearchManager().getResearchEffects().getEffectStrength(researchRequirement) > 0))
+        if (!isFull() && BuildingUtils.canAutoHire(building, getHiringMode(), getJobEntry()) && (researchRequirement == null || colony.getResearchManager().getResearchEffects().getEffectStrength(researchRequirement) > 0))
         {
             final ICitizenData joblessCitizen = colony.getCitizenManager().getJoblessCitizen();
             if (joblessCitizen != null)
@@ -182,9 +176,9 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
-        super.serializeNBT(compound);
+        super.serializeNBT(provider, compound);
         if (!assignedCitizen.isEmpty())
         {
             final int[] residentIds = new int[assignedCitizen.size()];
@@ -197,16 +191,16 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         super.serializeToView(buf);
-        buf.writeRegistryId(IMinecoloniesAPI.getInstance().getJobRegistry(), jobEntry);
+        buf.writeById(IMinecoloniesAPI.getInstance().getJobRegistry()::getIdOrThrow, jobEntry);
         buf.writeInt(getPrimarySkill().ordinal());
         buf.writeInt(getSecondarySkill().ordinal());
         buf.writeBoolean(researchRequirement != null);
         if (researchRequirement != null)
         {
-            buf.writeResourceLocation(researchRequirement);
+            buf.writeIdentifier(researchRequirement);
         }
     }
 
@@ -256,7 +250,7 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
      */
     public String getJobDisplayName()
     {
-        return Component.translatable(jobEntry.getTranslationKey()).getString();
+        return Component.translatableEscape(jobEntry.getTranslationKey()).getString();
     }
 
     @NotNull
@@ -291,11 +285,11 @@ public class WorkerBuildingModule extends AbstractAssignedCitizenModule
     {
         final ImmutableList.Builder<IRequestResolver<?>> builder = ImmutableList.builder();
         builder.add(new BuildingRequestResolver(building.getRequester().getLocation(), building.getColony().getRequestManager()
-                .getFactoryController().getNewInstance(TypeConstants.ITOKEN)),
-            new PrivateWorkerCraftingRequestResolver(building.getRequester().getLocation(), building.getColony().getRequestManager()
-                .getFactoryController().getNewInstance(TypeConstants.ITOKEN), jobEntry),
-            new PrivateWorkerCraftingProductionResolver(building.getRequester().getLocation(), building.getColony().getRequestManager()
-                .getFactoryController().getNewInstance(TypeConstants.ITOKEN), jobEntry));
+            .getFactoryController().getNewInstance(TypeConstants.ITOKEN)),
+          new PrivateWorkerCraftingRequestResolver(building.getRequester().getLocation(), building.getColony().getRequestManager()
+            .getFactoryController().getNewInstance(TypeConstants.ITOKEN), jobEntry),
+          new PrivateWorkerCraftingProductionResolver(building.getRequester().getLocation(), building.getColony().getRequestManager()
+            .getFactoryController().getNewInstance(TypeConstants.ITOKEN), jobEntry));
         return builder.build();
     }
 

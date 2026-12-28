@@ -35,7 +35,7 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import com.ldtteam.shim.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -121,11 +121,6 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     private long finishTime = Long.MAX_VALUE;
 
     /**
-     * The time at which the path follow started
-     */
-    private long startTime = 0;
-
-    /**
      * The last path index used for wanted position calculations
      */
     private int lastWantedPathIndex = -1;
@@ -152,7 +147,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     {
         super(entity, world);
 
-        entity.moveControl = new MovementHandler(entity);
+        ((com.minecolonies.fabric.mixin.entity.MobAccessor) entity).minecolonies$setMoveControl(new MovementHandler(entity));
         this.nodeEvaluator = new WalkNodeEvaluator();
         this.nodeEvaluator.setCanPassDoors(true);
         getPathingOptions().setEnterDoors(true);
@@ -231,7 +226,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     protected PathResult<PathJobRandomPos> walkToRandomPos(
         final int range,
         final double speedFactor,
-        final net.minecraft.util.Tuple<BlockPos, BlockPos> corners)
+        final com.minecolonies.api.util.Tuple<BlockPos, BlockPos> corners)
     {
         return walkToRandomPos(range, speedFactor, corners, false);
     }
@@ -240,7 +235,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     protected PathResult<PathJobRandomPos> walkToRandomPos(
         final int range,
         final double speedFactor,
-        final net.minecraft.util.Tuple<BlockPos, BlockPos> corners, final boolean preferInside)
+        final com.minecolonies.api.util.Tuple<BlockPos, BlockPos> corners, final boolean preferInside)
     {
         @NotNull final BlockPos start = PathfindingUtils.prepareStart(ourEntity);
 
@@ -269,7 +264,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
         final double speedFactor,
         final boolean safeDestination)
     {
-        PathJobMoveCloseToXNearY pathJob = new PathJobMoveCloseToXNearY(ourEntity.level, desiredPosition, nearbyPosition, 1, ourEntity);
+        PathJobMoveCloseToXNearY pathJob = new PathJobMoveCloseToXNearY(ourEntity.level(), desiredPosition, nearbyPosition, 1, ourEntity);
         return setPathJob(pathJob, desiredPosition, speedFactor, safeDestination);
     }
 
@@ -325,11 +320,11 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
                     if (ourEntity instanceof AbstractEntityCitizen citizen)
                     {
                         final BlockPos tpPos = citizen.getCitizenData().getHomePosition();
-                        ourEntity.moveTo(tpPos.getX(), tpPos.getY(), tpPos.getZ());
+                        ourEntity.snapTo(tpPos.getX(), tpPos.getY(), tpPos.getZ());
                         return null;
                     }
 
-                    ourEntity.moveTo(dest.getX(), dest.getY(), dest.getZ());
+                    ourEntity.snapTo(dest.getX(), dest.getY(), dest.getZ());
                 }
 
                 pauseTicks = 20 * 300;
@@ -425,7 +420,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
                 pathResult.setStatus(PathFindingStatus.COMPLETE);
 
                 // Cleanup pathresult if the entity forgot about it
-                if (ourEntity.level.getGameTime() - finishTime > TICKS_SECOND * 20 + pauseTickBackupAmount)
+                if (ourEntity.level().getGameTime() - finishTime > TICKS_SECOND * 20 + pauseTickBackupAmount)
                 {
                     pathResult = null;
                 }
@@ -485,7 +480,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
                 lastWantedPathIndex = path.getNextNodeIndex();
                 Vec3 vector3d2 = path.getNextEntityPos(mob);
                 tempPos.set(Mth.floor(vector3d2.x), Mth.floor(vector3d2.y), Mth.floor(vector3d2.z));
-                if (wantedPosition.empty() || ChunkPos.asLong(tempPos) == mob.chunkPosition().toLong() || WorldUtil.isEntityBlockLoaded(level, tempPos))
+                if (wantedPosition.empty() || ChunkPos.pack(tempPos) == mob.chunkPosition().pack() || WorldUtil.isEntityBlockLoaded(level, tempPos))
                 {
                     wantedPosition.set(vector3d2.x,
                         getSmartGroundY(this.level, tempPos, vector3d2.y),
@@ -577,7 +572,10 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     @Override
     protected PathFinder createPathFinder(final int p_179679_1_)
     {
-        return null;
+        // FABRIC-PORT: 26.x PathNavigation's constructor configures the returned finder, so it must not be null. MineColonies never
+        // paths through it (all paths come from its own PathJobs); this is the vanilla ground finder, replaced by the constructor's own
+        // WalkNodeEvaluator setup afterwards.
+        return super.createPathFinder(p_179679_1_);
     }
 
     @Override
@@ -736,7 +734,6 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
         moveTo(pathResult.getPath(), getSpeedFactor());
         if (path != null)
         {
-            startTime = mob.level().getGameTime();
             isTracking = PathfindingUtils.trackingMap.containsValue(ourEntity.getUUID());
             updateNodeReferences();
         }
@@ -754,9 +751,9 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
             return false;
         }
 
-        if (ourEntity.vehicle != null)
+        if (ourEntity.getVehicle() != null)
         {
-            final Entity entity = ourEntity.vehicle;
+            final Entity entity = ourEntity.getVehicle();
             ourEntity.stopRiding();
             if (!(entity instanceof ICitizenJobMount))
             {
@@ -946,21 +943,21 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
             {
                 final BlockState blockstate = level.getBlockState(tempPos);
                 RailShape railshape = blockstate.getBlock() instanceof BaseRailBlock
-                    ? ((BaseRailBlock) blockstate.getBlock()).getRailDirection(blockstate, level, tempPos, null)
+                    ? blockstate.getValue(((BaseRailBlock) blockstate.getBlock()).getShapeProperty())
                     : RailShape.NORTH_SOUTH;
                 double yOffset = 0.0D;
-                if (railshape.isAscending())
+                if (railshape.isSlope())
                 {
                     yOffset = 0.5D;
                 }
 
-                if (mob.vehicle instanceof MinecoloniesMinecart)
+                if (mob.getVehicle() instanceof final MinecoloniesMinecart ourMinecart)
                 {
-                    ((MinecoloniesMinecart) mob.vehicle).setHurtDir(1);
+                    ourMinecart.setHurtDir(1);
                 }
                 else
                 {
-                    MinecoloniesMinecart minecart = ModEntities.MINECART.create(level);
+                    MinecoloniesMinecart minecart = ModEntities.MINECART.create(level, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
                     final double x = pEx.x + 0.5D;
                     final double y = pEx.y + 0.625D + yOffset;
                     final double z = pEx.z + 0.5D;
@@ -973,7 +970,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
 
                     level.addFreshEntity(minecart);
                     minecart.setHurtDir(1);
-                    mob.startRiding(minecart, true);
+                    mob.startRiding(minecart, true, true);
                 }
                 spawnedPos = tempPos.immutable();
             }
@@ -983,27 +980,27 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
             spawnedPos = BlockPos.ZERO;
         }
 
-        if (mob.vehicle instanceof MinecoloniesMinecart && pExNext != null)
+        if (mob.getVehicle() instanceof MinecoloniesMinecart && pExNext != null)
         {
-            final Vec3 motion = mob.vehicle.getDeltaMovement();
+            final Vec3 motion = mob.getVehicle().getDeltaMovement();
             double forward;
             switch (BlockPosUtil.directionFromDelta(pExNext.x - pEx.x, 0, pExNext.z - pEx.z).getOpposite())
             {
                 case EAST:
                     forward = Math.min(Math.max(motion.x() - 1 * 0.01D, -1), 0);
-                    mob.vehicle.setDeltaMovement(motion.add(forward == -1 ? -1 : -0.01D, 0.0D, 0.0D));
+                    mob.getVehicle().setDeltaMovement(motion.add(forward == -1 ? -1 : -0.01D, 0.0D, 0.0D));
                     break;
                 case WEST:
                     forward = Math.max(Math.min(motion.x() + 0.01D, 1), 0);
-                    mob.vehicle.setDeltaMovement(motion.add(forward == 1 ? 1 : 0.01D, 0.0D, 0.0D));
+                    mob.getVehicle().setDeltaMovement(motion.add(forward == 1 ? 1 : 0.01D, 0.0D, 0.0D));
                     break;
                 case NORTH:
                     forward = Math.max(Math.min(motion.z() + 0.01D, 1), 0);
-                    mob.vehicle.setDeltaMovement(motion.add(0.0D, 0.0D, forward == 1 ? 1 : 0.01D));
+                    mob.getVehicle().setDeltaMovement(motion.add(0.0D, 0.0D, forward == 1 ? 1 : 0.01D));
                     break;
                 case SOUTH:
                     forward = Math.min(Math.max(motion.z() - 1 * 0.01D, -1), 0);
-                    mob.vehicle.setDeltaMovement(motion.add(0.0D, 0.0D, forward == -1 ? -1 : -0.01D));
+                    mob.getVehicle().setDeltaMovement(motion.add(0.0D, 0.0D, forward == -1 ? -1 : -0.01D));
                     break;
 
                 case DOWN:
@@ -1046,9 +1043,9 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
                 return;
             }
 
-            if (!pEx.isOnRails() && ourEntity.vehicle != null && !(ourEntity.vehicle instanceof ICitizenJobMount))
+            if (!pEx.isOnRails() && ourEntity.getVehicle() != null && !(ourEntity.getVehicle() instanceof ICitizenJobMount))
             {
-                final Entity entity = ourEntity.vehicle;
+                final Entity entity = ourEntity.getVehicle();
                 ourEntity.stopRiding();
                 entity.remove(Entity.RemovalReason.DISCARDED);
             }
@@ -1117,7 +1114,7 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
      */
     private void onPathFinish()
     {
-        finishTime = ourEntity.level.getGameTime();
+        finishTime = ourEntity.level().getGameTime();
         super.stop();
     }
 
@@ -1389,19 +1386,5 @@ public class MinecoloniesAdvancedPathNavigate extends AbstractAdvancedPathNaviga
     private PathPointExtended nextNode()
     {
         return next;
-    }
-
-    /**
-     * Returns the time delta in ticks since path follow start.
-     * @return
-     */
-    public long getTicksSinceStartPathFollow()
-    {
-        if (startTime == 0 || path == null || isDone())
-        {
-            return 0;
-        }
-
-        return mob.level().getGameTime() - startTime;
     }
 }

@@ -113,7 +113,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(NO_FREE_FIELDS), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(NO_FREE_FIELDS), ChatPriority.BLOCKING));
             }
             worker.getCitizenData().setJobStatus(JobStatus.STUCK);
             return IDLE;
@@ -121,7 +121,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
 
         // Get the next field to work on, if any.
         final IBuildingExtension lastField = module.getCurrentExtension();
-        final IBuildingExtension fieldToWork = module.getExtensionToWorkOn();
+        final IBuildingExtension fieldToWork = module.getBuildingExtensionToWorkOn();
         if (fieldToWork != null)
         {
             // If we suddenly have to work on a new field, always reset the working position.
@@ -310,13 +310,13 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
                 return ActionHandlerResult.NEEDS_ITEM;
             }
 
-            final int slot = InventoryUtils.getMatchingSlot(worker.getItemHandlerCitizen(), currentStack.getItem());
+            final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(worker.getItemHandlerCitizen(), currentStack.getItem());
             CitizenItemUtils.setMainHeldItem(worker, slot);
 
             BlockState blockState = planterModule.getPlantingBlockState(world, activeModuleResult.getWorkingPosition(), BlockUtils.getBlockStateFromStack(currentStack));
             if (world.setBlockAndUpdate(activeModuleResult.getActionPosition(), blockState))
             {
-                InventoryUtils.extract(worker.getItemHandlerCitizen(), currentStack, 1);
+                InventoryUtils.reduceStackInItemHandler(worker.getItemHandlerCitizen(), currentStack);
                 CitizenItemUtils.removeHeldItem(worker);
                 return ActionHandlerResult.FINISHED;
             }
@@ -347,7 +347,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
             }
 
             final int boneMealSlot =
-              InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> planterModule.getValidBonemeal().contains(stack.getItem()));
+              InventoryUtils.findFirstSlotInItemHandlerWith(worker.getInventoryCitizen(), stack -> planterModule.getValidBonemeal().contains(stack.getItem()));
             final ItemStack stackInSlot = worker.getInventoryCitizen().getStackInSlot(boneMealSlot);
             planterModule.applyBonemeal(worker, activeModuleResult.getActionPosition(), stackInSlot, getFakePlayer());
         }
@@ -393,7 +393,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     private boolean checkIfItemsUnavailable(final IConcreteDeliverable deliverable)
     {
         final int invCount =
-          InventoryUtils.getItemCount(worker.getInventoryCitizen(), deliverable::matches);
+          InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(), deliverable::matches);
         if (invCount >= deliverable.getMinimumCount())
         {
             return false;
@@ -427,7 +427,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     @Override
     public IAIState getStateAfterPickUp()
     {
-        if (currentDeliverable != null && !InventoryUtils.hasItem(worker.getInventoryCitizen(), currentDeliverable.getResult().getItem())
+        if (currentDeliverable != null && !InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), currentDeliverable.getResult().getItem())
               && building.getOpenRequestsOfTypeFiltered(worker.getCitizenData(), TypeConstants.DELIVERABLE,
           (IRequest<? extends IDeliverable> r) -> currentDeliverable.getRequestedItems().stream().anyMatch(r.getRequest()::matches)).isEmpty()
               && building.getCompletedRequestsOfTypeFiltered(worker.getCitizenData(), TypeConstants.DELIVERABLE,
@@ -473,7 +473,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     @Override
     public boolean canGoIdle()
     {
-        if (building.getModule(PLANTATION_FIELDS).getExtensionToWorkOn() == null)
+        if (building.getModule(PLANTATION_FIELDS).getBuildingExtensionToWorkOn() == null)
         {
             return !super.hasWorkToDo();
         }

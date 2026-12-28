@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:diamond_horse_armor",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:diamond_horse_armor"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:netherite_ingot",
-      "quantity": 5
+      "count": 5,
+      "item": "minecraft:netherite_ingot"
     }
   ],
   "effects": [

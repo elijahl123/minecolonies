@@ -9,18 +9,22 @@ import com.minecolonies.api.crafting.registry.CraftingType;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.core.colony.buildings.modules.AnimalHerdingModule;
-
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistrySetBuilder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +33,25 @@ import java.util.Map;
  */
 public final class RecipeAnalyzer
 {
+    /**
+     * Wrap recipes into a {@link RecipeManager}, e.g. the recipes a client received from the server, so that
+     * {@link #buildVanillaRecipesMap} can work on them.
+     * FABRIC-PORT: 26.x clients only have the recipes the server synchronizes (Fabric's RecipeSynchronization, see MineColoniesFabric) and no
+     * recipe manager; recipes are a registry now, so a client-side manager is built from a recipe registry made of them (as JEI does).
+     *
+     * @param recipes    the recipes.
+     * @param registries the registries (e.g. the client level's registry access).
+     * @return a recipe manager holding exactly these recipes.
+     */
+    @NotNull
+    public static RecipeManager createRecipeManager(@NotNull final Collection<RecipeHolder<?>> recipes, @NotNull final HolderLookup.Provider registries)
+    {
+        final HolderLookup.Provider withRecipes = new RegistrySetBuilder()
+          .add(Registries.RECIPE, context -> recipes.forEach(holder -> context.register(holder.id(), holder.value())))
+          .build(registries);
+        return new RecipeManager(withRecipes);
+    }
+
     /**
      * Build a map of all potentially learnable vanilla recipes, converted to {@link IGenericRecipe}.
      *
@@ -41,7 +64,7 @@ public final class RecipeAnalyzer
     {
         final ImmutableMap.Builder<CraftingType, List<IGenericRecipe>> builder = ImmutableMap.builder();
 
-        for (final CraftingType type : MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry().getValues())
+        for (final CraftingType type : MinecoloniesAPIProxy.getInstance().getCraftingTypeRegistry())
         {
             final List<IGenericRecipe> recipes = type.findRecipes(recipeManager, world);
             builder.put(type, recipes);
@@ -112,16 +135,16 @@ public final class RecipeAnalyzer
     {
         final List<Animal> animals = new ArrayList<>();
 
-        for (final EntityType<?> entityType : ForgeRegistries.ENTITY_TYPES.getValues())
+        for (final EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE)
         {
             if (entityType.getCategory() != MobCategory.CREATURE) { continue; }
 
-            final ResourceLocation id = EntityType.getKey(entityType);
+            final Identifier id = EntityType.getKey(entityType);
 
             try
             {
                 // sadly there doesn't seem to be a better way to discover the actual classes for each type, because Java
-                final Entity entity = entityType.create(level);
+                final Entity entity = entityType.create(level, net.minecraft.world.entity.EntitySpawnReason.LOAD);
                 if (entity instanceof Animal animal)
                 {
                     animals.add(animal);

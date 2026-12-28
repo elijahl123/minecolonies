@@ -3,7 +3,6 @@ package com.minecolonies.core.research;
 import com.google.common.collect.ImmutableList;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.ICommonBuilding;
-import com.minecolonies.api.inventory.InventoryCitizen;
 import com.minecolonies.api.research.*;
 import com.minecolonies.api.research.util.ResearchState;
 import com.minecolonies.api.util.InventoryUtils;
@@ -11,13 +10,12 @@ import com.minecolonies.core.util.BuildingUtils;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -32,23 +30,23 @@ public class GlobalResearch implements IGlobalResearch
     /**
      * The costList of the research.
      */
-    private final List<IResearchCost> costList = new ArrayList<>();
+    private final List<SizedIngredient> costList = new ArrayList<>();
 
     /**
      * The id of the research.
      */
-    private final ResourceLocation id;
+    private final Identifier id;
 
     /**
      * The id of the parent research which has to be completed first.
      */
     @Nullable
-    private final ResourceLocation parent;
+    private final Identifier parent;
 
     /**
      * The research branch id.
      */
-    private final ResourceLocation branch;
+    private final Identifier branch;
 
     /**
      * The pre-localized name for the research.
@@ -103,7 +101,7 @@ public class GlobalResearch implements IGlobalResearch
     /**
      * List of children of research.
      */
-    private final List<ResourceLocation> children = new ArrayList<>();
+    private final List<Identifier> children = new ArrayList<>();
 
     /**
      * The requirement for this research.
@@ -127,9 +125,9 @@ public class GlobalResearch implements IGlobalResearch
      * @param immutable if the research can not be reset once unlocked.
      */
     public GlobalResearch(
-        final ResourceLocation id,
-        final @Nullable ResourceLocation parent,
-        final ResourceLocation branch,
+        final Identifier id,
+        final @Nullable Identifier parent,
+        final Identifier branch,
         final TranslatableContents name,
         final TranslatableContents subtitle,
         final int depth,
@@ -189,38 +187,51 @@ public class GlobalResearch implements IGlobalResearch
             return true;
         }
 
-        final IItemHandler playerInventory = new PlayerMainInvWrapper(player.getInventory());
+        final IItemHandler playerInventory = new InvWrapper(player.getInventory());
 
         ICommonBuilding buildingInv = BuildingUtils.commonBuildingFromPosition(player.level(), universityPos);
 
-        for (final IResearchCost ingredient : costList)
+        for (final SizedIngredient ingredient : costList)
         {
-            int totalCount = 0;
-            for (final Item cost : ingredient.getItems())
+            final int required = ingredient.count();
+            if (required <= 0)
             {
-
-                if (buildingInv != null)
-                {
-                    final int count = buildingInv.hasEnoughElseCount(stack -> IGlobalResearch.isUniversityResearchMatch(stack, cost), ingredient.getCount());
-                    totalCount += count;
-                }
-
-                if (totalCount < ingredient.getCount())
-                {
-                    final int count = InventoryUtils.getItemCount(playerInventory, stack -> IGlobalResearch.isPlayerResearchMatch(stack, cost));
-                    totalCount += count;
-                }
+                continue;
             }
-            if (totalCount < ingredient.getCount())
+
+            int buildingCount = 0;
+            int playerCount = 0;
+
+            // 1) Count from university/building inventory (allows enchanted/custom named)
+            if (buildingInv != null)
+            {
+                buildingCount += InventoryUtils.hasBuildingEnoughElseCount(
+                    buildingInv,
+                    stack -> IGlobalResearch.isUniversityResearchMatch(stack, ingredient),
+                    required
+                );
+            }
+
+            // 2) If still short, count from player inventory (reject enchanted/custom named)
+            if (buildingCount < required)
+            {
+                playerCount = InventoryUtils.getItemCountInItemHandler(
+                    playerInventory,
+                    stack -> IGlobalResearch.isPlayerResearchMatch(stack, ingredient)
+                );
+            }
+
+            if ((buildingCount + playerCount) < required)
             {
                 return false;
             }
         }
+
         return true;
     }
 
     @Override
-    public List<IResearchCost> getCostList()
+    public List<SizedIngredient> getCostList()
     {
         return ImmutableList.copyOf(costList);
     }
@@ -242,7 +253,7 @@ public class GlobalResearch implements IGlobalResearch
 
     @NotNull
     @Override
-    public ResourceLocation getId()
+    public Identifier getId()
     {
         return this.id;
     }
@@ -256,15 +267,15 @@ public class GlobalResearch implements IGlobalResearch
         return this.subtitle;
     }
 
-    @Override
     @Nullable
-    public ResourceLocation getParent()
+    @Override
+    public Identifier getParent()
     {
         return this.parent;
     }
 
     @Override
-    public ResourceLocation getBranch()
+    public Identifier getBranch()
     {
         return this.branch;
     }
@@ -314,7 +325,7 @@ public class GlobalResearch implements IGlobalResearch
     @Override
     public boolean hasResearchedChild(@NotNull final ILocalResearchTree localTree)
     {
-        for (final ResourceLocation child : this.children)
+        for (final Identifier child : this.children)
         {
             final IGlobalResearch childResearch = IGlobalResearchTree.getInstance().getResearch(branch, child);
             final ILocalResearch localResearch = localTree.getResearch(childResearch.getBranch(), childResearch.getId());
@@ -333,13 +344,13 @@ public class GlobalResearch implements IGlobalResearch
     }
 
     @Override
-    public void addChild(final ResourceLocation child)
+    public void addChild(final Identifier child)
     {
         this.children.add(child);
     }
 
     @Override
-    public void addCost(final IResearchCost cost)
+    public void addCost(final SizedIngredient cost)
     {
         costList.add(cost);
     }
@@ -361,7 +372,7 @@ public class GlobalResearch implements IGlobalResearch
     }
 
     @Override
-    public List<ResourceLocation> getChildren()
+    public List<Identifier> getChildren()
     {
         return this.children;
     }

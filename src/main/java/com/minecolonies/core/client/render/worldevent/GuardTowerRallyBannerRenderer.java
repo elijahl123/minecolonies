@@ -1,9 +1,9 @@
 package com.minecolonies.core.client.render.worldevent;
 
-import com.ldtteam.structurize.client.rendertask.util.WorldRenderMacros;
-import com.minecolonies.api.colony.requestsystem.location.ILocation;
 import com.minecolonies.api.items.ModItems;
+import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.core.items.ItemBannerRallyGuards;
+import net.minecraft.core.BlockPos;
 
 public class GuardTowerRallyBannerRenderer
 {
@@ -19,16 +19,17 @@ public class GuardTowerRallyBannerRenderer
             return;
         }
 
-        for (final ILocation guardTower : ItemBannerRallyGuards.getGuardTowerLocations(ctx.mainHandItem))
+        final ColonyId component = ColonyId.readFromItemStack(ctx.mainHandItem);
+        if (!component.hasColonyId() || component.dimension() != ctx.clientLevel.dimension())
         {
-            if (ctx.clientLevel.dimension() != guardTower.getDimension())
-            {
-                WorldRenderMacros.renderBlackLineBox(ctx.bufferSource,
-                    ctx.poseStack,
-                    guardTower.getInDimensionLocation(),
-                    guardTower.getInDimensionLocation(),
-                    0.02f);
-            }
+            return;
+        }
+
+        for (final BlockPos guardTower : ItemBannerRallyGuards.getGuardTowerLocations(ctx.mainHandItem))
+        {
+            ctx.pushPoseCameraToPos(guardTower);
+            ctx.renderBlackLineBox(BlockPos.ZERO, BlockPos.ZERO, WorldEventContext.DEFAULT_LINE_WIDTH);
+            ctx.popPose();
         }
     }
 }

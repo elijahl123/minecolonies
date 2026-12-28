@@ -1,72 +1,56 @@
 package com.minecolonies.core.network.messages.client.colony;
 
-import com.minecolonies.api.network.IMessage;
+import com.ldtteam.shim.util.RegistryCompat;
+import com.ldtteam.common.network.AbstractClientPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.datalistener.DiseasesListener;
-import net.minecraft.client.Minecraft;
+import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.entity.player.Player;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * The message used to synchronize global disease data from a server to a remote client.
  */
-public class GlobalDiseaseSyncMessage implements IMessage
+public class GlobalDiseaseSyncMessage extends AbstractClientPlayMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forClient(Constants.MOD_ID, "global_disease_sync", GlobalDiseaseSyncMessage::new, true, false);
+
     /**
      * The buffer with the data.
      */
-    private FriendlyByteBuf buffer;
+    private RegistryFriendlyByteBuf buffer;
 
     /**
-     * Empty constructor used when registering the message
-     */
-    public GlobalDiseaseSyncMessage()
-    {
-        super();
-    }
-
-    /**
-     * Add or Update expedition type data on the client.
+     * Add or Update QuestData on the client.
      *
      * @param buf the bytebuffer.
      */
-    public GlobalDiseaseSyncMessage(final FriendlyByteBuf buf)
+    public GlobalDiseaseSyncMessage(final RegistryFriendlyByteBuf buf)
     {
-        this.buffer = new FriendlyByteBuf(buf.copy());
+        super(TYPE);
+        this.buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(buf.copy()), RegistryCompat.access(buf));
+    }
+
+    protected GlobalDiseaseSyncMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+        buffer = new RegistryFriendlyByteBuf(new FriendlyByteBuf(Unpooled.wrappedBuffer(buf.readByteArray())), RegistryCompat.access(buf));
     }
 
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buffer.resetReaderIndex();
-        buf.writeBytes(buffer);
+        buf.writeByteArray(buffer.array());
     }
 
     @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected void onExecute(final IPayloadContext ctxIn, final Player player)
     {
-        buffer = new FriendlyByteBuf(buf.retain());
-    }
-
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.CLIENT;
-    }
-
-    @OnlyIn(Dist.CLIENT)
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        if (Minecraft.getInstance().level != null)
-        {
-            DiseasesListener.readGlobalDiseasesPackets(buffer);
-        }
-        buffer.release();
+        DiseasesListener.readGlobalDiseasesPackets(buffer);
     }
 }

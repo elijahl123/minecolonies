@@ -12,7 +12,6 @@ import com.minecolonies.api.util.EntityUtils;
 import com.minecolonies.core.colony.events.raid.RaiderConstants;
 import com.minecolonies.core.entity.ai.combat.AttackMoveAI;
 import com.minecolonies.core.entity.ai.combat.CombatUtils;
-import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.other.CustomArrowEntity;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
@@ -20,10 +19,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.animal.IronGolem;
-import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 
 import static com.minecolonies.api.entity.mobs.RaiderMobUtils.MOB_ATTACK_DAMAGE;
 
@@ -109,24 +106,24 @@ public class RaiderRangedAI<T extends AbstractEntityMinecoloniesMonster & IThrea
             customArrowEntity.setWaterInertia(0.99f);
         }
 
-        arrowEntity.setBaseDamage(user.getAttribute(MOB_ATTACK_DAMAGE.get()).getValue());
+        arrowEntity.setBaseDamage(user.getAttribute(MOB_ATTACK_DAMAGE).getValue());
         if (flightCounter > 5 && arrowEntity instanceof CustomArrowEntity)
         {
             ((CustomArrowEntity) arrowEntity).setPlayerArmorPierce();
-            arrowEntity.setSecondsOnFire(10);
+            arrowEntity.setRemainingFireTicks(10 * 20);
             arrowEntity.setBaseDamage(10);
         }
 
         if (user.getDifficulty() > ARROW_PIERCE_DIFFICULTY)
         {
-            arrowEntity.setPierceLevel((byte) 2);
+            ((com.minecolonies.fabric.mixin.entity.AbstractArrowInvoker) arrowEntity).minecolonies$setPierceLevel((byte) 2);
         }
 
         // Shoot arrow
         CombatUtils.shootArrow(arrowEntity, target, 10.0f);
 
         // Visuals
-        user.swing(InteractionHand.MAIN_HAND);
+        user.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         user.stopUsingItem();
         SoundEvent attackSound = SoundEvents.SKELETON_SHOOT;
         if (arrowEntity instanceof ICustomAttackSound)
@@ -166,7 +163,7 @@ public class RaiderRangedAI<T extends AbstractEntityMinecoloniesMonster & IThrea
     @Override
     public boolean canAttack()
     {
-        if (nextAttackTime - BOW_HOLDING_DELAY >= user.level.getGameTime() && !user.isUsingItem() && !user.getMainHandItem().isEmpty())
+        if (nextAttackTime - BOW_HOLDING_DELAY >= user.level().getGameTime() && !user.isUsingItem() && !user.getMainHandItem().isEmpty())
         {
             user.startUsingItem(InteractionHand.MAIN_HAND);
         }
@@ -197,7 +194,7 @@ public class RaiderRangedAI<T extends AbstractEntityMinecoloniesMonster & IThrea
     @Override
     protected boolean isAttackableTarget(final LivingEntity target)
     {
-        return (target.getType().is(ModTags.raider_targets) && !target.isInvisible())
+        return (target.is(ModTags.raider_targets) && !target.isInvisible())
             || (target instanceof Player && !((Player) target).isCreative() && !target.isSpectator());
     }
 

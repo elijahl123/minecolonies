@@ -18,7 +18,6 @@ import com.minecolonies.api.eventbus.events.colony.citizens.CitizenAddedModEvent
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.CitizenConstants;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.CitizenData;
 import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.colony.buildings.modules.AbstractAssignedCitizenModule;
@@ -35,10 +34,11 @@ import com.minecolonies.core.network.messages.client.colony.ColonyViewRemoveCiti
 import com.minecolonies.core.quests.QuestInstance;
 import com.minecolonies.core.quests.triggers.CitizenTriggerReturnData;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -124,7 +124,7 @@ public class CitizenManager implements ICitizenManager
     {
         if (entity.getCivilianID() == 0 || citizens.get(entity.getCivilianID()) == null)
         {
-            if (!entity.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(entity))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -136,7 +136,7 @@ public class CitizenManager implements ICitizenManager
 
         if (data == null || !entity.getUUID().equals(data.getUUID()))
         {
-            if (!entity.isAddedToWorld())
+            if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(entity))
             {
                 Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
             }
@@ -152,7 +152,7 @@ public class CitizenManager implements ICitizenManager
             return;
         }
 
-        if (!entity.isAddedToWorld())
+        if (!com.minecolonies.core.colony.EntityCompat.isAddedToLevel(entity))
         {
             Log.getLogger().warn("Discarding entity not added to world, should be only called after:", new Exception());
         }
@@ -170,13 +170,13 @@ public class CitizenManager implements ICitizenManager
     }
 
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         citizens.forEach((id, citizen) -> citizen.getEntity().ifPresent(e -> e.remove(Entity.RemovalReason.DISCARDED)));
         citizens.clear();
         //  Citizens before Buildings, because Buildings track the Citizens
-        citizens.putAll(NBTUtils.streamCompound(compound.getList(TAG_CITIZENS, Tag.TAG_COMPOUND))
-                          .map(this::deserializeCitizen)
+        citizens.putAll(NBTUtils.streamCompound(compound.getListOrEmpty(TAG_CITIZENS))
+                          .map(s -> deserializeCitizen(provider, s))
                           .collect(Collectors.toMap(ICitizenData::getId, Function.identity())));
 
         // Update child state after loading citizen data
@@ -189,17 +189,17 @@ public class CitizenManager implements ICitizenManager
      * @param compound NBT
      * @return citizen data
      */
-    private ICitizenData deserializeCitizen(@NotNull final CompoundTag compound)
+    private ICitizenData deserializeCitizen(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
-        final ICitizenData data = ICitizenDataManager.getInstance().createFromNBT(compound, colony);
+        final ICitizenData data = ICitizenDataManager.getInstance().createFromNBT(provider, compound, colony);
         topCitizenId = Math.max(topCitizenId, data.getId());
         return data;
     }
 
     @Override
-    public void write(@NotNull final CompoundTag compoundNBT)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compoundNBT)
     {
-        @NotNull final ListTag citizenTagList = citizens.values().stream().map(citizen -> citizen.serializeNBT()).collect(NBTUtils.toListNBT());
+        @NotNull final ListTag citizenTagList = citizens.values().stream().map(citizen -> citizen.serializeNBT(provider)).collect(NBTUtils.toListNBT());
         compoundNBT.put(TAG_CITIZENS, citizenTagList);
     }
 
@@ -220,8 +220,7 @@ public class CitizenManager implements ICitizenManager
             {
                 if (citizen.isDirty() || !newSubscribers.isEmpty())
                 {
-                    final ColonyViewCitizenViewMessage message = new ColonyViewCitizenViewMessage(colony, citizen);
-                    players.forEach(player -> Network.getNetwork().sendToPlayer(message, player));
+                    new ColonyViewCitizenViewMessage(colony, citizen).sendToPlayer(players);
                 }
             }
         }
@@ -302,21 +301,20 @@ public class CitizenManager implements ICitizenManager
                 existing = serverLevel.getEntity(citizenData.getUUID());
                 if (existing != null)
                 {
-                    serverLevel.entityManager.stopTracking(existing);
+                    ((com.minecolonies.fabric.mixin.colony.PersistentEntitySectionManagerInvoker<Entity>) ((com.minecolonies.fabric.mixin.colony.ServerLevelAccessor) serverLevel).minecolonies$getEntityManager()).minecolonies$stopTracking(existing);
                 }
             }
         }
 
-        final EntityCitizen entity = (EntityCitizen) ModEntities.CITIZEN.create(world);
+        final EntityCitizen entity = (EntityCitizen) ModEntities.CITIZEN.create(world, net.minecraft.world.entity.EntitySpawnReason.EVENT);
 
         entity.setUUID(citizenData.getUUID());
         entity.setPos(spawnPoint.getX() + HALF_BLOCK, spawnPoint.getY() + SLIGHTLY_UP, spawnPoint.getZ() + HALF_BLOCK);
 
         entity.setCitizenId(citizenData.getId());
         entity.getCitizenColonyHandler().setColonyId(colony.getID());
-
         world.addFreshEntity(entity);
-        if (entity.isAddedToWorld())
+        if (com.minecolonies.core.colony.EntityCompat.isAddedToLevel(entity))
         {
             entity.getCitizenColonyHandler().registerWithColony(citizenData.getColony().getID(), citizenData.getId());
         }
@@ -365,7 +363,7 @@ public class CitizenManager implements ICitizenManager
             compoundNBT.putInt(TAG_ID, topCitizenId);
         }
 
-        final ICitizenData citizenData = deserializeCitizen(compoundNBT);
+        final ICitizenData citizenData = deserializeCitizen(world.registryAccess(), compoundNBT);
         citizenData.onResurrect();
         citizens.put(citizenData.getId(), citizenData);
         spawnOrCreateCitizen(citizenData, world, spawnPos);
@@ -396,10 +394,7 @@ public class CitizenManager implements ICitizenManager
         colony.getWorkManager().clearWorkForCitizen((ICitizenData) citizen);
 
         //  Inform Subscribers of removed citizen
-        for (final ServerPlayer player : colony.getPackageManager().getCloseSubscribers())
-        {
-            Network.getNetwork().sendToPlayer(new ColonyViewRemoveCitizenMessage(colony, citizen.getId()), player);
-        }
+        new ColonyViewRemoveCitizenMessage(colony, citizen.getId()).sendToPlayer(colony.getPackageManager().getCloseSubscribers());
 
         calculateMaxCitizens();
         markDirty();
@@ -608,7 +603,7 @@ public class CitizenManager implements ICitizenManager
                 final ICitizenData newCitizen = createAndRegisterCivilianData();
                 if (firstCitizen)
                 {
-                    colony.getQuestManager().injectAvailableQuest(new QuestInstance(new ResourceLocation(MOD_ID, "tutorial/welcome"), colony, List.of(new CitizenTriggerReturnData(newCitizen))));
+                    colony.getQuestManager().injectAvailableQuest(new QuestInstance(Identifier.fromNamespaceAndPath(MOD_ID, "tutorial/welcome"), colony, List.of(new CitizenTriggerReturnData(newCitizen))));
                 }
 
                 // For first citizen, give a random chance of male or female.

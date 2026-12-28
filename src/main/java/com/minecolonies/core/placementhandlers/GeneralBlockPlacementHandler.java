@@ -1,7 +1,8 @@
 package com.minecolonies.core.placementhandlers;
 
 import com.ldtteam.domumornamentum.block.decorative.PillarBlock;
-import com.ldtteam.structurize.api.util.ItemStackUtils;
+import com.ldtteam.structurize.api.ItemStackUtils;
+import com.ldtteam.structurize.api.constants.Constants;
 import com.ldtteam.structurize.placement.IPlacementContext;
 import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
 import com.ldtteam.structurize.util.BlockUtils;
@@ -11,7 +12,7 @@ import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
+import com.ldtteam.structurize.api.Tuple;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -72,16 +73,24 @@ public class GeneralBlockPlacementHandler implements IPlacementHandler
             return ActionProcessingResult.PASS;
         }
 
-        if (!WorldUtil.setBlockState(world, pos, placementState, com.ldtteam.structurize.api.util.constant.Constants.UPDATE_FLAG))
+        if (!WorldUtil.setBlockState(world, pos, placementState, Constants.UPDATE_FLAG))
         {
             return ActionProcessingResult.PASS;
         }
 
         if (tileEntityData != null)
         {
+            if (!blockState.hasBlockEntity())
+            {
+                Log.getLogger()
+                    .warn("Schematic with invalid blockentity data for block:" + blockState + " in pack:" + context.getBluePrint().getPackName() + " schematic:"
+                        + context.getBluePrint().getName() + " blockentitydata:" + tileEntityData);
+                return ActionProcessingResult.PASS;
+            }
+
             try
             {
-                handleTileEntityPlacement(tileEntityData, world, pos, context.getRotationMirror().getRotationMirror());
+                handleTileEntityPlacement(tileEntityData, world, pos, context.getRotationMirror());
                 blockState.getBlock().setPlacedBy(world, pos, blockState, null, BlockUtils.getItemStackFromBlockState(blockState));
             }
             catch (final Exception ex)
@@ -108,7 +117,7 @@ public class GeneralBlockPlacementHandler implements IPlacementHandler
         }
         if (tileEntityData != null)
         {
-            itemList.addAll(ItemStackUtils.getItemStacksOfTileEntity(tileEntityData, blockState));
+            itemList.addAll(ItemStackUtils.getItemStacksOfTileEntity(tileEntityData, blockState, world));
         }
         itemList.removeIf(ItemStackUtils::isEmpty);
 

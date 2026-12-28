@@ -7,12 +7,13 @@ import com.minecolonies.core.client.gui.containers.WindowCitizenInventory;
 import com.minecolonies.core.client.gui.modules.building.RestaurantMenuModuleWindow;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.tooltip.BundleTooltip;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.item.component.BundleContents;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -42,11 +43,11 @@ public class ItemFood extends Item implements IMinecoloniesFoodItem
     }
 
     @Override
-    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final Level worldIn, @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flagIn)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext ctx, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flagIn)
     {
         if (WindowCitizenInventory.activeCitizenInventory == null)
         {
-            tooltip.add(Component.translatable(TranslationConstants.TIER_TOOLTIP + this.tier));
+            tooltip.accept(Component.translatable(TranslationConstants.TIER_TOOLTIP + this.tier));
         }
     }
 
@@ -66,13 +67,13 @@ public class ItemFood extends Item implements IMinecoloniesFoodItem
             qty++;
         }
 
-        return Optional.of(new BundleTooltip(nonnulllist, 0));
+        return Optional.of(new BundleTooltip(new BundleContents(nonnulllist.stream().filter(s -> !s.isEmpty()).map(net.minecraft.world.item.ItemStackTemplate::fromNonEmptyStack).toList())));
     }
 
     @Override
-    public int getUseDuration(ItemStack stack)
+    public int getUseDuration(final ItemStack stack, final LivingEntity entity)
     {
-        return super.getUseDuration(stack) * Math.max(1, tier);
+        return super.getUseDuration(stack, entity) * Math.max(1, tier);
     }
 
     @Override

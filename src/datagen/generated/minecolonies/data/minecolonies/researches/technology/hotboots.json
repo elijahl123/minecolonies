@@ -2,14 +2,12 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:leather",
-      "quantity": 32
+      "count": 32,
+      "item": "minecraft:leather"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:iron_ingot",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:iron_ingot"
     }
   ],
   "effects": [

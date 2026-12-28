@@ -13,13 +13,12 @@ import com.minecolonies.api.entity.ai.statemachine.tickratestatemachine.TickingT
 import com.minecolonies.api.entity.citizen.citizenhandlers.ICitizenFoodHandler;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.CitizenConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingCook;
 import com.minecolonies.core.colony.interactionhandling.StandardInteraction;
 import com.minecolonies.core.colony.jobs.AbstractJobGuard;
-import com.minecolonies.core.colony.jobs.JobCook;
 import com.minecolonies.core.colony.jobs.guard.JobCavalry;
+import com.minecolonies.core.colony.jobs.JobCook;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.other.SittingEntity;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
@@ -197,16 +196,9 @@ public class EntityAIEatTask implements IStateAI
 
         citizen.setItemInHand(InteractionHand.MAIN_HAND, foodStack);
 
-        citizen.swing(InteractionHand.MAIN_HAND);
-        citizen.playSound(SoundEvents.GENERIC_EAT, (float) BASIC_VOLUME, (float) SoundUtils.getRandomPitch(citizen.getRandom()));
-        Network.getNetwork()
-          .sendToTrackingEntity(new ItemParticleEffectMessage(citizen.getMainHandItem(),
-            citizen.getX(),
-            citizen.getY(),
-            citizen.getZ(),
-            citizen.getXRot(),
-            citizen.getYRot(),
-            citizen.getEyeHeight()), citizen);
+        citizen.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        citizen.playSound(SoundEvents.GENERIC_EAT.value(), (float) BASIC_VOLUME, (float) SoundUtils.getRandomPitch(citizen.getRandom()));
+        new ItemParticleEffectMessage(foodStack.copy(), citizen.getX(), citizen.getY(), citizen.getZ(), citizen.getXRot(), citizen.getYRot(), citizen.getEyeHeight()).sendToTrackingEntity(citizen);
 
         waitingTicks++;
         if (waitingTicks < REQUIRED_TIME_TO_EAT)
@@ -214,15 +206,26 @@ public class EntityAIEatTask implements IStateAI
             return EAT;
         }
 
-        final ICitizenFoodHandler foodHandler = citizenData.getCitizenFoodHandler();
-        if (eatenFood.isEmpty() && restaurant != null)
-        {
-            foodHandler.addLastEaten(foodStack.getItem());
-        }
-        eatenFood.add(foodStack.getItem());
-
         ItemStackUtils.consumeFood(foodStack, citizen, null);
         citizen.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        final ICitizenFoodHandler foodHandler = citizenData.getCitizenFoodHandler();
+
+        if (restaurant == null)
+        {
+            // Allow citizens to eat leftovers in their hut/apples/etc with less guilt!
+            if (foodHandler.getLastEaten() != foodStack.getItem() || MathUtils.RANDOM.nextInt(10) == 0)
+            {
+                foodHandler.addLastEaten(foodStack.getItem());
+            }
+        }
+        else
+        {
+            if (eatenFood.isEmpty())
+            {
+                foodHandler.addLastEaten(foodStack.getItem());
+            }
+            eatenFood.add(foodStack.getItem());
+        }
 
         if (citizenData.getSaturation() < FULL_SATURATION && !citizenData.getInventory().getStackInSlot(foodSlot).isEmpty())
         {
@@ -269,7 +272,7 @@ public class EntityAIEatTask implements IStateAI
                 int qty = (int) (Math.max(1.0, (FULL_SATURATION - citizen.getCitizenData().getSaturation()) / FoodUtils.getFoodValue(storageToGet.getItemStack(), citizen)));
                 // Hand out a bit extra
                 qty = (int) Math.ceil(qty * 1.5);
-                cookBuilding.extractInto(citizen.getInventoryCitizen(), storageToGet.getItemStack(), qty);
+                InventoryUtils.transferItemStackIntoNextBestSlotInItemHandler(cookBuilding, storageToGet, qty, citizen.getInventoryCitizen());
                 return EAT;
             }
         }
@@ -295,7 +298,7 @@ public class EntityAIEatTask implements IStateAI
             {
                 waitingTicks++;
                 if (waitingTicks > SECONDS_A_MINUTE * MINUTES_WAITING_TIME || (citizen.getCitizenData().getJob() instanceof AbstractJobGuard<?>
-                                                                                 && !WorldUtil.isDayTime(citizen.level)))
+                                                                                 && !WorldUtil.isDayTime(citizen.level())))
                 {
                     waitingTicks = 0;
                     return GET_FOOD_YOURSELF;
@@ -365,7 +368,7 @@ public class EntityAIEatTask implements IStateAI
         }
 
         eatPos = findPlaceToEat();
-        if (eatPos != null)
+        if (restaurant != null)
         {
             return GO_TO_EAT_POS;
         }
@@ -422,7 +425,7 @@ public class EntityAIEatTask implements IStateAI
         if (slot == -1)
         {
             final ItemStorage storageToGet = FoodUtils.checkForFoodInBuilding(citizen.getCitizenData(), null, buildingWorker);
-            if (storageToGet != null && buildingWorker.extractInto(citizen.getInventoryCitizen(), storageToGet.getItemStack(), storageToGet.getAmount()) > 0)
+            if (storageToGet != null && InventoryUtils.transferItemStackIntoNextBestSlotInItemHandler(buildingWorker, storageToGet, citizen.getInventoryCitizen()))
             {
                 return EAT;
             }
@@ -527,18 +530,18 @@ public class EntityAIEatTask implements IStateAI
 
         final ICitizenData citizenData = citizen.getCitizenData();
 
-        if (InventoryUtils.hasItem(citizen.getInventoryCitizen(), stack -> FoodUtils.canEat(stack, citizenData.getHomeBuilding(), citizenData.getWorkBuilding())))
+        if (InventoryUtils.hasItemInItemHandler(citizen.getInventoryCitizen(), stack -> FoodUtils.canEat(stack, citizenData.getHomeBuilding(), citizenData.getWorkBuilding())))
         {
             if (citizenData.isChild())
             {
-                citizenData.triggerInteraction(new StandardInteraction(Component.translatable(BETTER_FOOD_CHILDREN), ChatPriority.IMPORTANT));
+                citizenData.triggerInteraction(new StandardInteraction(Component.translatableEscape(BETTER_FOOD_CHILDREN), ChatPriority.IMPORTANT));
             }
             else
             {
-                citizenData.triggerInteraction(new StandardInteraction(Component.translatable(BETTER_FOOD), ChatPriority.IMPORTANT));
+                citizenData.triggerInteraction(new StandardInteraction(Component.translatableEscape(BETTER_FOOD), ChatPriority.IMPORTANT));
             }
         }
-        else if (InventoryUtils.hasItem(citizen.getInventoryCitizen(), ISCOOKABLE))
+        else if (InventoryUtils.hasItemInItemHandler(citizen.getInventoryCitizen(), ISCOOKABLE))
         {
             citizenData.triggerInteraction(new StandardInteraction(Component.translatable(RAW_FOOD), ChatPriority.PENDING));
         }

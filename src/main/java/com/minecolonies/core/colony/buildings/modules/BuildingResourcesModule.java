@@ -14,15 +14,16 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.inventory.InventoryCitizen;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.buildings.utils.BuilderBucket;
 import com.minecolonies.core.colony.buildings.utils.BuildingBuilderResource;
 import com.minecolonies.core.colony.jobs.AbstractJobStructure;
 import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,14 +54,14 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
     private int currentStage = 0;
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        currentStage = compound.getInt(TAG_CURR_STAGE);
-        totalStages = compound.getInt(TAG_TOTAL_STAGES);
+        currentStage = compound.getIntOr(TAG_CURR_STAGE, 0);
+        totalStages = compound.getIntOr(TAG_TOTAL_STAGES, 0);
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         compound.putInt(TAG_TOTAL_STAGES, totalStages);
         compound.putInt(TAG_CURR_STAGE, currentStage);
@@ -72,14 +73,14 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
      * @param buf the used ByteBuffer.
      */
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         updateAvailableResources();
         buf.writeInt(neededResources.size());
         double qty = 0;
         for (@NotNull final BuildingBuilderResource resource : neededResources.values())
         {
-            buf.writeItem(resource.getItemStack());
+            Utils.serializeCodecMess(buf, resource.getItemStack());
             buf.writeInt(resource.getAvailable());
             buf.writeInt(resource.getAmount());
             qty += resource.getAmount();
@@ -134,16 +135,22 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
 
                 if (structureBuilderInventory != null)
                 {
-                    resource.addAvailable(InventoryUtils.getItemCount(structureBuilderInventory, stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
+                    resource.addAvailable(InventoryUtils.getItemCountInItemHandler(structureBuilderInventory,
+                      stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
                 }
 
-                resource.addAvailable(building.getItemCount(stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
-
-                if (data.getJob() instanceof IJobWithExternalWorkStations)
+                if (building.getTileEntity() != null)
                 {
-                    for (final IBuilding station : ((IJobWithExternalWorkStations) data.getJob()).getWorkStations())
+                    resource.addAvailable(InventoryUtils.getItemCountInItemHandler(building.getItemHandlerCap(),
+                      stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
+                }
+
+                if (data.getJob() instanceof final IJobWithExternalWorkStations jobExternalStations)
+                {
+                    for (final IBuilding station : jobExternalStations.getWorkStations())
                     {
-                        resource.addAvailable(station.getItemCount(stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
+                        resource.addAvailable(InventoryUtils.getItemCountInItemHandler(station.getItemHandlerCap(),
+                          stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack(), true, true)));
                     }
                 }
             }
@@ -196,8 +203,8 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
         {
             return;
         }
-        final int hashCode = res.hasTag() ? res.getTag().hashCode() : 0;
-        final String key = res.getDescriptionId() + "-" + hashCode;
+        final int hashCode = res.getComponentsPatch().hashCode();
+        final String key = res.getItem().getDescriptionId() + "-" + hashCode;
         BuildingBuilderResource resource = this.neededResources.get(key);
         if (resource == null)
         {
@@ -248,8 +255,8 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
      */
     public void reduceNeededResource(final ItemStack res, final int amount)
     {
-        final int hashCode = res.hasTag() ? res.getTag().hashCode() : 0;
-        final String name = res.getDescriptionId() + "-" + hashCode;
+        final int hashCode = res.getComponentsPatch().hashCode();
+        final String name = res.getItem().getDescriptionId() + "-" + hashCode;
 
         final BuilderBucket last = buckets.isEmpty() ? null : getRequiredResources();
 
@@ -310,8 +317,8 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
      */
     public boolean requiresResourceForBuilding(final ItemStack stack)
     {
-        final int hashCode = stack.hasTag() ? stack.getTag().hashCode() : 0;
-        return neededResources.containsKey(stack.getDescriptionId() + "-" + hashCode);
+        final int hashCode = stack.getComponentsPatch().hashCode();
+        return neededResources.containsKey(stack.getItem().getDescriptionId() + "-" + hashCode);
     }
 
     /**
@@ -343,14 +350,15 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
                 continue;
             }
 
-            int count = building.hasEnoughElseCount(stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack.getItemStack()), entry.getValue());
+            int count = InventoryUtils.hasBuildingEnoughElseCount(building,
+              stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack.getItemStack()), entry.getValue());
 
             if (count >= entry.getValue())
             {
                 continue;
             }
 
-            count += InventoryUtils.getItemCount(worker.getInventory(), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack.getItemStack()));
+            count += InventoryUtils.getItemCountInItemHandler(worker.getInventory(), stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack.getItemStack()));
             if (count >= entry.getValue())
             {
                 continue;

@@ -16,8 +16,9 @@ import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.api.colony.managers.interfaces.IManagedAnimal;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
 
@@ -130,10 +131,10 @@ public class AnimalData implements IAnimalData
      * @param nbt    nbt compound to read from
      * @return new AnimalData
      */
-    public static IAnimalData loadAnimalFromNBT(final IColony colony, final CompoundTag nbt)
+    public static IAnimalData loadAnimalFromNBT(final IColony colony, final CompoundTag nbt, final HolderLookup.@NotNull Provider provider)
     {
-        final IAnimalData data = new AnimalData(nbt.getInt(NbtTagConstants.TAG_ID), colony);
-        data.deserializeNBT(nbt);
+        final IAnimalData data = new AnimalData(nbt.getIntOr(NbtTagConstants.TAG_ID, 0), colony);
+        data.deserializeNBT(provider, nbt);
         return data;
     }
 
@@ -143,7 +144,7 @@ public class AnimalData implements IAnimalData
      * @return A compound nbt containing the animal data.
      */
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         CompoundTag compoundNBT = new CompoundTag();
         compoundNBT.putInt(NbtTagConstants.TAG_ID, getId());
@@ -152,11 +153,11 @@ public class AnimalData implements IAnimalData
         BlockPosUtil.write(compoundNBT, NbtTagConstants.TAG_ANIMALHOME, homeBuilding != null ? homeBuilding.getID() : BlockPos.ZERO);
         compoundNBT.putFloat(NbtTagConstants.TAG_MAX_HEALTH, maxHealth);
         compoundNBT.putFloat(NbtTagConstants.TAG_COMBAT_COOLDOWN, getCombatCooldown());
-        compoundNBT.putUUID(NbtTagConstants.TAG_UUID, uuid != null ? uuid : UUID.randomUUID());
+        compoundNBT.store(NbtTagConstants.TAG_UUID, net.minecraft.core.UUIDUtil.CODEC, uuid != null ? uuid : UUID.randomUUID());
 
         if (owner != null)
         {
-            compoundNBT.putUUID(NbtTagConstants.TAG_OWNER, owner);
+            compoundNBT.store(NbtTagConstants.TAG_OWNER, net.minecraft.core.UUIDUtil.CODEC, owner);
         }
 
         return compoundNBT;
@@ -169,7 +170,7 @@ public class AnimalData implements IAnimalData
      * @param nbtTagCompound the nbt compound to read from.
      */
     @Override
-    public void deserializeNBT(final CompoundTag nbtTagCompound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbtTagCompound)
     {
         lastPosition = BlockPosUtil.read(nbtTagCompound, NbtTagConstants.TAG_POS);
         BlockPos homePos = nbtTagCompound.contains(NbtTagConstants.TAG_ANIMALHOME) ? BlockPosUtil.read(nbtTagCompound, NbtTagConstants.TAG_ANIMALHOME) : BlockPos.ZERO;
@@ -179,10 +180,10 @@ public class AnimalData implements IAnimalData
             homeBuilding = colony.getServerBuildingManager().getBuilding(homePos);
         }
 
-        maxHealth = nbtTagCompound.contains(NbtTagConstants.TAG_MAX_HEALTH) ? nbtTagCompound.getFloat(NbtTagConstants.TAG_MAX_HEALTH) : 0.0f;
-        setCombatCooldown(nbtTagCompound.contains(NbtTagConstants.TAG_COMBAT_COOLDOWN) ? nbtTagCompound.getFloat(NbtTagConstants.TAG_COMBAT_COOLDOWN) : 0.0f);
-        uuid = nbtTagCompound.contains(NbtTagConstants.TAG_UUID) ? nbtTagCompound.getUUID(NbtTagConstants.TAG_UUID) : UUID.randomUUID();
-        owner = nbtTagCompound.contains(NbtTagConstants.TAG_OWNER) ? nbtTagCompound.getUUID(NbtTagConstants.TAG_OWNER) : null;
+        maxHealth = nbtTagCompound.contains(NbtTagConstants.TAG_MAX_HEALTH) ? nbtTagCompound.getFloatOr(NbtTagConstants.TAG_MAX_HEALTH, 0.0F) : 0.0f;
+        setCombatCooldown(nbtTagCompound.contains(NbtTagConstants.TAG_COMBAT_COOLDOWN) ? nbtTagCompound.getFloatOr(NbtTagConstants.TAG_COMBAT_COOLDOWN, 0.0F) : 0.0f);
+        uuid = nbtTagCompound.contains(NbtTagConstants.TAG_UUID) ? nbtTagCompound.read(NbtTagConstants.TAG_UUID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : UUID.randomUUID();
+        owner = nbtTagCompound.contains(NbtTagConstants.TAG_OWNER) ? nbtTagCompound.read(NbtTagConstants.TAG_OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
     /**
@@ -193,7 +194,7 @@ public class AnimalData implements IAnimalData
      * @param buf Buffer to write to.
      */
     @Override
-    public void serializeViewNetworkData(@NotNull final FriendlyByteBuf buf)
+    public void serializeViewNetworkData(@NotNull final RegistryFriendlyByteBuf buf)
     {
         // Serialize any additional view-bound data here
         // MUST match deserialization on the view side.

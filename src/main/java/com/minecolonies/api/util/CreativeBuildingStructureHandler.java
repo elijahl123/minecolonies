@@ -1,6 +1,7 @@
 package com.minecolonies.api.util;
 
-import com.ldtteam.structurize.api.util.Log;
+import com.ldtteam.structurize.api.Log;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.management.Manager;
@@ -9,7 +10,6 @@ import com.ldtteam.structurize.placement.StructurePlacer;
 import com.ldtteam.structurize.placement.structure.CreativeStructureHandler;
 import com.ldtteam.structurize.placement.structure.IStructureHandler;
 import com.ldtteam.structurize.storage.StructurePacks;
-import com.ldtteam.structurize.util.PlacementSettings;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -25,8 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -55,12 +53,12 @@ public final class CreativeBuildingStructureHandler extends CreativeStructureHan
      * @param world          the world.
      * @param pos            the pos it is placed at.
      * @param blueprint      the blueprint of the structure.
-     * @param settings       the placement settings.
+     * @param rotMir       the placement settings.
      * @param fancyPlacement if fancy or complete.
      */
-    public CreativeBuildingStructureHandler(final Level world, final BlockPos pos, final Blueprint blueprint, final PlacementSettings settings, final boolean fancyPlacement)
+    public CreativeBuildingStructureHandler(final Level world, final BlockPos pos, final Blueprint blueprint, final RotationMirror rotMir, final boolean fancyPlacement)
     {
-        super(world, pos, blueprint, settings, fancyPlacement);
+        super(world, pos, blueprint, rotMir, fancyPlacement);
         setupBuilding();
     }
 
@@ -70,12 +68,12 @@ public final class CreativeBuildingStructureHandler extends CreativeStructureHan
      * @param world          the world.
      * @param pos            the pos it is placed at.
      * @param blueprint      the blueprint of the structure.
-     * @param settings       the placement settings.
+     * @param rotMir       the placement settings.
      * @param fancyPlacement if fancy or complete.
      */
-    public CreativeBuildingStructureHandler(final Level world, final BlockPos pos, final Future<Blueprint> blueprint, final PlacementSettings settings, final boolean fancyPlacement)
+    public CreativeBuildingStructureHandler(final Level world, final BlockPos pos, final Future<Blueprint> blueprint, final RotationMirror rotMir, final boolean fancyPlacement)
     {
-        super(world, pos, blueprint, settings, fancyPlacement);
+        super(world, pos, blueprint, rotMir, fancyPlacement);
         setupBuilding();
     }
 
@@ -104,8 +102,8 @@ public final class CreativeBuildingStructureHandler extends CreativeStructureHan
             final BlockEntity te = getWorld().getBlockEntity(worldPos);
             if (te instanceof IBlueprintDataProviderBE blueprintDataProviderBE)
             {
-                final CompoundTag tagData = teData.getCompound(TAG_BLUEPRINTDATA);
-                final String schematicPath = tagData.getString(TAG_NAME);
+                final CompoundTag tagData = teData.getCompoundOrEmpty(TAG_BLUEPRINTDATA);
+                final String schematicPath = tagData.getStringOr(TAG_NAME, "");
                 final String location = StructurePacks.getStructurePack(blueprint.getPackName()).getSubPath(Utils.resolvePath(blueprint.getFilePath(), schematicPath));
 
                 tagData.putString(TAG_NAME, location);
@@ -143,22 +141,20 @@ public final class CreativeBuildingStructureHandler extends CreativeStructureHan
      * @param worldObj       the world to load it in.
      * @param future         the structures blueprint future.
      * @param pos            coordinates.
-     * @param rotation       the rotation.
-     * @param mirror         the mirror used.
+     * @param rotMir         the rotation and mirror used.
      * @param fancyPlacement if fancy or complete.
      * @param player         the placing player.
      * @return the placed blueprint.
      */
     public static Blueprint loadAndPlaceStructureWithRotation(
       final Level worldObj, @NotNull final Future<Blueprint> future,
-      @NotNull final BlockPos pos, final Rotation rotation,
-      @NotNull final Mirror mirror,
+      @NotNull final BlockPos pos, final RotationMirror rotMir,
       final boolean fancyPlacement,
       @Nullable final ServerPlayer player)
     {
         try
         {
-            @NotNull final IStructureHandler structure = new CreativeBuildingStructureHandler(worldObj, pos, future, new PlacementSettings(mirror, rotation), fancyPlacement);
+            @NotNull final IStructureHandler structure = new CreativeBuildingStructureHandler(worldObj, pos, future, rotMir, fancyPlacement);
             if (structure.hasBluePrint())
             {
                 @NotNull final StructurePlacer instantPlacer = new StructurePlacer(structure);

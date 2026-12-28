@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:lava_bucket",
-      "quantity": 4
+      "count": 4,
+      "item": "minecraft:lava_bucket"
     }
   ],
   "effects": [

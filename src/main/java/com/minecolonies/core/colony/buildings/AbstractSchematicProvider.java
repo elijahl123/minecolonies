@@ -1,10 +1,10 @@
 package com.minecolonies.core.colony.buildings;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePacks;
 import com.ldtteam.structurize.util.BlockInfo;
-import com.ldtteam.structurize.util.RotationMirror;
 import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -13,18 +13,18 @@ import com.minecolonies.api.colony.buildings.modules.IAltersBuildingFootprint;
 import com.minecolonies.api.colony.buildings.registry.BuildingEntry;
 import com.minecolonies.api.compatibility.newstruct.BlueprintMapping;
 import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
+import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import com.minecolonies.api.util.BlockPosUtil;
 import com.minecolonies.api.util.FireworkUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MessageUtils;
-import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
-import com.minecolonies.core.util.BuildingUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
-import net.minecraft.world.level.block.Mirror;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 import java.util.concurrent.Future;
@@ -52,9 +52,10 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     private int buildingLevel = 0;
 
     /**
-     * The mirror of the building.
+     * The rotation and mirror of the building.
      */
-    private boolean isBuildingMirrored = false;
+    @Nullable
+    private RotationMirror rotationMirror = null;
 
     /**
      * The building style.
@@ -86,11 +87,6 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
      */
     private BlockPos lowerCorner  = BlockPos.ZERO;
     private BlockPos higherCorner = BlockPos.ZERO;
-
-    /**
-     * Cached rotation.
-     */
-    public int cachedRotation = -1;
 
     /**
      * Parent schematic this is in
@@ -155,12 +151,11 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     {
         this.path = path;
         getTileEntity().setBlueprintPath(path);
-        cachedRotation = -1;
         this.markDirty();
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag compound = new CompoundTag();
         BlockPosUtil.write(compound, TAG_LOCATION, location);
@@ -169,15 +164,13 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
         compound.putString(TAG_PATH, getBlueprintPath());
 
         compound.putInt(TAG_SCHEMATIC_LEVEL, buildingLevel);
-        compound.putBoolean(TAG_MIRROR, isBuildingMirrored);
+        compound.putByte(TAG_ROTATION_MIRROR, (byte) getRotationMirror().ordinal());
 
         getCorners();
         BlockPosUtil.write(compound, TAG_CORNER1, this.lowerCorner);
         BlockPosUtil.write(compound, TAG_CORNER2, this.higherCorner);
 
         compound.putInt(TAG_HEIGHT, this.height);
-
-        compound.putInt(TAG_ROTATION, cachedRotation);
 
         compound.putBoolean(TAG_DECONSTRUCTED, isDeconstructed);
 
@@ -186,13 +179,13 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        buildingLevel = compound.getInt(TAG_SCHEMATIC_LEVEL);
+        buildingLevel = compound.getIntOr(TAG_SCHEMATIC_LEVEL, 0);
 
         deserializerStructureInformationFrom(compound);
 
-        isBuildingMirrored = compound.getBoolean(TAG_MIRROR);
+        this.rotationMirror = RotationMirror.values()[compound.getByteOr(TAG_ROTATION_MIRROR, (byte) 0)];
 
         if (compound.contains(TAG_CORNER1) && compound.contains(TAG_CORNER2))
         {
@@ -201,17 +194,12 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
 
         if (compound.contains(TAG_HEIGHT))
         {
-            this.height = compound.getInt(TAG_HEIGHT);
-        }
-
-        if (compound.contains(TAG_ROTATION))
-        {
-            this.cachedRotation = compound.getInt(TAG_ROTATION);
+            this.height = compound.getIntOr(TAG_HEIGHT, 0);
         }
 
         if (compound.contains(TAG_DECONSTRUCTED))
         {
-            this.isDeconstructed = compound.getBoolean(TAG_DECONSTRUCTED);
+            this.isDeconstructed = compound.getBooleanOr(TAG_DECONSTRUCTED, false);
         }
         else
         {
@@ -225,15 +213,15 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     {
         String packName;
         String path;
-        if (compound.contains(TAG_STYLE) && !compound.getString(TAG_STYLE).isEmpty())
+        if (compound.contains(TAG_STYLE) && !compound.getStringOr(TAG_STYLE, "").isEmpty())
         {
-            packName = BlueprintMapping.getStyleMapping(compound.getString(TAG_STYLE));
-            path = BlueprintMapping.getPathMapping(compound.getString(TAG_STYLE), this.getSchematicName()) + buildingLevel + ".blueprint";
+            packName = BlueprintMapping.getStyleMapping(compound.getStringOr(TAG_STYLE, ""));
+            path = BlueprintMapping.getPathMapping(compound.getStringOr(TAG_STYLE, ""), this.getSchematicName()) + buildingLevel + ".blueprint";
         }
         else
         {
-            packName = compound.getString(TAG_PACK);
-            path = compound.getString(TAG_PATH);
+            packName = compound.getStringOr(TAG_PACK, "");
+            path = compound.getStringOr(TAG_PATH, "");
         }
 
         if ((path == null || path.isEmpty()) && getBuildingType().getBuildingBlock() instanceof AbstractBlockHut<?> abstractBlockHut)
@@ -329,16 +317,6 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
           .collect(Collectors.toUnmodifiableSet());
     }
 
-    @Override
-    public int getRotation()
-    {
-        if (cachedRotation == -1)
-        {
-            cachedRotation = BuildingUtils.getRotationFromBlueprint(colony.getWorld(), getPosition());
-        }
-        return cachedRotation;
-    }
-
     /**
      * Load updated TE data from the schematic if missing.
      */
@@ -417,7 +395,7 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
         if (!recalcPrestige)
         {
             recalcPrestige = true;
-            blueprintFuture = StructurePacks.getBlueprintFuture(this.getStructurePack(), this.getBlueprintPath());
+            blueprintFuture = StructurePacks.getBlueprintFuture(this.getStructurePack(), this.getBlueprintPath(), colony.getWorld().registryAccess());
         }
     }
 
@@ -440,7 +418,7 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
             packName = te.getStructurePack().getName();
         }
 
-        blueprintFuture = StructurePacks.getBlueprintFuture(packName, structureName);
+        blueprintFuture = StructurePacks.getBlueprintFuture(packName, structureName, te.getLevel().registryAccess());
         blueprintFuturePack = packName;
         blueprintFutureName = structureName;
     }
@@ -465,7 +443,6 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     public void setStructurePack(final String pack)
     {
         this.structurePack = pack;
-        cachedRotation = -1;
         this.markDirty();
         getTileEntity().setStructurePack(StructurePacks.getStructurePack(pack));
     }
@@ -490,15 +467,15 @@ public abstract class AbstractSchematicProvider implements ISchematicProvider, I
     }
 
     @Override
-    public void setIsMirrored(final boolean isMirrored)
+    public void setRotationMirror(final RotationMirror rotMir)
     {
-        this.isBuildingMirrored = isMirrored;
+        this.rotationMirror = rotMir;
     }
 
     @Override
-    public boolean isMirrored()
+    public RotationMirror getRotationMirror()
     {
-        return isBuildingMirrored;
+        return rotationMirror;
     }
 
     @Override

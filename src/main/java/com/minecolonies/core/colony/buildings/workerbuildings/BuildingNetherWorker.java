@@ -14,11 +14,13 @@ import com.minecolonies.core.colony.buildings.modules.MinimumStockModule;
 import com.minecolonies.core.colony.buildings.modules.settings.BoolSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Tuple;
+import net.minecraft.resources.Identifier;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.FlintAndSteelItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -38,7 +40,7 @@ public class BuildingNetherWorker extends AbstractBuilding
      * Settings
      */
     public static final ISettingKey<BoolSetting> CLOSE_PORTAL =
-        new SettingKey<>(BoolSetting.class, new ResourceLocation(com.minecolonies.api.util.constant.Constants.MOD_ID, "closeportal"));
+        new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(com.minecolonies.api.util.constant.Constants.MOD_ID, "closeportal"));
 
     /**
      * Constant name for the Netherworker building
@@ -97,17 +99,13 @@ public class BuildingNetherWorker extends AbstractBuilding
         keepX.put(itemStack -> itemStack.getItem() instanceof FlintAndSteelItem, new Tuple<>(1, true));
 
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-            && itemStack.getItem() instanceof ArmorItem
-            && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.HEAD, new Tuple<>(1, true));
+            && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.HEAD), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-            && itemStack.getItem() instanceof ArmorItem
-            && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.CHEST, new Tuple<>(1, true));
+            && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.CHEST), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-            && itemStack.getItem() instanceof ArmorItem
-            && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.LEGS, new Tuple<>(1, true));
+            && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.LEGS), new Tuple<>(1, true));
         keepX.put(itemStack -> !ItemStackUtils.isEmpty(itemStack)
-            && itemStack.getItem() instanceof ArmorItem
-            && ((ArmorItem) itemStack.getItem()).getEquipmentSlot() == EquipmentSlot.FEET, new Tuple<>(1, true));
+            && com.minecolonies.core.colony.ItemCompat.isArmor(itemStack, EquipmentSlot.FEET), new Tuple<>(1, true));
     }
 
     @NotNull
@@ -135,7 +133,7 @@ public class BuildingNetherWorker extends AbstractBuilding
     public void onWakeUp()
     {
         super.onWakeUp();
-        snapTime = colony.getWorld().getDayTime();
+        snapTime = colony.getWorld().getOverworldClockTime();
         if (this.currentPeriodDay < getPeriodDays())
         {
             this.currentPeriodDay++;
@@ -148,24 +146,24 @@ public class BuildingNetherWorker extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
         if (compound.contains(TAG_CURRENT_TRIPS))
         {
-            this.currentTrips = compound.getInt(TAG_CURRENT_TRIPS);
+            this.currentTrips = compound.getIntOr(TAG_CURRENT_TRIPS, 0);
         }
 
         if (compound.contains(TAG_CURRENT_DAY))
         {
-            this.currentPeriodDay = compound.getInt(TAG_CURRENT_DAY);
+            this.currentPeriodDay = compound.getIntOr(TAG_CURRENT_DAY, 0);
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         compound.putInt(TAG_CURRENT_TRIPS, this.currentTrips);
         compound.putInt(TAG_CURRENT_DAY, this.currentPeriodDay);
@@ -216,9 +214,9 @@ public class BuildingNetherWorker extends AbstractBuilding
     {
         if (snapTime == 0)
         {
-            snapTime = colony.getWorld().getDayTime();
+            snapTime = colony.getWorld().getOverworldClockTime();
         }
-        if (Math.abs(colony.getWorld().getDayTime() - snapTime) >= 24000)
+        if (Math.abs(colony.getWorld().getOverworldClockTime() - snapTime) >= 24000)
         {
             //Make sure we're incrementing if day/night cycle isn't running. 
             this.currentPeriodDay++;

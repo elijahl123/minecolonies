@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:golden_apple",
-      "quantity": 4
+      "count": 4,
+      "item": "minecraft:golden_apple"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:golden_carrot",
-      "quantity": 4
+      "count": 4,
+      "item": "minecraft:golden_carrot"
     }
   ],
   "effects": [

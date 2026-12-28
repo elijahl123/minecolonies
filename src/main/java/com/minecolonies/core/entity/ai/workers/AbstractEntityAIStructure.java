@@ -38,21 +38,17 @@ import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
 import com.minecolonies.core.entity.ai.workers.util.BuildingStructureHandler;
 import com.minecolonies.core.tileentities.TileEntityDecorationController;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.TriPredicate;
+import com.ldtteam.shim.neoforge.common.util.TriPredicate;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,6 +56,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import static com.ldtteam.structurize.placement.AbstractBlueprintIterator.NULL_POS;
@@ -158,10 +155,6 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     private int pickUpCount = 0;
 
     /**
-     * Basic context.
-     */
-    private static BlockPlaceContext BASIC_PLACE_CONTEXT;
-    /**
      * Creates this ai base class and set's up important things.
      * <p>
      * Always use this constructor!
@@ -256,7 +249,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             }
         }
 
-        if (neededItemsList.size() <= pickUpCount || worker.getInventoryCitizen().getFreeSlots() <= MIN_OPEN_SLOTS)
+        if (neededItemsList.size() <= pickUpCount || InventoryUtils.openSlotCount(worker.getInventoryCitizen()) <= MIN_OPEN_SLOTS)
         {
             building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
             building.checkOrRequestBucket(building.getNextBucket(), worker.getCitizenData());
@@ -267,7 +260,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         needsCurrently = neededItemsList.get(pickUpCount);
         pickUpCount++;
 
-        if (needsCurrently != null && needsCurrently.getA() != null && building.hasItem(needsCurrently.getA()))
+        if (InventoryUtils.hasItemInProvider(building.getTileEntity(), needsCurrently.getA()))
         {
             return GATHERING_REQUIRED_MATERIALS;
         }
@@ -522,8 +515,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             return NEEDS_ITEM;
         }
 
-        worker.swing(InteractionHand.MAIN_HAND);
-        worker.queueSound(SoundEvents.BAMBOO_HIT, worker.blockPosition(), 10, 0, 0.5f, 0.1f);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.queueSound(SoundEvents.BAMBOO.hitSound().orElseThrow().value(), worker.blockPosition(), 10, 0, 0.5f, 0.1f);
 
         if (result.getBlockResult().getResult() == BlockPlacementResult.Result.BREAK_BLOCK)
         {
@@ -556,18 +549,14 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         for (final Map.Entry<BlockPos, List<String>> tag : tags.entrySet())
         {
-            final BlockPos pos = tag.getKey().offset(offset);
-            if (pos.getX() > blueprint.getSizeX() || pos.getZ() > blueprint.getSizeZ() || pos.getY() > blueprint.getSizeY() || pos.getX() < 0 || pos.getY() < 0 || pos.getZ() < 0)
-            {
-                continue;
-            }
+
             if (tag.getValue().contains(TAG_H_FRAME))
             {
-                hframePos.add(pos);
+                hframePos.add(tag.getKey().offset(offset));
             }
             if (tag.getValue().contains(TAG_V_FRAME))
             {
-                vframePos.add(pos);
+                vframePos.add(tag.getKey().offset(offset));
             }
         }
 
@@ -656,7 +645,6 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         return state.getBlock() instanceof IBuilderUndestroyable
                  || state.getBlock() == Blocks.BEDROCK
                  || state.isAir()
-                 || (state.is(ModTags.builderCanReplace) && state.canBeReplaced(getOrSetBlockPlaceContext()))
                  || !state.getFluidState().isEmpty();
     }
 
@@ -744,7 +732,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         if (!mineBlock(blockToMine, workFrom))
         {
-            worker.swing(InteractionHand.MAIN_HAND);
+            worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             return getState();
         }
         worker.decreaseSaturationForContinuousAction();
@@ -850,22 +838,15 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         for (final ItemStorage stack : requestedMap.keySet())
         {
-            if (!InventoryUtils.hasItem(placer.getInventory(), stack1 -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack.getItemStack(), stack1))
+            if (!InventoryUtils.hasItemInItemHandler(placer.getInventory(), stack1 -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack.getItemStack(), stack1))
                   && !placer.building.hasResourceInBucket(stack.getItemStack()))
             {
                 return RECALC;
             }
         }
-
-        final List<ItemStack> foundStacks = new ArrayList<>();
-        for (int i = 0; i < placer.getWorker().getInventoryCitizen().getSlots(); i++)
-        {
-            final ItemStack stack = placer.getWorker().getInventoryCitizen().getStackInSlot(i);
-            if (requestedMap.containsKey(new ItemStorage(stack)))
-            {
-                foundStacks.add(stack);
-            }
-        }
+        // TODO: Why predicate based search when we got our ItemStorages we look for already?
+        final List<ItemStack> foundStacks = InventoryUtils.filterItemHandler(placer.getWorker().getInventoryCitizen(),
+          itemStack -> requestedMap.keySet().stream().anyMatch(storage -> ItemStackUtils.compareItemStacksIgnoreStackSize(storage.getItemStack(), itemStack)));
 
         final Map<ItemStorage, Integer> localMap = new HashMap<>();
         for (final ItemStack stack : foundStacks)
@@ -1167,9 +1148,10 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      * Searches a handy block to substitute a non-solid space which should be guaranteed solid.
      *
      * @param ignored the location the block should be at.
+     * @param virtualBlocks blueprint blocks, fnc may return null if virtual block is not available (then use level instead for getting surrounding block states), pos argument is using world coords
      * @return the Block.
      */
-    public BlockState getSolidSubstitution(final BlockPos ignored)
+    public BlockState getSolidSubstitution(final BlockPos ignored, final Function<BlockPos, @Nullable BlockState> virtualBlocks)
     {
         return building.getSetting(FILL_BLOCK).getValue().getBlock().defaultBlockState();
     }
@@ -1185,13 +1167,4 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      * @return true if reset to idle.
      */
     protected abstract boolean checkIfCanceled();
-
-    private BlockPlaceContext getOrSetBlockPlaceContext()
-    {
-        if (BASIC_PLACE_CONTEXT == null)
-        {
-            BASIC_PLACE_CONTEXT =  new BlockPlaceContext(world, null, InteractionHand.MAIN_HAND, ItemStack.EMPTY, new BlockHitResult(new Vec3(0, 0, 0), Direction.DOWN, BlockPos.ZERO, true));
-        }
-        return BASIC_PLACE_CONTEXT;
-    }
 }

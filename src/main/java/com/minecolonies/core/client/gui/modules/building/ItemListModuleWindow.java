@@ -10,7 +10,7 @@ import com.minecolonies.api.colony.buildings.modules.IItemListModuleView;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
@@ -20,13 +20,17 @@ import java.util.Locale;
 import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.WindowConstants.*;
-import static org.jline.utils.AttributedStyle.WHITE;
 
 /**
  * BOWindow for all the filterable lists.
  */
 public class ItemListModuleWindow extends AbstractModuleWindow<IItemListModuleView>
 {
+    /**
+     * Text colour formerly taken from org.jline AttributedStyle.WHITE (value 7), kept for identical rendering.
+     */
+    private static final int WHITE = 7;
+
     /**
      * Resource scrolling list.
      */
@@ -61,7 +65,7 @@ public class ItemListModuleWindow extends AbstractModuleWindow<IItemListModuleVi
      * @param moduleView the assigned module view.
      * @param resource   window resource location.
      */
-    public ItemListModuleWindow(final IItemListModuleView moduleView, final ResourceLocation resource)
+    public ItemListModuleWindow(final IItemListModuleView moduleView, final Identifier resource)
     {
         super(moduleView, resource);
         this.isInverted = moduleView.isInverted();
@@ -108,7 +112,7 @@ public class ItemListModuleWindow extends AbstractModuleWindow<IItemListModuleVi
     {
         final int row = resourceList.getListElementIndexByPane(button);
         final ItemStorage item = currentDisplayedList.get(row);
-        final boolean on = button.getText().equals(Component.translatable(ON));
+        final boolean on = button.getText().equals(Component.translatableEscape(ON));
         final boolean add = (on && isInverted) || (!on && !isInverted);
 
         if (add)
@@ -138,7 +142,7 @@ public class ItemListModuleWindow extends AbstractModuleWindow<IItemListModuleVi
     private void updateResources()
     {
         final Predicate<ItemStack> filterPredicate = stack -> filter.isEmpty()
-                                                                || stack.getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US))
+                                                                || stack.getItem().getDescriptionId().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US))
                                                                 || stack.getHoverName().getString().toLowerCase(Locale.US).contains(filter.toLowerCase(Locale.US));
         currentDisplayedList.clear();
         for (final ItemStorage storage : groupedItemList)
@@ -214,11 +218,11 @@ public class ItemListModuleWindow extends AbstractModuleWindow<IItemListModuleVi
 
                 if ((isInverted && !isAllowedItem) || (!isInverted && isAllowedItem))
                 {
-                    switchButton.setText(Component.translatable(ON));
+                    switchButton.setText(Component.translatableEscape(ON));
                 }
                 else
                 {
-                    switchButton.setText(Component.translatable(OFF));
+                    switchButton.setText(Component.translatableEscape(OFF));
                 }
             }
         });

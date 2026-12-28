@@ -11,21 +11,19 @@ import com.minecolonies.api.colony.requestsystem.factory.IFactoryController;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.util.Log;
-import com.minecolonies.api.util.NBTUtils;
 import com.minecolonies.api.util.constant.SerializationIdentifierConstants;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.util.Tuple;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 
 import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
 
@@ -96,25 +94,27 @@ public class StandardRequestIdentitiesDataStore implements IRequestIdentitiesDat
 
         @NotNull
         @Override
-        public CompoundTag serialize(@NotNull final IFactoryController controller, @NotNull final StandardRequestIdentitiesDataStore standardRequestIdentitiesDataStore)
+        public CompoundTag serialize(
+          @NotNull final HolderLookup.Provider provider,
+          @NotNull final IFactoryController controller, @NotNull final StandardRequestIdentitiesDataStore standardRequestIdentitiesDataStore)
         {
             final CompoundTag systemCompound = new CompoundTag();
 
-            systemCompound.put(TAG_TOKEN, controller.serialize(standardRequestIdentitiesDataStore.getId()));
+            systemCompound.put(TAG_TOKEN, controller.serializeTag(provider, standardRequestIdentitiesDataStore.getId()));
             final ListTag listTag = new ListTag();
             for (final Map.Entry<IToken<?>, IRequest<?>> entry : new HashSet<>(standardRequestIdentitiesDataStore.getIdentities().entrySet()))
             {
                 try
                 {
                     CompoundTag mapCompound = new CompoundTag();
-                    mapCompound.put(TAG_TOKEN, controller.serialize(entry.getKey()));
-                    mapCompound.put(TAG_REQUEST, controller.serialize(entry.getValue()));
+                    mapCompound.put(TAG_TOKEN, controller.serializeTag(provider, entry.getKey()));
+                    mapCompound.put(TAG_REQUEST, controller.serializeTag(provider, entry.getValue()));
                     listTag.add(mapCompound);
                 }
                 catch (final Exception e)
                 {
                     standardRequestIdentitiesDataStore.getIdentities().remove(entry.getKey());
-                    Log.getLogger().error(e);
+                    Log.getLogger().error("Error serializing request identity", e);
                 }
             }
             systemCompound.put(TAG_LIST, listTag);
@@ -123,19 +123,19 @@ public class StandardRequestIdentitiesDataStore implements IRequestIdentitiesDat
 
         @NotNull
         @Override
-        public StandardRequestIdentitiesDataStore deserialize(@NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
+        public StandardRequestIdentitiesDataStore deserialize(@NotNull final HolderLookup.Provider provider, @NotNull final IFactoryController controller, @NotNull final CompoundTag nbt)
         {
-            final IToken<?> token = controller.deserialize(nbt.getCompound(TAG_TOKEN));
-            final ListTag list = nbt.getList(TAG_LIST, Tag.TAG_COMPOUND);
+            final IToken<?> token = controller.deserializeTag(provider, nbt.getCompoundOrEmpty(TAG_TOKEN));
+            final ListTag list = nbt.getListOrEmpty(TAG_LIST);
 
             final BiMap<IToken<?>, IRequest<?>> map = HashBiMap.create();
             for (int i = 0; i < list.size(); i++)
             {
-                final CompoundTag tag = list.getCompound(i);
+                final CompoundTag tag = list.getCompoundOrEmpty(i);
                 try
                 {
-                    final IToken<?> id = controller.deserialize(tag.getCompound(TAG_TOKEN));
-                    final IRequest<?> request = controller.deserialize(tag.getCompound(TAG_REQUEST));
+                    final IToken<?> id = controller.deserializeTag(provider, tag.getCompoundOrEmpty(TAG_TOKEN));
+                    final IRequest<?> request = controller.deserializeTag(provider, tag.getCompoundOrEmpty(TAG_REQUEST));
                     map.put(id, request);
                 }
                 catch (final Exception ex)
@@ -148,7 +148,7 @@ public class StandardRequestIdentitiesDataStore implements IRequestIdentitiesDat
         }
 
         @Override
-        public void serialize(IFactoryController controller, StandardRequestIdentitiesDataStore input, FriendlyByteBuf packetBuffer)
+        public void serialize(IFactoryController controller, StandardRequestIdentitiesDataStore input, RegistryFriendlyByteBuf packetBuffer)
         {
             controller.serialize(packetBuffer, input.id);
             packetBuffer.writeInt(input.getIdentities().size());
@@ -159,7 +159,7 @@ public class StandardRequestIdentitiesDataStore implements IRequestIdentitiesDat
         }
 
         @Override
-        public StandardRequestIdentitiesDataStore deserialize(IFactoryController controller, FriendlyByteBuf buffer)
+        public StandardRequestIdentitiesDataStore deserialize(IFactoryController controller, RegistryFriendlyByteBuf buffer)
           throws Throwable
         {
             final IToken<?> token = controller.deserialize(buffer);

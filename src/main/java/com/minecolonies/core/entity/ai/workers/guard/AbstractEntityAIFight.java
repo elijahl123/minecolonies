@@ -6,6 +6,7 @@ import com.minecolonies.api.entity.ai.statemachine.AITarget;
 import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.equipment.ModEquipmentTypes;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
+import com.minecolonies.api.util.InventoryFunctions;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
@@ -15,9 +16,8 @@ import com.minecolonies.core.items.ItemSpear;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
+import com.ldtteam.shim.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
@@ -122,14 +122,11 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
             {
                 return getState();
             }
-            final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(),
-                stack -> !ItemStackUtils.isEmpty(stack)
-                    && ItemStackUtils.doesItemServeAsWeapon(stack)
-                    && ItemStackUtils.hasEquipmentLevel(stack, tool, stack.getItem() instanceof ItemSpear ? -1 : 0, building.getMaxEquipmentLevel()));
-            if (slot != -1)
-            {
-                CitizenItemUtils.setMainHeldItem(worker, slot);
-            }
+            InventoryFunctions.matchFirstInProviderWithSimpleAction(worker,
+              stack -> !ItemStackUtils.isEmpty(stack)
+                         && ItemStackUtils.doesItemServeAsWeapon(stack)
+                         && ItemStackUtils.hasEquipmentLevel(stack, tool, stack.getItem() instanceof ItemSpear ? -1 : 0, building.getMaxEquipmentLevel()),
+              itemStack -> CitizenItemUtils.setMainHeldItem(worker, itemStack));
         }
 
         equipInventoryArmor();
@@ -180,7 +177,8 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
                 }
             }
 
-            final Map<IItemHandler, List<Integer>> items = building.getMatchingSlots(item);
+
+            final Map<IItemHandler, List<Integer>> items = InventoryUtils.findAllSlotsInProviderWith(building, item);
             if (items.isEmpty())
             {
                 // None found, check for equipped
@@ -226,16 +224,17 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
                     {
                         final ItemStack armorStack = worker.getInventoryCitizen().getArmorInSlot(item.getType());
                         worker.getInventoryCitizen().moveArmorToInventory(item.getType());
-                        final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> stack == armorStack);
+                        final int slot =
+                          InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), stack -> stack == armorStack);
                         if (slot > -1)
                         {
-                            building.insertFrom(worker.getInventoryCitizen(), stack -> stack == armorStack, 1);
+                            InventoryUtils.transferItemStackIntoNextFreeSlotInProvider(worker.getInventoryCitizen(), slot, building);
                         }
                     }
 
                     final ItemStack newStack = bestHandler.getStackInSlot(bestSlot);
-                    InventoryUtils.transfer(bestHandler, worker.getInventoryCitizen(), newStack);
-                    final int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), stack -> stack == newStack);
+                    InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(bestHandler, bestSlot, worker.getInventoryCitizen());
+                    final int slot = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), stack -> stack == newStack);
                     if (slot > -1)
                     {
                         worker.getInventoryCitizen().transferArmorToSlot(item.getType(), slot);
@@ -245,12 +244,17 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
                 {
                     if (!ItemStackUtils.isEmpty(worker.getItemBySlot(item.getType())))
                     {
-                        building.insertFrom(worker.getInventoryCitizen(), stack -> stack == worker.getItemBySlot(item.getType()), 1);
+                        final int slot =
+                          InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), stack -> stack == worker.getItemBySlot(item.getType()));
+                        if (slot > -1)
+                        {
+                            InventoryUtils.transferItemStackIntoNextFreeSlotInProvider(worker.getInventoryCitizen(), slot, building);
+                        }
                     }
 
                     // Used for further comparisons, set to the right inventory slot afterwards
                     worker.setItemSlot(item.getType(), bestHandler.getStackInSlot(bestSlot));
-                    InventoryUtils.transfer(bestHandler, worker.getInventoryCitizen(), bestHandler.getStackInSlot(bestSlot));
+                    InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(bestHandler, bestSlot, worker.getInventoryCitizen());
                 }
             }
         }
@@ -281,7 +285,7 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
             {
                 if (building.getBuildingLevelEquivalent() >= item.getMinBuildingLevelRequired() && building.getBuildingLevelEquivalent() <= item.getMaxBuildingLevelRequired())
                 {
-                    int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), item);
+                    int slot = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), item);
                     if (slot <= -1)
                     {
                         continue;
@@ -289,7 +293,7 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
 
                     equipment.add(item.getType());
                     final ItemStack current = worker.getInventoryCitizen().getArmorInSlot(item.getType());
-                    if (!current.isEmpty() && current.getItem() instanceof ArmorItem)
+                    if (!current.isEmpty() && current.get(net.minecraft.core.component.DataComponents.EQUIPPABLE) != null)
                     {
                         final int currentLevel = item.getItemNeeded().getMiningLevel(current);
                         final int newLevel = item.getItemNeeded().getMiningLevel(worker.getInventoryCitizen().getStackInSlot(slot));
@@ -307,7 +311,7 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
                       && building.getBuildingLevelEquivalent() <= item.getMaxBuildingLevelRequired())
                 {
                     equipment.add(item.getType());
-                    int slot = InventoryUtils.getMatchingSlot(worker.getInventoryCitizen(), item);
+                    int slot = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getInventoryCitizen(), item);
                     if (slot > -1)
                     {
                         worker.setItemSlot(item.getType(), worker.getInventoryCitizen().getStackInSlot(slot));
@@ -324,7 +328,7 @@ public abstract class AbstractEntityAIFight<J extends AbstractJobGuard<J>, B ext
     {
         final ItemStack stack = worker.getItemBySlot(EquipmentSlot.OFFHAND);
         if (stack.isEmpty()
-              || InventoryUtils.getMatchingSlot(getInventory(), itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack, false, true)) == -1)
+              || InventoryUtils.findFirstSlotInItemHandlerWith(getInventory(), itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, itemStack, false, true)) == -1)
         {
             worker.setItemSlot(EquipmentSlot.OFFHAND, ItemStackUtils.EMPTY);
         }

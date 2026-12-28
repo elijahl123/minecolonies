@@ -2,14 +2,12 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:ender_eye",
-      "quantity": 16
+      "count": 16,
+      "item": "minecraft:ender_eye"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecolonies:ancienttome",
-      "quantity": 1
+      "count": 1,
+      "item": "minecolonies:ancienttome"
     }
   ],
   "effects": [

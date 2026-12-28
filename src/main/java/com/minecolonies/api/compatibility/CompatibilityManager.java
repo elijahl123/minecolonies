@@ -1,50 +1,56 @@
 package com.minecolonies.api.compatibility;
 
+import com.minecolonies.api.util.ItemStackUtils;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
-import com.minecolonies.api.compatibility.dynamictrees.DynamicTreeCompat;
 import com.minecolonies.api.compatibility.resourcefulbees.ResourcefulBeesCompat;
 import com.minecolonies.api.compatibility.tinkers.SlimeTreeCheck;
 import com.minecolonies.api.compatibility.tinkers.TinkersToolHelper;
 import com.minecolonies.api.crafting.CompostRecipe;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.crafting.registry.ModRecipeSerializer;
-import com.minecolonies.api.items.CheckedNbtKey;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.util.*;
+import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.minecolonies.core.colony.crafting.LootTableAnalyzer;
-import com.minecolonies.core.generation.ItemNbtCalculator;
+import com.minecolonies.core.util.FurnaceRecipes;
 import it.unimi.dsi.fastutil.ints.*;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.Tags;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.IForgeRegistry;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.fml.ModList;
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,7 +96,7 @@ public class CompatibilityManager implements ICompatibilityManager
     /**
      * List of all the compost recipes
      */
-    private final Map<Item, CompostRecipe> compostRecipes = new HashMap<>();
+    private final Map<Item, RecipeHolder<CompostRecipe>> compostRecipes = new HashMap<>();
 
     /**
      * List of all the items that can be planted.
@@ -118,16 +124,6 @@ public class CompatibilityManager implements ICompatibilityManager
     private ImmutableSet<ItemStorage> beekeeperflowers = ImmutableSet.of();
 
     /**
-     * List of lucky oreBlocks which get dropped by the miner.
-     */
-    private final Map<Integer, List<ItemStorage>> luckyOres = new HashMap<>();
-
-    /**
-     * Random obj.
-     */
-    private static final Random random = new Random();
-
-    /**
      * List of all blocks.
      */
     private static ImmutableList<ItemStack> allItems = ImmutableList.of();
@@ -135,12 +131,17 @@ public class CompatibilityManager implements ICompatibilityManager
     /**
      * Hashmap of mobs we may or may not attack.
      */
-    private ImmutableSet<ResourceLocation> monsters = ImmutableSet.of();
+    private ImmutableSet<Identifier> monsters = ImmutableSet.of();
 
     /**
      * Mapping of itemstorage to creativemodetab.
      */
     private final Map<ItemStorage, CreativeModeTab> creativeModeTabMap = new HashMap<>();
+
+    /**
+     * Furnace recipes storage
+     */
+    private final FurnaceRecipes furnaceRecipes = new FurnaceRecipes();
 
     /**
      * Cached mapping of items and colors to dyes.
@@ -192,8 +193,19 @@ public class CompatibilityManager implements ICompatibilityManager
     }
 
     @Override
-    public void serialize(@NotNull final FriendlyByteBuf buf)
+    public void serialize(@NotNull final RegistryFriendlyByteBuf buf)
     {
+        buf.writeInt(CHECKED_NBT_KEYS.size());
+        for (final var entry : CHECKED_NBT_KEYS.entrySet())
+        {
+            buf.writeInt(BuiltInRegistries.ITEM.getId(entry.getKey()));
+            buf.writeInt(entry.getValue().size());
+            for (final DataComponentType<?> key : entry.getValue())
+            {
+                Utils.serializeCodecMess(DataComponentType.STREAM_CODEC, buf, key);
+            }
+        }
+
         serializeItemStorageList(buf, saplings);
         serializeBlockList(buf, oreBlocks);
         serializeItemStorageList(buf, smeltableOres);
@@ -203,27 +215,29 @@ public class CompatibilityManager implements ICompatibilityManager
         serializeItemStorageList(buf, food);
         serializeItemStorageList(buf, edibles);
         serializeItemStorageList(buf, fuel);
-        serializeRegistryIds(buf, ForgeRegistries.ENTITY_TYPES, monsters);
+        serializeRegistryIds(buf, BuiltInRegistries.ENTITY_TYPE, monsters);
 
         serializeCompostRecipes(buf, compostRecipes);
-
-        buf.writeInt(CHECKED_NBT_KEYS.size());
-        for (final var entry : CHECKED_NBT_KEYS.entrySet())
-        {
-            buf.writeInt(BuiltInRegistries.ITEM.getId(entry.getKey()));
-            buf.writeInt(entry.getValue().size());
-            for (final CheckedNbtKey key : entry.getValue())
-            {
-                ItemNbtCalculator.serializeKeyToBuffer(key, buf);
-            }
-        }
     }
 
     @Override
-    @OnlyIn(Dist.CLIENT)
-    public void deserialize(@NotNull final FriendlyByteBuf buf, final ClientLevel level)
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+    public void deserialize(@NotNull final RegistryFriendlyByteBuf buf, final ClientLevel level)
     {
         clear();
+
+        for (int i = 0, amount = buf.readInt(); i < amount; i++)
+        {
+            final Item item = BuiltInRegistries.ITEM.byId(buf.readInt());
+            Set<DataComponentType<?>> nbtKeys = new HashSet<>();
+            for (int j = 0, children = buf.readInt(); j < children; j++)
+            {
+                nbtKeys.add(Utils.deserializeCodecMess(DataComponentType.STREAM_CODEC, buf));
+            }
+
+            CHECKED_NBT_KEYS.put(item, nbtKeys);
+        }
+
         discoverAllItems(level);
 
         saplings.addAll(deserializeItemStorageList(buf));
@@ -235,7 +249,7 @@ public class CompatibilityManager implements ICompatibilityManager
         food.addAll(deserializeItemStorageList(buf));
         edibles.addAll(deserializeItemStorageList(buf));
         fuel.addAll(deserializeItemStorageList(buf));
-        monsters = ImmutableSet.copyOf(deserializeRegistryIds(buf, ForgeRegistries.ENTITY_TYPES));
+        monsters = ImmutableSet.copyOf(deserializeRegistryIds(buf, BuiltInRegistries.ENTITY_TYPE));
 
         Log.getLogger().info("Synchronized {} saplings", saplings.size());
         Log.getLogger().info("Synchronized {} ore blocks with {} smeltable ores", oreBlocks.size(), smeltableOres.size());
@@ -250,44 +264,32 @@ public class CompatibilityManager implements ICompatibilityManager
 
         // the below are loaded from config files, which have been synched already by this point
         discoverModCompat();
-
-        for (int i = 0, amount = buf.readInt(); i < amount; i++)
-        {
-            final Item item = BuiltInRegistries.ITEM.byId(buf.readInt());
-            Set<CheckedNbtKey> nbtKeys = new HashSet<>();
-            for (int j = 0, children = buf.readInt(); j < children; j++)
-            {
-                nbtKeys.add(ItemNbtCalculator.deSerializeKeyFromBuffer(buf));
-            }
-
-            CHECKED_NBT_KEYS.put(item, nbtKeys);
-        }
     }
 
     private static void serializeItemStorageList(
-      @NotNull final FriendlyByteBuf buf,
+      @NotNull final RegistryFriendlyByteBuf buf,
       @NotNull final Collection<ItemStorage> list)
     {
-        buf.writeCollection(list, StandardFactoryController.getInstance()::serialize);
+        Utils.writeCollection(buf, list, (buffer, storage) -> StandardFactoryController.getInstance().serialize((RegistryFriendlyByteBuf) buffer, storage));
     }
 
     @NotNull
-    private static List<ItemStorage> deserializeItemStorageList(@NotNull final FriendlyByteBuf buf)
+    private static List<ItemStorage> deserializeItemStorageList(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        return buf.readList(StandardFactoryController.getInstance()::deserialize);
+        return Utils.readList(buf, (buffer) -> StandardFactoryController.getInstance().deserialize((RegistryFriendlyByteBuf) buffer));
     }
 
     private static void serializeBlockList(
-      @NotNull final FriendlyByteBuf buf,
+      @NotNull final RegistryFriendlyByteBuf buf,
       @NotNull final Collection<Block> list)
     {
-        buf.writeCollection(list.stream().map(ItemStack::new).toList(), FriendlyByteBuf::writeItem);
+        Utils.writeCollection(buf, list.stream().map(ItemStack::new).toList(), (b, stack) -> Utils.serializeCodecMess((RegistryFriendlyByteBuf) b, stack));
     }
 
     @NotNull
-    private static List<Block> deserializeBlockList(@NotNull final FriendlyByteBuf buf)
+    private static List<Block> deserializeBlockList(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        final List<ItemStack> stacks = buf.readList(FriendlyByteBuf::readItem);
+        final List<ItemStack> stacks = Utils.readList(buf, b -> Utils.deserializeCodecMess((RegistryFriendlyByteBuf) b));
         return stacks.stream()
           .flatMap(stack -> stack.getItem() instanceof BlockItem blockItem
                               ? Stream.of(blockItem.getBlock()) : Stream.empty())
@@ -295,38 +297,39 @@ public class CompatibilityManager implements ICompatibilityManager
     }
 
     private static void serializeRegistryIds(
-      @NotNull final FriendlyByteBuf buf,
-      @NotNull final IForgeRegistry<?> registry,
-      @NotNull final Collection<ResourceLocation> ids)
+      @NotNull final RegistryFriendlyByteBuf buf,
+      @NotNull final Registry<?> registry,
+      @NotNull final Collection<Identifier> ids)
     {
-        buf.writeCollection(ids, (b, id) -> b.writeRegistryIdUnsafe(registry, id));
+        Utils.writeCollection(buf, ids, (b, id) -> b.writeIdentifier(id));
     }
 
     @NotNull
-    private static <T> List<ResourceLocation>
+    private static <T> List<Identifier>
     deserializeRegistryIds(
-      @NotNull final FriendlyByteBuf buf,
-      @NotNull final IForgeRegistry<T> registry)
+      @NotNull final RegistryFriendlyByteBuf buf,
+      @NotNull final Registry<T> registry)
     {
-        return buf.readList(b -> b.readRegistryIdUnsafe(registry)).stream()
-          .flatMap(item -> Stream.ofNullable(registry.getKey(item)))
-          .toList();
+        return Utils.readList(buf, b -> b.readIdentifier());
     }
+
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<RecipeHolder<?>>> RECIPE_LIST_STREAM_CODEC =
+            RecipeHolder.STREAM_CODEC.apply(ByteBufCodecs.list());
 
     private static void serializeCompostRecipes(
-      @NotNull final FriendlyByteBuf buf,
-      @NotNull final Map<Item, CompostRecipe> compostRecipes)
+      @NotNull final RegistryFriendlyByteBuf buf,
+      @NotNull final Map<Item, RecipeHolder<CompostRecipe>> compostRecipes)
     {
-        final List<CompostRecipe> recipes = compostRecipes.values().stream().distinct().toList();
-        buf.writeCollection(recipes, ModRecipeSerializer.CompostRecipeSerializer.get()::toNetwork);
+        final List<RecipeHolder<CompostRecipe>> recipes = compostRecipes.values().stream().distinct().toList();
+        //RECIPE_LIST_STREAM_CODEC.encode(buf, recipes);
+        Utils.writeCollection(buf, recipes, (b, holder) -> RecipeHolder.STREAM_CODEC.encode((RegistryFriendlyByteBuf) b, holder));
     }
 
     @NotNull
-    private static List<CompostRecipe> deserializeCompostRecipes(@NotNull final FriendlyByteBuf buf)
+    private static List<RecipeHolder<CompostRecipe>> deserializeCompostRecipes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        final CompostRecipe.Serializer serializer = ModRecipeSerializer.CompostRecipeSerializer.get();
-        final ResourceLocation empty = new ResourceLocation("");
-        return buf.readList(b -> serializer.fromNetwork(empty, b));
+        //return RECIPE_LIST_STREAM_CODEC.decode(buf).stream().map(r -> (RecipeHolder<CompostRecipe>) r).toList();
+        return Utils.readList(buf, b -> (RecipeHolder<CompostRecipe>) RecipeHolder.STREAM_CODEC.decode((RegistryFriendlyByteBuf) b));
     }
 
     /**
@@ -431,7 +434,7 @@ public class CompatibilityManager implements ICompatibilityManager
         final Set<ItemStorage> filteredEdibles = new HashSet<>();
         for (final ItemStorage storage : edibles)
         {
-            if ((storage.getItemStack().getFoodProperties(null) != null && storage.getItemStack().getFoodProperties(null).getNutrition() >= minNutrition))
+            if ((storage.getItemStack().get(DataComponents.FOOD) != null && storage.getItemStack().get(DataComponents.FOOD).nutrition() >= minNutrition))
             {
                 filteredEdibles.add(storage);
             }
@@ -450,7 +453,7 @@ public class CompatibilityManager implements ICompatibilityManager
     }
 
     @Override
-    public Map<Item, CompostRecipe> getCopyOfCompostRecipes()
+    public Map<Item, RecipeHolder<CompostRecipe>> getCopyOfCompostRecipes()
     {
         if (compostRecipes.isEmpty())
         {
@@ -532,7 +535,7 @@ public class CompatibilityManager implements ICompatibilityManager
             final Block block = Block.byItem(stack.getItem());
             if (!block.defaultBlockState().isAir())
             {
-                final List<LootTableAnalyzer.LootDrop> drops = CustomRecipeManager.getInstance().getLootDrops(block.getLootTable());
+                final List<LootTableAnalyzer.LootDrop> drops = block.getLootTable().isPresent() ? CustomRecipeManager.getInstance().getLootDrops(block.getLootTable().get()) : List.of();
                 for (final LootTableAnalyzer.LootDrop drop : drops)
                 {
                     for (final ItemStack dropStack : drop.getItemStacks())
@@ -550,22 +553,22 @@ public class CompatibilityManager implements ICompatibilityManager
     }
 
     @Override
-    public void write(@NotNull final CompoundTag compound)
+    public void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
         @NotNull final ListTag saplingsLeavesTagList =
           leavesToSaplingMap.entrySet()
             .stream()
-            .filter(entry -> entry.getKey() != null)
-            .map(entry -> writeLeafSaplingEntryToNBT(entry.getKey().defaultBlockState(), entry.getValue()))
+            .filter(entry -> entry.getKey() != null && !entry.getValue().getItemStack().isEmpty())
+            .map(entry -> writeLeafSaplingEntryToNBT(provider, entry.getKey().defaultBlockState(), entry.getValue()))
             .collect(NBTUtils.toListNBT());
         compound.put(TAG_SAP_LEAF, saplingsLeavesTagList);
     }
 
     @Override
-    public void read(@NotNull final CompoundTag compound)
+    public void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound)
     {
-        NBTUtils.streamCompound(compound.getList(TAG_SAP_LEAF, Tag.TAG_COMPOUND))
-          .map(CompatibilityManager::readLeafSaplingEntryFromNBT)
+        NBTUtils.streamCompound(compound.getListOrEmpty(TAG_SAP_LEAF))
+          .map(nbt -> CompatibilityManager.readLeafSaplingEntryFromNBT(provider, nbt))
           .filter(key -> !key.getA().isAir() && !leavesToSaplingMap.containsKey(key.getA().getBlock()) && !leavesToSaplingMap.containsValue(key.getB()))
           .forEach(key -> leavesToSaplingMap.put(key.getA().getBlock(), key.getB()));
     }
@@ -577,6 +580,12 @@ public class CompatibilityManager implements ICompatibilityManager
         {
             leavesToSaplingMap.put(leaf, new ItemStorage(stack, false, true));
         }
+    }
+
+    @Override
+    public HashMap<Block, ItemStorage> getLeavesToSaplingMapCopy()
+    {
+        return new HashMap<>(leavesToSaplingMap);
     }
 
     @Override
@@ -593,7 +602,7 @@ public class CompatibilityManager implements ICompatibilityManager
     }
 
     @Override
-    public ImmutableSet<ResourceLocation> getAllMonsters()
+    public ImmutableSet<Identifier> getAllMonsters()
     {
         if (monsters.isEmpty())
         {
@@ -609,17 +618,17 @@ public class CompatibilityManager implements ICompatibilityManager
      */
     private void discoverMobs()
     {
-        Set<ResourceLocation> monsterSet = new HashSet<>();
+        Set<Identifier> monsterSet = new HashSet<>();
 
-        for (final Map.Entry<ResourceKey<EntityType<?>>, EntityType<?>> entry : ForgeRegistries.ENTITY_TYPES.getEntries())
+        for (final Map.Entry<ResourceKey<EntityType<?>>, EntityType<?>> entry : BuiltInRegistries.ENTITY_TYPE.entrySet())
         {
             if (entry.getValue().getCategory() == MobCategory.MONSTER)
             {
-                monsterSet.add(entry.getKey().location());
+                monsterSet.add(entry.getKey().identifier());
             }
-            else if (entry.getValue().is(ModTags.hostile))
+            else if (entry.getValue().builtInRegistryHolder().is(ModTags.hostile))
             {
-                monsterSet.add(entry.getKey().location());
+                monsterSet.add(entry.getKey().identifier());
             }
         }
 
@@ -685,7 +694,7 @@ public class CompatibilityManager implements ICompatibilityManager
      */
     private void discoverBeekeeperFlowers(final ItemStack item, final Set<ItemStorage> tempFlowers)
     {
-        if (item.is(ItemTags.FLOWERS))
+        if (item.is(net.minecraft.tags.BlockItemTags.FLOWERS.item()))
         {
             tempFlowers.add(new ItemStorage(item));
         }
@@ -742,21 +751,20 @@ public class CompatibilityManager implements ICompatibilityManager
     {
         if (compostRecipes.isEmpty())
         {
-            discoverCompostRecipes(recipeManager.byType(ModRecipeSerializer.CompostRecipeType.get()).values().stream()
-              .map(r -> (CompostRecipe) r).toList());
+            discoverCompostRecipes(CraftingUtils.getAllRecipesFor(recipeManager, ModRecipeSerializer.CompostRecipeType.get()));
             Log.getLogger().info("Finished discovering compostables " + compostRecipes.size());
         }
     }
 
-    private void discoverCompostRecipes(@NotNull final List<CompostRecipe> recipes)
+    private void discoverCompostRecipes(@NotNull final List<RecipeHolder<CompostRecipe>> recipes)
     {
-        for (final CompostRecipe recipe : recipes)
+        for (final RecipeHolder<CompostRecipe> recipe : recipes)
         {
-            for (final ItemStack stack : recipe.getInput().getItems())
+            for (final ItemStack stack : ItemStackUtils.getIngredientItems(recipe.value().getInput()))
             {
                 // there can be duplicates due to overlapping tags.  weakest one wins.
                 compostRecipes.merge(stack.getItem(), recipe,
-                  (r1, r2) -> r1.getStrength() < r2.getStrength() ? r1 : r2);
+                  (r1, r2) -> r1.value().getStrength() < r2.value().getStrength() ? r1 : r2);
             }
         }
     }
@@ -780,7 +788,7 @@ public class CompatibilityManager implements ICompatibilityManager
      */
     private void discoverFuel(final ItemStack stack)
     {
-        if (FurnaceBlockEntity.isFuel(stack))
+        if (stack.has(DataComponents.COOKING_FUEL))
         {
             fuel.add(new ItemStorage(stack));
         }
@@ -801,16 +809,16 @@ public class CompatibilityManager implements ICompatibilityManager
         }
     }
 
-    private static CompoundTag writeLeafSaplingEntryToNBT(final BlockState state, final ItemStorage storage)
+    private static CompoundTag writeLeafSaplingEntryToNBT(@NotNull final HolderLookup.Provider provider, final BlockState state, final ItemStorage storage)
     {
         final CompoundTag compound = NbtUtils.writeBlockState(state);
-        storage.getItemStack().save(compound);
+        compound.put(NbtTagConstants.STACK, ItemStackUtils.saveOptional(storage.getItemStack(), provider));
         return compound;
     }
 
-    private static Tuple<BlockState, ItemStorage> readLeafSaplingEntryFromNBT(final CompoundTag compound)
+    private static Tuple<BlockState, ItemStorage> readLeafSaplingEntryFromNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        return new Tuple<>(NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), compound), new ItemStorage(ItemStack.of(compound), false, true));
+        return new Tuple<>(NbtUtils.readBlockState(BuiltInRegistries.BLOCK, compound), new ItemStorage(ItemStackUtils.parseOptional(provider, compound.getCompoundOrEmpty(NbtTagConstants.STACK)), false, true));
     }
 
     /**
@@ -827,10 +835,17 @@ public class CompatibilityManager implements ICompatibilityManager
             Compatibility.tinkersCompat = new TinkersToolHelper();
             Compatibility.tinkersSlimeCompat = new SlimeTreeCheck();
         }
-        if (ModList.get().isLoaded("dynamictrees"))
-        {
-            Compatibility.dynamicTreesCompat = new DynamicTreeCompat();
-        }
+        // FABRIC-PORT DECISION: no Dynamic Trees compat on Fabric. Checked 2026-11-12 (Modrinth, DynamicTreesTeam/DynamicTrees): the
+        // official Fabric builds stop at 1.21.1 (1.7.x-BETA) and the only 26.x build is NeoForge 26.1.2; there is no Fabric 26.3
+        // release to compile against. DynamicTreeCompat was removed, the no-op DynamicTreeProxy stays active (lumberjack handles
+        // vanilla trees only). Re-add the compat (upstream DynamicTreeCompat + "dynamictrees" ModList check) once a Fabric 26.3 release
+        // exists.
+    }
+
+    @Override
+    public FurnaceRecipes getFurnaceRecipes()
+    {
+        return furnaceRecipes;
     }
 
     @Override
@@ -842,23 +857,23 @@ public class CompatibilityManager implements ICompatibilityManager
     @Override
     public Optional<DyeColor> getDyeColor(final ItemStack stack)
     {
-        if (stack.getItem() instanceof final DyeableLeatherItem dyeable)
+        if (stack.has(DataComponents.DYED_COLOR))
         {
-            final int color = dyeable.getColor(stack);
-            if (color != DyeableLeatherItem.DEFAULT_LEATHER_COLOR)
+            final int color = DyedItemColor.getOrDefault(stack, -1);
+            if (color != -1)
             {
                 final ItemStack undyedStack = stack.copy();
-                dyeable.clearColor(undyedStack);
+                undyedStack.remove(DataComponents.DYED_COLOR);
 
                 final int dyeId = dyeColorMap.computeIfAbsent(Item.getId(undyedStack.getItem()), id ->
                 {
                     final Int2IntMap map = new Int2IntOpenHashMap();
                     for (final DyeColor dye : DyeColor.values())
                     {
-                        final ItemStack dyed = DyeableLeatherItem.dyeArmor(undyedStack, List.of(DyeItem.byColor(dye)));
+                        final ItemStack dyed = DyedItemColor.applyDyes(undyedStack, List.of(dye));
                         if (!dyed.isEmpty())
                         {
-                            map.put(dyeable.getColor(dyed), dye.getId());
+                            map.put(DyedItemColor.getOrDefault(dyed, -1), dye.getId());
                         }
                     }
                     return map;

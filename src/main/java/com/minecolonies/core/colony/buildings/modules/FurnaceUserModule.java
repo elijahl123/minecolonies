@@ -6,7 +6,9 @@ import com.minecolonies.api.colony.buildings.modules.IModuleWithExternalBlocks;
 import com.minecolonies.api.colony.buildings.modules.IPersistentModule;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.util.ItemStackUtils;
+import com.minecolonies.api.util.NBTUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
@@ -60,31 +62,22 @@ public class FurnaceUserModule extends AbstractBuildingModule implements IPersis
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        final ListTag furnaceTagList = compound.getList(TAG_FURNACES, Tag.TAG_COMPOUND);
+        final ListTag furnaceTagList = compound.getListOrEmpty(TAG_FURNACES);
         for (int i = 0; i < furnaceTagList.size(); ++i)
         {
-            if(furnaceTagList.getCompound(i).contains(TAG_POS))
-            {
-                furnaces.add(NbtUtils.readBlockPos(furnaceTagList.getCompound(i).getCompound(TAG_POS)));
-            }
-            if(furnaceTagList.getCompound(i).contains(TAG_POS_COMPAT))
-            {
-                furnaces.add(NbtUtils.readBlockPos(furnaceTagList.getCompound(i).getCompound(TAG_POS_COMPAT)));
-            }
+            furnaces.add(NBTUtils.readBlockPos(furnaceTagList.get(i)));
         }
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         @NotNull final ListTag furnacesTagList = new ListTag();
         for (@NotNull final BlockPos entry : furnaces)
         {
-            @NotNull final CompoundTag furnaceCompound = new CompoundTag();
-            furnaceCompound.put(TAG_POS, NbtUtils.writeBlockPos(entry));
-            furnacesTagList.add(furnaceCompound);
+            furnacesTagList.add(NBTUtils.writeBlockPos(entry));
         }
         compound.put(TAG_FURNACES, furnacesTagList);
     }

@@ -3,16 +3,17 @@ package com.minecolonies.core.client.gui;
 import com.ldtteam.blockui.controls.Button;
 import com.ldtteam.blockui.controls.Text;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.colony.OpenInventoryMessage;
 import com.minecolonies.core.network.messages.server.colony.building.BuildRequestMessage;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 import static com.minecolonies.api.util.constant.WindowConstants.*;
@@ -40,7 +41,7 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
      * @param buildingView Class extending {@link AbstractBuildingView}.
      * @param resource     window resource location.
      */
-    public AbstractBuildingMainWindow(final B buildingView, final ResourceLocation resource)
+    public AbstractBuildingMainWindow(final B buildingView, final Identifier resource)
     {
         super(buildingView, resource);
 
@@ -55,8 +56,39 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
         Button buttonInfo = findPaneOfTypeByID(BUTTON_INFO, Button.class);
         if (buttonInfo != null)
         {
-            buttonInfo.setVisible(I18n.exists(PARTIAL_INFO_TEXT + buildingView.getBuildingType().getTranslationKey().replace("com.minecolonies.building.", "") + ".0"));
+            buttonInfo.setVisible(net.minecraft.locale.Language.getInstance().has(PARTIAL_INFO_TEXT + buildingView.getBuildingType().getTranslationKey().replace("com.minecolonies.building.", "") + ".0"));
         }
+    }
+
+    @Override
+    public void setPage(final boolean relative, final int page)
+    {
+        super.setPage(relative, page);
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN));
+    }
+
+    /**
+     * Edit custom name action.
+     */
+    private void editName()
+    {
+        new WindowHutNameEntry(buildingView).open();
+    }
+
+    /**
+     * Action when info button is clicked.
+     */
+    private void infoClicked()
+    {
+        new WindowInfo(buildingView).open();
+    }
+
+    /**
+     * Action when allInventory button is clicked.
+     */
+    private void allInventoryClicked()
+    {
+        new WindowHutAllInventory(buildingView, this).open();
     }
 
     /**
@@ -70,15 +102,15 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
 
         if (buttonLabel.equalsIgnoreCase(ACTION_CANCEL_BUILD) || buttonLabel.equalsIgnoreCase(ACTION_CANCEL_UPGRADE))
         {
-            Network.getNetwork().sendToServer(new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.BUILD, BlockPos.ZERO));
+            new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.BUILD, BlockPos.ZERO).sendToServer();
         }
         else if (buttonLabel.equalsIgnoreCase(ACTION_CANCEL_REPAIR))
         {
-            Network.getNetwork().sendToServer(new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.REPAIR, BlockPos.ZERO));
+            new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.REPAIR, BlockPos.ZERO).sendToServer();
         }
         else if (buttonLabel.equalsIgnoreCase(ACTION_CANCEL_DECONSTRUCTION))
         {
-            Network.getNetwork().sendToServer(new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.REMOVE, BlockPos.ZERO));
+            new BuildRequestMessage(buildingView, BuildRequestMessage.Mode.REMOVE, BlockPos.ZERO).sendToServer();
         }
         else
         {
@@ -87,35 +119,11 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
     }
 
     /**
-     * Action when info button is clicked.
-     */
-    private void infoClicked()
-    {
-        new WindowInfo(buildingView).open();
-    }
-
-    /**
      * Action when a button opening an inventory is clicked.
      */
     private void inventoryClicked()
     {
-        Network.getNetwork().sendToServer(new OpenInventoryMessage(buildingView));
-    }
-
-    /**
-     * Edit custom name action.
-     */
-    private void editName()
-    {
-        new WindowHutNameEntry(buildingView).open();
-    }
-
-    /**
-     * Action when allInventory button is clicked.
-     */
-    private void allInventoryClicked()
-    {
-        new WindowHutAllInventory(buildingView, this).open();
+        new OpenInventoryMessage(buildingView).sendToServer();
     }
 
     @Override
@@ -141,24 +149,24 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
         {
             if (buildingView.getBuildingLevel() == 0)
             {
-                buttonBuild.setText(Component.translatable(ACTION_CANCEL_BUILD));
+                buttonBuild.setText(Component.translatableEscape(ACTION_CANCEL_BUILD));
             }
             else
             {
-                buttonBuild.setText(Component.translatable(ACTION_CANCEL_UPGRADE));
+                buttonBuild.setText(Component.translatableEscape(ACTION_CANCEL_UPGRADE));
             }
         }
         else if (buildingView.isRepairing())
         {
-            buttonBuild.setText(Component.translatable(ACTION_CANCEL_REPAIR));
+            buttonBuild.setText(Component.translatableEscape(ACTION_CANCEL_REPAIR));
         }
         else if (buildingView.isDeconstructing())
         {
-            buttonBuild.setText(Component.translatable(ACTION_CANCEL_DECONSTRUCTION));
+            buttonBuild.setText(Component.translatableEscape(ACTION_CANCEL_DECONSTRUCTION));
         }
         else
         {
-            buttonBuild.setText(Component.translatable(ACTION_BUILD_REPAIR));
+            buttonBuild.setText(Component.translatableEscape(ACTION_BUILD_REPAIR));
         }
     }
 
@@ -170,11 +178,9 @@ public abstract class AbstractBuildingMainWindow<B extends IBuildingView> extend
 
         if (title != null)
         {
-            final MutableComponent component = Component.translatable(buildingView.getBuildingDisplayName());
+            final MutableComponent component = Component.translatableEscape(buildingView.getBuildingDisplayName());
             final MutableComponent componentWithLevel = component.append(" ").append(String.valueOf(buildingView.getBuildingLevel()));
             title.setText(componentWithLevel);
         }
-
-        updateButtonBuild(this.buildingView);
     }
 }

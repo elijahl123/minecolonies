@@ -53,7 +53,7 @@ public class EntityAIBreakDoor extends BreakDoorGoal
     @Override
     public boolean canContinueToUse()
     {
-        return super.canContinueToUse() && !mob.level.isEmptyBlock(doorPos);
+        return super.canContinueToUse() && !mob.level().isEmptyBlock(doorPos);
     }
 
     @Override
@@ -65,7 +65,7 @@ public class EntityAIBreakDoor extends BreakDoorGoal
             this.breakTime = 0;
         }
         prevDoorPos = doorPos;
-        hardness = (int) (1 + mob.level.getBlockState(doorPos).getDestroySpeed(mob.level, doorPos));
+        hardness = (int) (1 + mob.level().getBlockState(doorPos).getDestroySpeed(mob.level(), doorPos));
 
         // No stuck during door break
         if (mob instanceof AbstractEntityMinecoloniesRaider)
@@ -77,7 +77,7 @@ public class EntityAIBreakDoor extends BreakDoorGoal
     public void stop()
     {
         super.stop();
-        this.mob.level.destroyBlockProgress(this.mob.getId(), this.doorPos, -1);
+        this.mob.level().destroyBlockProgress(this.mob.getId(), this.doorPos, -1);
         if (mob instanceof AbstractEntityMinecoloniesRaider)
         {
             ((AbstractEntityMinecoloniesRaider) mob).setCanBeStuck(true);
@@ -87,7 +87,7 @@ public class EntityAIBreakDoor extends BreakDoorGoal
     @Override
     public void tick()
     {
-        if (mob.getCommandSenderWorld().getDifficulty().getId() < 2 || !MineColonies.getConfig().getServer().raidersbreakdoors.get())
+        if (mob.level().getDifficulty().getId() < 2 || !MineColonies.getConfig().getServer().raidersbreakdoors.get())
         {
             breakTime = 0;
             return;
@@ -102,7 +102,7 @@ public class EntityAIBreakDoor extends BreakDoorGoal
         {
             double fasterBreakPerXNearby = 5;
 
-            if (mob instanceof AbstractEntityMinecoloniesRaider && !mob.level.isClientSide() && mob.level.getBlockState(doorPos).getBlock() instanceof AbstractBlockGate)
+            if (mob instanceof AbstractEntityMinecoloniesRaider && !mob.level().isClientSide() && mob.level().getBlockState(doorPos).getBlock() instanceof AbstractBlockGate)
             {
                 final IColony colony = ((AbstractEntityMinecoloniesRaider) mob).getColony();
 
@@ -111,10 +111,10 @@ public class EntityAIBreakDoor extends BreakDoorGoal
 
             fasterBreakPerXNearby /= 2;
             breakChance = (int) Math.max(1,
-              hardness / (1 + (mob.level.getEntitiesOfClass(AbstractEntityMinecoloniesRaider.class, mob.getBoundingBox().inflate(5)).size() / fasterBreakPerXNearby)));
+              hardness / (1 + (mob.level().getEntitiesOfClass(AbstractEntityMinecoloniesRaider.class, mob.getBoundingBox().inflate(5)).size() / fasterBreakPerXNearby)));
 
             // Alert nearby guards
-            if (this.mob.getRandom().nextInt(breakChance) == 0 && mob instanceof AbstractEntityMinecoloniesRaider raider && mob.level.getBlockState(doorPos)
+            if (this.mob.getRandom().nextInt(breakChance) == 0 && mob instanceof AbstractEntityMinecoloniesRaider raider && mob.level().getBlockState(doorPos)
                 .getBlock() instanceof AbstractBlockGate)
             {
                 // Alerts guards of raiders reaching a building
@@ -147,10 +147,10 @@ public class EntityAIBreakDoor extends BreakDoorGoal
 
         if (this.breakTime == this.getDoorBreakTime() - 1)
         {
-            final BlockState toBreak = mob.level.getBlockState(doorPos);
+            final BlockState toBreak = mob.level().getBlockState(doorPos);
             if (toBreak.getBlock() instanceof AbstractBlockGate)
             {
-                ((AbstractBlockGate) toBreak.getBlock()).removeGate(mob.level, doorPos, toBreak.getValue(BlockStateProperties.HORIZONTAL_FACING).getClockWise());
+                ((AbstractBlockGate) toBreak.getBlock()).removeGate(mob.level(), doorPos, toBreak.getValue(BlockStateProperties.HORIZONTAL_FACING).getClockWise());
             }
         }
 

@@ -17,7 +17,6 @@ import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.blockui.RotatingItemIcon;
 import com.minecolonies.core.client.gui.modules.building.UniversityModuleWindow;
 import com.minecolonies.core.network.messages.server.colony.building.university.TryResearchMessage;
@@ -25,11 +24,11 @@ import com.minecolonies.core.research.GlobalResearchEffect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -48,7 +47,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
     /**
      * The branch of this research.
      */
-    private final ResourceLocation branch;
+    private final Identifier branch;
 
     /**
      * The university building.
@@ -109,16 +108,16 @@ public class WindowResearchTree extends AbstractWindowSkeleton
      * @param building the associated university.
      * @param last     the GUI we opened this from.
      */
-    public WindowResearchTree(final ResourceLocation branch, final IBuildingView building, final UniversityModuleWindow last)
+    public WindowResearchTree(final Identifier branch, final IBuildingView building, final UniversityModuleWindow last)
     {
-        super(last, new ResourceLocation(Constants.MOD_ID, "gui/windowresearch.xml"));
+        super(last, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowresearch.xml"));
         this.branch = branch;
         this.building = building;
         this.last = last;
         this.hasMax = false;
         this.branchType = IGlobalResearchTree.getInstance().getBranchData(branch).getType();
 
-        final List<ResourceLocation> researchList = IGlobalResearchTree.getInstance().getPrimaryResearch(branch);
+        final List<Identifier> researchList = IGlobalResearchTree.getInstance().getPrimaryResearch(branch);
         this.hasMax = building.getColony().getResearchManager().getResearchTree().branchFinishedHighestLevel(branch);
 
         final ZoomDragView view = findPaneOfTypeByID(DRAG_VIEW_ID, ZoomDragView.class);
@@ -156,6 +155,8 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             parent.removeChild(undoText);
         }
 
+        Identifier id = Identifier.tryParse(button.getID());
+
         // Check for an empty button Id.  These reflect disabled buttons normally
         // but a sufficiently malformed data pack may also have a blank research id,
         // and we don't want to try to try to parse that.
@@ -168,12 +169,12 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         else if (button.getID().contains("undo:"))
         {
             final String undoName = button.getID().substring(button.getID().indexOf(':') + 1);
-            if(!ResourceLocation.isValidResourceLocation(undoName))
+            id = Identifier.tryParse(undoName);
+            if (id == null)
             {
                 return;
             }
-            final ResourceLocation undoID = new ResourceLocation(undoName);
-            final ILocalResearch cancelResearch = building.getColony().getResearchManager().getResearchTree().getResearch(branch, undoID);
+            final ILocalResearch cancelResearch = building.getColony().getResearchManager().getResearchTree().getResearch(branch, id);
             if (cancelResearch != null)
             {
                 // Can't rely on getting an updated research count after the cancellation in any predictable timeframe.
@@ -190,66 +191,69 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                 // are eligible to send TryResearchMessages, and only IN_PROGRESS, or FINISHED
                 // are eligible to drawUndo buttons.
                 cancelResearch.setState(ResearchState.NOT_STARTED);
-                Network.getNetwork().sendToServer(new TryResearchMessage(building, cancelResearch.getId(), cancelResearch.getBranch(), true));
+                new TryResearchMessage(building, cancelResearch.getId(), cancelResearch.getBranch(), true).sendToServer();
                 close();
             }
         }
-        else if (ResourceLocation.isValidResourceLocation(button.getID())
-                   && IGlobalResearchTree.getInstance().getResearch(branch, new ResourceLocation(button.getID())) != null
-                   && (building.getBuildingLevel() >= IGlobalResearchTree.getInstance().getResearch(branch, new ResourceLocation(button.getID())).getDepth()
-                         || building.getBuildingLevel() == building.getBuildingMaxLevel()))
+        else
         {
-            final IGlobalResearch research = IGlobalResearchTree.getInstance().getResearch(branch, new ResourceLocation(button.getID()));
-            final ILocalResearch localResearch = building.getColony().getResearchManager().getResearchTree().getResearch(branch, research.getId());
-            if (localResearch == null && building.getBuildingLevel() > building.getColony().getResearchManager().getResearchTree().getResearchInProgress().size() &&
-                  (research.hasEnoughResources(Minecraft.getInstance().player, building.getPosition()) || mc.player.isCreative()))
+            if (id != null
+                       && IGlobalResearchTree.getInstance().getResearch(branch, id) != null
+                       && (building.getBuildingLevel() >= IGlobalResearchTree.getInstance().getResearch(branch, id).getDepth()
+                             || building.getBuildingLevel() == building.getBuildingMaxLevel()))
             {
-                // This side won't actually start research; it'll be overridden the next colony update from the server.
-                // It will, however, update for the next WindowResearchTree if the colony update is slow to come back.
-                // Again, the server will prevent someone from paying items twice, but this avoids some confusion.
-                research.startResearch(building.getColony().getResearchManager().getResearchTree());
-                // don't need to offset count here, as the startResearch will pad it until the new Colony data comes in.
-                last.updateResearchCount(0);
-                if (research.getDepth() > building.getBuildingMaxLevel())
+                final IGlobalResearch research = IGlobalResearchTree.getInstance().getResearch(branch, id);
+                final ILocalResearch localResearch = building.getColony().getResearchManager().getResearchTree().getResearch(branch, research.getId());
+                if (localResearch == null && building.getBuildingLevel() > building.getColony().getResearchManager().getResearchTree().getResearchInProgress().size() &&
+                      (research.hasEnoughResources(Minecraft.getInstance().player, building.getPosition()) || (mc.player.isCreative())))
                 {
-                    hasMax = true;
-                }
-                Network.getNetwork().sendToServer(new TryResearchMessage(building, research.getId(), research.getBranch(), false));
-                close();
-            }
-            else if (localResearch != null)
-            {
-                // Generally allow in-progress research to be cancelled.
-                // This still costs items, so mostly only beneficial to free up a researcher slot.
-                if (localResearch.getState() == ResearchState.IN_PROGRESS)
-                {
-                    drawUndoProgressButton(button);
-                }
-                if (localResearch.getState() == ResearchState.FINISHED)
-                {
-                    // Immutable must never allow UndoComplete.
-                    // Autostart research should not allow undo of completed research as well, as it will attempt to restart it on colony reload.
-                    if(research.isImmutable() || research.isAutostart())
+                    // This side won't actually start research; it'll be overridden the next colony update from the server.
+                    // It will, however, update for the next WindowResearchTree if the colony update is slow to come back.
+                    // Again, the server will prevent someone from paying items twice, but this avoids some confusion.
+                    research.startResearch(building.getColony().getResearchManager().getResearchTree());
+                    // don't need to offset count here, as the startResearch will pad it until the new Colony data comes in.
+                    last.updateResearchCount(0);
+                    if (research.getDepth() > building.getBuildingMaxLevel())
                     {
-                        return;
+                        hasMax = true;
                     }
-                    // don't allow research with completed or in-progress children to be reset.  They must be reset individually.
-                    for (ResourceLocation childId : research.getChildren())
+                    new TryResearchMessage(building, research.getId(), research.getBranch(), false).sendToServer();
+                    close();
+                }
+                else if (localResearch != null)
+                {
+                    // Generally allow in-progress research to be cancelled.
+                    // This still costs items, so mostly only beneficial to free up a researcher slot.
+                    if (localResearch.getState() == ResearchState.IN_PROGRESS)
                     {
-                        if (building.getColony().getResearchManager().getResearchTree().getResearch(branch, childId) != null
-                              && building.getColony().getResearchManager().getResearchTree().getResearch(branch, childId).getState() != ResearchState.NOT_STARTED)
+                        drawUndoProgressButton(button);
+                    }
+                    if (localResearch.getState() == ResearchState.FINISHED)
+                    {
+                        // Immutable must never allow UndoComplete.
+                        // Autostart research should not allow undo of completed research as well, as it will attempt to restart it on colony reload.
+                        if(research.isImmutable() || research.isAutostart())
                         {
                             return;
                         }
+                        // don't allow research with completed or in-progress children to be reset.  They must be reset individually.
+                        for (Identifier childId : research.getChildren())
+                        {
+                            if (building.getColony().getResearchManager().getResearchTree().getResearch(branch, childId) != null
+                                  && building.getColony().getResearchManager().getResearchTree().getResearch(branch, childId).getState() != ResearchState.NOT_STARTED)
+                            {
+                                return;
+                            }
+                        }
+                        drawUndoCompleteButton(button);
                     }
-                    drawUndoCompleteButton(button);
                 }
             }
-        }
-        // Cancel the entire WindowResearchTree
-        else if (button.getID().equals("cancel"))
-        {
-            last.open();
+            // Cancel the entire WindowResearchTree
+            else if (button.getID().equals("cancel"))
+            {
+                last.open();
+            }
         }
     }
 
@@ -267,7 +271,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
       final int height,
       final int depth,
       final ZoomDragView view,
-      final List<ResourceLocation> researchList,
+      final List<Identifier> researchList,
       final boolean abandoned)
     {
         // Data Pack items load non-deterministically, and the underlying researchTree hashmap doesn't guarantee return of items in any specific order.
@@ -333,7 +337,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             timeLabel.setPosition((i - 1) * (GRADIENT_WIDTH + X_SPACING) + GRADIENT_WIDTH / 2 - TIME_WIDTH / 4, TIMELABEL_Y_POSITION);
             if(branchType == ResearchBranchType.UNLOCKABLES)
             {
-                timeLabel.setText(Component.translatable("com.minecolonies.coremod.gui.research.tier.header.unrestricted",
+                timeLabel.setText(Component.translatableEscape("com.minecolonies.coremod.gui.research.tier.header.unrestricted",
                   (i > building.getBuildingMaxLevel()) ? building.getBuildingMaxLevel() : i,
                   IGlobalResearchTree.getInstance().getBranchData(branch).getHoursTime(i)));
                 timeLabel.setColors(COLOR_TEXT_LABEL);
@@ -342,7 +346,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             }
             else
             {
-                timeLabel.setText(Component.translatable("com.minecolonies.coremod.gui.research.tier.header",
+                timeLabel.setText(Component.translatableEscape("com.minecolonies.coremod.gui.research.tier.header",
                   (i > building.getBuildingMaxLevel()) ? building.getBuildingMaxLevel() : i,
                   IGlobalResearchTree.getInstance().getBranchData(branch).getHoursTime(i)));
 
@@ -442,7 +446,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         if (mc.player.isCreative() && state == ResearchState.IN_PROGRESS && MinecoloniesAPIProxy.getInstance().getConfig().getServer().researchCreativeCompletion.get()
               && progress < IGlobalResearchTree.getInstance().getBranchData(branch).getBaseTime(research.getDepth()))
         {
-            Network.getNetwork().sendToServer(new TryResearchMessage(building, research.getId(), research.getBranch(), false));
+            new TryResearchMessage(building, research.getId(), research.getBranch(), false).sendToServer();
         }
 
         if (research.getDepth() != 1 && (state != ResearchState.FINISHED && state != ResearchState.IN_PROGRESS)
@@ -502,23 +506,23 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         switch (state)
         {
             case AVAILABLE:
-                nameBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_medium_blue.png"), false);
-                subBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
-                iconBox.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_mini_blue.png"), false);
+                nameBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_medium_blue.png"));
+                subBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
+                iconBox.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_mini_blue.png"));
                 nameBar.setID(research.getId().toString());
                 iconBox.setID(research.getId().toString());
                 break;
             case IN_PROGRESS:
-                nameBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_green.png"), false);
-                subBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_sub_thin.png"), false);
-                iconBox.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_green.png"), false);
+                nameBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_green.png"));
+                subBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_sub_thin.png"), false);
+                iconBox.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_green.png"));
                 nameBar.setID(research.getId().toString());
                 iconBox.setID(research.getId().toString());
                 drawProgressBar(view, offsetX, offsetY, research, progress, subBar);
                 break;
             case FINISHED:
-                nameBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_green.png"), false);
-                iconBox.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_green.png"), false);
+                nameBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_green.png"));
+                iconBox.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_green.png"));
                 nameBar.setID(research.getId().toString());
                 iconBox.setID(research.getId().toString());
                 break;
@@ -526,28 +530,28 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             case ABANDONED:
             case MISSING_PARENT:
             case TOO_LOW_UNIVERSITY:
-                nameBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_gray.png"), false);
-                subBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
-                iconBox.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_gray.png"), false);
+                nameBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_medium_light_gray.png"));
+                subBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
+                iconBox.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_mini_light_gray.png"));
                 break;
             case TOO_MANY_PROGRESS:
                 ButtonImage tooMany1 = new ButtonImage();
-                tooMany1.setImage(new ResourceLocation(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS), false);
-                tooMany1.setText(Component.translatable("com.minecolonies.coremod.research.research.toomanyinprogress.1"));
+                tooMany1.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS));
+                tooMany1.setText(Component.translatableEscape("com.minecolonies.coremod.research.research.toomanyinprogress.1"));
                 tooMany1.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
                 tooMany1.setPosition(offsetX + ICON_WIDTH * 2, offsetY + BUTTON_HEIGHT);
                 view.addChild(tooMany1);
                 final ButtonImage tooMany2 = new ButtonImage();
-                tooMany2.setImage(new ResourceLocation(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS), false);
-                tooMany2.setText(Component.translatable("com.minecolonies.coremod.research.research.toomanyinprogress.2"));
+                tooMany2.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS));
+                tooMany2.setText(Component.translatableEscape("com.minecolonies.coremod.research.research.toomanyinprogress.2"));
                 tooMany2.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
                 tooMany2.setPosition(offsetX + ICON_WIDTH * 2, offsetY + BUTTON_HEIGHT * 2);
                 view.addChild(tooMany2);
             case MISSING_REQUIREMENT:
             case MISSING_COST:
-                nameBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_medium_plain.png"), false);
-                subBar.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
-                iconBox.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/research_button_mini.png"), false);
+                nameBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_medium_plain.png"));
+                subBar.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_sub_medium.png"), false);
+                iconBox.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/research_button_mini.png"));
                 break;
             default:
                 Log.getLogger().error("Error in DrawResearchBoxes for " + research.getId() + " state: " + state);
@@ -616,9 +620,9 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                   && globalResearchEffect.getEffect() > IMinecoloniesAPI.getInstance().getConfig().getServer().maxCitizenPerColony.get())
             {
                 final MutableComponent mainText =
-                  Component.translatable(researchEffect.getName().getKey(), 0, IMinecoloniesAPI.getInstance().getConfig().getServer().maxCitizenPerColony.get());
+                  Component.translatableEscape(researchEffect.getName().getKey(), 0, IMinecoloniesAPI.getInstance().getConfig().getServer().maxCitizenPerColony.get());
                 // This call to `Math.round` doesn't serve any purpose, it's only meant to convert the double into a long, so that it will display correctly without any trailing zeroes.
-                final MutableComponent finishText = Component.translatable(researchEffect.getName().getKey() + ".over", Math.round(globalResearchEffect.getEffect()));
+                final MutableComponent finishText = Component.translatableEscape(researchEffect.getName().getKey() + ".over", Math.round(globalResearchEffect.getEffect()));
                 hoverPaneBuilder.paragraphBreak().append(mainText).append(Component.literal(" ")).append(finishText);
             }
             else
@@ -646,11 +650,11 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                       .append(research.getResearchRequirements().get(txt).getDesc());
                 }
             }
-            for (final IResearchCost cost : research.getCostList())
+            for (final SizedIngredient cost : research.getCostList())
             {
                 hoverPaneBuilder.paragraphBreak()
-                  .append(Component.literal(" - "))
-                  .append(Component.translatable("com.minecolonies.coremod.research.limit.requirement", cost.getCount(), cost.getTranslatedName()));
+                    .append(Component.literal(" - "))
+                    .append(Component.translatable("com.minecolonies.coremod.research.limit.cost", ItemStackUtils.getTranslatedName(cost)));
                 if (research.hasEnoughResources(Minecraft.getInstance().player, building.getPosition()))
                 {
                     hoverPaneBuilder.color(COLOR_TEXT_FULFILLED);
@@ -662,23 +666,23 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             }
             if (research.getDepth() > building.getBuildingLevel() && building.getBuildingLevel() != building.getBuildingMaxLevel() && branchType != ResearchBranchType.UNLOCKABLES)
             {
-                hoverPaneBuilder.paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.requirement.university.level", Math.min(research.getDepth(), this.building.getBuildingMaxLevel())));
+                hoverPaneBuilder.paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.requirement.university.level", Math.min(research.getDepth(), this.building.getBuildingMaxLevel())));
             }
             if (research.getDepth() == MAX_DEPTH && branchType != ResearchBranchType.UNLOCKABLES)
             {
                 if (hasMax)
                 {
-                    hoverPaneBuilder.paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.limit.onemaxperbranch")).color(COLOR_TEXT_UNFULFILLED);
+                    hoverPaneBuilder.paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.limit.onemaxperbranch")).color(COLOR_TEXT_UNFULFILLED);
                 }
                 else
                 {
-                    hoverPaneBuilder.paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.limit.onemaxperbranch")).color(COLOR_TEXT_FULFILLED);
+                    hoverPaneBuilder.paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.limit.onemaxperbranch")).color(COLOR_TEXT_FULFILLED);
                 }
             }
         }
         if (research.isImmutable())
         {
-            hoverPaneBuilder.paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.limit.immutable")).color(COLOR_TEXT_UNFULFILLED);
+            hoverPaneBuilder.paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.limit.immutable")).color(COLOR_TEXT_UNFULFILLED);
         }
         hoverPaneBuilder.build();
     }
@@ -735,7 +739,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             }
             final Text progressLabel = new Text();
             progressLabel.setSize(NAME_LABEL_WIDTH, INITIAL_Y_OFFSET);
-            progressLabel.setText(Component.translatable("com.minecolonies.coremod.gui.research.time", timeRemaining));
+            progressLabel.setText(Component.translatableEscape("com.minecolonies.coremod.gui.research.time", timeRemaining));
             progressLabel.setPosition(offsetX + ICON_WIDTH + TEXT_X_OFFSET, offsetY + NAME_LABEL_HEIGHT);
             progressLabel.setColors(COLOR_TEXT_DARK);
             progressLabel.setTextScale(0.7f);
@@ -752,7 +756,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
      */
     private void drawUndoProgressButton(final Button parent)
     {
-        undoButton.setImage(new ResourceLocation(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_RES), false);
+        undoButton.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_RES));
         undoButton.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
         undoButton.setPosition(parent.getX() + (GRADIENT_WIDTH - BUTTON_LENGTH) / 2, parent.getY() + TEXT_Y_OFFSET + (GRADIENT_HEIGHT - BUTTON_HEIGHT) / 2);
         undoButton.setID("undo:" + parent.getID());
@@ -760,10 +764,10 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         undoText.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
         undoText.setPosition(parent.getX() + TEXT_X_OFFSET + (GRADIENT_WIDTH - BUTTON_LENGTH) / 2, parent.getY() + TEXT_Y_OFFSET + (GRADIENT_HEIGHT - BUTTON_HEIGHT) / 2);
         undoText.setColors(COLOR_TEXT_DARK);
-        undoText.setText(Component.translatable("com.minecolonies.coremod.research.undo.progress"));
+        undoText.setText(Component.translatableEscape("com.minecolonies.coremod.research.undo.progress"));
         undoText.disable();
         parent.getParent().addChild(undoText);
-        PaneBuilders.tooltipBuilder().hoverPane(undoButton).append(Component.translatable("com.minecolonies.coremod.research.undo.progress.tooltip")).color(COLOR_TEXT_UNFULFILLED).bold().build();
+        PaneBuilders.tooltipBuilder().hoverPane(undoButton).append(Component.translatableEscape("com.minecolonies.coremod.research.undo.progress.tooltip")).color(COLOR_TEXT_UNFULFILLED).bold().build();
     }
 
     /**
@@ -774,14 +778,15 @@ public class WindowResearchTree extends AbstractWindowSkeleton
      */
     private void drawUndoCompleteButton(final Button parent)
     {
-        final List<ItemStorage> costList = IGlobalResearchTree.getInstance().getResearchResetCosts();
+        final List<ItemStorage> costList = IGlobalResearchTree.getInstance().getResearchResetCosts(Minecraft.getInstance().level.registryAccess());
         undoCostIcons = new ItemIcon[costList.size()];
         final List<ItemStorage> missingItems = new ArrayList<>();
         for (int i = 0; i < costList.size(); i++)
         {
             final ItemStorage is = costList.get(i);
             undoCostIcons[i] = new ItemIcon();
-            if (InventoryUtils.getItemCount(new PlayerMainInvWrapper(Minecraft.getInstance().player.getInventory()), stack -> !ItemStackUtils.isEmpty(stack) && ItemStack.isSameItem(stack, is.getItemStack())) < is.getAmount() && !Minecraft.getInstance().player.isCreative())
+            if (InventoryUtils.getItemCountInItemHandler(new InvWrapper(Minecraft.getInstance().player.getInventory()),
+              stack -> !ItemStackUtils.isEmpty(stack) && ItemStack.isSameItem(stack, is.getItemStack())) < is.getAmount() && !Minecraft.getInstance().player.isCreative())
             {
                 missingItems.add(is);
             }
@@ -794,25 +799,25 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         undoButton.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
         undoButton.setPosition(parent.getX(), parent.getY() + TEXT_Y_OFFSET + (GRADIENT_HEIGHT - NAME_LABEL_HEIGHT) / 2);
         final AbstractTextBuilder.TooltipBuilder undoTipBuilder = PaneBuilders.tooltipBuilder().hoverPane(undoButton)
-                                  .append(Component.translatable("com.minecolonies.coremod.research.undo.remove.tooltip")).bold().color(COLOR_TEXT_UNFULFILLED);
+                                  .append(Component.translatableEscape("com.minecolonies.coremod.research.undo.remove.tooltip")).bold().color(COLOR_TEXT_UNFULFILLED);
         undoText.setSize(BUTTON_LENGTH, BUTTON_HEIGHT);
         undoText.setPosition(parent.getX() + TEXT_X_OFFSET, parent.getY() + TEXT_Y_OFFSET + (GRADIENT_HEIGHT - NAME_LABEL_HEIGHT) / 2);
         undoText.setColors(COLOR_TEXT_DARK);
         if (!missingItems.isEmpty())
         {
-            undoButton.setImage(new ResourceLocation(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS), false);
-            undoText.setText(Component.translatable("com.minecolonies.coremod.research.research.notenoughresources"));
+            undoButton.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_DIS));
+            undoText.setText(Component.translatableEscape("com.minecolonies.coremod.research.research.notenoughresources"));
             for (ItemStorage cost : missingItems)
             {
-                undoTipBuilder.paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.requirement.research",
-                  cost.getItem().getDescription())).color(COLOR_TEXT_UNFULFILLED);
+                undoTipBuilder.paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.requirement.research",
+                  Component.translatable(cost.getItem().getDescriptionId()))).color(COLOR_TEXT_UNFULFILLED);
             }
         }
         else
         {
-            undoButton.setImage(new ResourceLocation(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_RES), false);
+            undoButton.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, MEDIUM_SIZED_BUTTON_RES));
             undoButton.setID("undo:" + parent.getID());
-            undoText.setText(Component.translatable("com.minecolonies.coremod.research.undo.remove"));
+            undoText.setText(Component.translatableEscape("com.minecolonies.coremod.research.undo.remove"));
         }
         undoText.disable();
         parent.getParent().addChild(undoButton);
@@ -844,7 +849,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
 
         final List<BuildingAlternatesResearchRequirement> alternateBuildingRequirements = new ArrayList<>();
         final List<BuildingResearchRequirement> buildingRequirements = new ArrayList<>();
-        final List<IResearchCost> itemRequirements = research.getCostList();
+        final List<SizedIngredient> itemRequirements = research.getCostList();
 
         research.getResearchRequirements().forEach(requirement -> {
             if (requirement instanceof BuildingAlternatesResearchRequirement alternateBuildingRequirement)
@@ -860,7 +865,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         for (final BuildingAlternatesResearchRequirement requirement : alternateBuildingRequirements)
         {
             final List<ItemStack> stacks = new ArrayList<>();
-            for (final ResourceLocation building : requirement.getBuildings())
+            for (final Identifier building : requirement.getBuildings())
             {
                 stacks.add(Optional.ofNullable(IBuildingRegistry.getInstance().getValue(building))
                     .map(entry -> new ItemStack(entry.getBuildingBlock().asItem(), requirement.getBuildingLevel()))
@@ -906,20 +911,17 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         }
 
         storageXOffset = COST_OFFSET;
-        for (final IResearchCost cost : itemRequirements)
+        for (final SizedIngredient cost : itemRequirements)
         {
             final RotatingItemIcon icon = new RotatingItemIcon();
             icon.setPosition(offsetX + RESEARCH_WIDTH - storageXOffset - INITIAL_X_OFFSET, offsetY + NAME_LABEL_HEIGHT + TEXT_Y_OFFSET);
             icon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
-            if (cost.getItems().size() == 0)
+            if (cost.getItems().length == 0)
             {
                 Log.getLogger().error("Found Empty list requirement for: " + research.getId() + ". Please report this to the developers.");
                 continue;
             }
-            icon.setItems(cost.getItems().stream().map(ItemStack::new).map(stack -> {
-                stack.setCount(cost.getCount());
-                return stack;
-            }).toList());
+            icon.setItems(List.of(cost.getItems()));
             view.addChild(icon);
             storageXOffset += COST_OFFSET;
         }
@@ -943,11 +945,11 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         if (research.isImmutable() && state != ResearchButtonState.FINISHED)
         {
             final Image immutIcon = new Image();
-            immutIcon.setImage(new ResourceLocation("minecraft", "textures/block/redstone_torch.png"), false);
+            immutIcon.setImage(Identifier.fromNamespaceAndPath("minecraft", "textures/block/redstone_torch.png"), false);
             immutIcon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
             immutIcon.setPosition(offsetX + GRADIENT_WIDTH - DEFAULT_COST_SIZE, offsetY);
             view.addChild(immutIcon);
-            PaneBuilders.tooltipBuilder().hoverPane(immutIcon).paragraphBreak().append(Component.translatable("com.minecolonies.coremod.research.limit.immutable"))
+            PaneBuilders.tooltipBuilder().hoverPane(immutIcon).paragraphBreak().append(Component.translatableEscape("com.minecolonies.coremod.research.limit.immutable"))
               .color(COLOR_TEXT_FULFILLED).build();
         }
 
@@ -960,21 +962,21 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             case MISSING_REQUIREMENT:
             case TOO_LOW_UNIVERSITY:
                 final Image lockIcon = new Image();
-                lockIcon.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/locked_icon_light_gray.png"), false);
+                lockIcon.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/locked_icon_light_gray.png"), false);
                 lockIcon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
                 lockIcon.setPosition(offsetX, offsetY);
                 view.addChild(lockIcon);
                 break;
             case MISSING_COST:
                 final Image unlockIcon = new Image();
-                unlockIcon.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/locked_icon_unlocked_blue.png"), false);
+                unlockIcon.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/locked_icon_unlocked_blue.png"), false);
                 unlockIcon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
                 unlockIcon.setPosition(offsetX, offsetY);
                 view.addChild(unlockIcon);
                 break;
             case AVAILABLE:
                 final ButtonImage icon = new ButtonImage();
-                icon.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/icon_start.png"), false);
+                icon.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/icon_start.png"));
                 icon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
                 icon.setPosition(offsetX, offsetY);
                 icon.setID(research.getId().toString());
@@ -982,7 +984,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                 break;
             case IN_PROGRESS:
                 final ButtonImage playIcon = new ButtonImage();
-                playIcon.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/icon_cancel.png"), false);
+                playIcon.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/icon_cancel.png"));
                 playIcon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
                 playIcon.setPosition(offsetX, offsetY);
                 playIcon.setID(research.getId().toString());
@@ -990,7 +992,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                 break;
             case FINISHED:
                 final ButtonImage checkIcon = new ButtonImage();
-                checkIcon.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/icon_check.png"), false);
+                checkIcon.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/icon_check.png"));
                 checkIcon.setSize(DEFAULT_COST_SIZE, DEFAULT_COST_SIZE);
                 checkIcon.setPosition(offsetX, offsetY);
                 checkIcon.setID(research.getId().toString());
@@ -1019,7 +1021,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
       final int offsetX,
       final int offsetY,
       final int researchListSize,
-      final ResourceLocation parentResearch,
+      final Identifier parentResearch,
       final int currentCounter,
       final int nextHeight,
       final int parentHeight)
@@ -1032,7 +1034,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
         if (firstSibling && lastSibling)
         {
             final Image corner = new Image();
-            corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_right.png"), false);
+            corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_right.png"), false);
             corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT);
             corner.setPosition(offsetX, offsetY);
             view.addChild(corner);
@@ -1044,7 +1046,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                 for (int dif = 1; dif < nextHeight - parentHeight; dif++)
                 {
                     final Image corner = new Image();
-                    corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_down.png"), false);
+                    corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_down.png"), false);
                     corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT + Y_SPACING);
                     corner.setPosition(offsetX - ICON_X_OFFSET, offsetY - (dif * corner.getHeight()));
                     view.addChild(corner);
@@ -1054,7 +1056,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
             if (firstSibling)
             {
                 final Image corner = new Image();
-                corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_right_down.png"), false);
+                corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_right_down.png"), false);
                 corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT + Y_SPACING);
                 corner.setPosition(offsetX - ICON_X_OFFSET, offsetY);
                 view.addChild(corner);
@@ -1066,7 +1068,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                     final Text orLabel = new Text();
                     orLabel.setSize(OR_WIDTH, OR_HEIGHT);
                     orLabel.setColors(COLOR_TEXT_DARK);
-                    orLabel.setText(Component.translatable("com.minecolonies.coremod.research.research.or"));
+                    orLabel.setText(Component.translatableEscape("com.minecolonies.coremod.research.research.or"));
                     orLabel.setPosition(offsetX + INITIAL_X_OFFSET, offsetY + TEXT_Y_OFFSET);
                     view.addChild(orLabel);
                     PaneBuilders.tooltipBuilder().hoverPane(orLabel).append(Component.translatable("com.minecolonies.coremod.research.research.or.tooltip")).build();
@@ -1074,7 +1076,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                     if (lastSibling)
                     {
                         final Image circle = new Image();
-                        circle.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_or.png"), false);
+                        circle.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_or.png"), false);
                         circle.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT);
                         circle.setPosition(offsetX - ICON_X_OFFSET, offsetY);
                         view.addChild(circle);
@@ -1082,7 +1084,7 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                     else
                     {
                         final Image corner = new Image();
-                        corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_or_down.png"), false);
+                        corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_or_down.png"), false);
                         corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT + Y_SPACING);
                         corner.setPosition(offsetX - ICON_X_OFFSET, offsetY + ICON_Y_OFFSET);
                         view.addChild(corner);
@@ -1093,12 +1095,12 @@ public class WindowResearchTree extends AbstractWindowSkeleton
                     final Image corner = new Image();
                     if (lastSibling)
                     {
-                        corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_right_and.png"), false);
+                        corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_right_and.png"), false);
                         corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT);
                     }
                     else
                     {
-                        corner.setImage(new ResourceLocation(Constants.MOD_ID, "textures/gui/research/arrow_right_and_more.png"), false);
+                        corner.setImage(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/research/arrow_right_and_more.png"), false);
                         corner.setSize(X_SPACING - ICON_X_OFFSET, GRADIENT_HEIGHT + Y_SPACING);
                     }
                     corner.setPosition(offsetX - ICON_X_OFFSET, offsetY);

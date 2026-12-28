@@ -72,8 +72,10 @@
       "type": "minecolonies:delivery",
       "details": {
         "target": 0,
-        "item": "minecolonies:scroll_tp",
-        "qty": 3,
+        "item": {
+          "id": "minecolonies:scroll_tp",
+          "count": 3
+        },
         "next-objective": 2
       }
     },
@@ -81,8 +83,10 @@
       "type": "minecolonies:delivery",
       "details": {
         "target": 0,
-        "item": "minecraft:glowstone_dust",
-        "qty": 6,
+        "item": {
+          "id": "minecraft:glowstone_dust",
+          "count": 6
+        },
         "next-objective": 3
       }
     },
@@ -90,8 +94,10 @@
       "type": "minecolonies:delivery",
       "details": {
         "target": 0,
-        "item": "minecraft:paper",
-        "qty": 2,
+        "item": {
+          "id": "minecraft:paper",
+          "count": 2
+        },
         "next-objective": 4
       }
     },
@@ -195,29 +201,37 @@
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecolonies:scroll_highlight",
-        "qty": 5
+        "item": {
+          "id": "minecolonies:scroll_highlight",
+          "count": 5
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecolonies:scroll_tp",
-        "qty": 3
+        "item": {
+          "id": "minecolonies:scroll_tp",
+          "count": 3
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:glowstone_dust",
-        "qty": 6
+        "item": {
+          "id": "minecraft:glowstone_dust",
+          "count": 6
+        }
       }
     },
     {
       "type": "minecolonies:item",
       "details": {
-        "item": "minecraft:paper",
-        "qty": 2
+        "item": {
+          "id": "minecraft:paper",
+          "count": 2
+        }
       }
     },
     {

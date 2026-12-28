@@ -6,18 +6,24 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.minecolonies.api.colony.IVisitorData;
+import com.minecolonies.api.colony.buildings.registry.IBuildingRegistry;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
+import com.minecolonies.api.colony.jobs.registry.IJobRegistry;
+import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.entity.citizen.Skill;
+import com.minecolonies.api.util.ColonyUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.MathUtils;
+import com.minecolonies.api.util.constant.Constants;
+import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.colony.interactionhandling.RecruitmentInteraction;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
-import net.minecraft.util.profiling.ProfilerFiller;
+import com.minecolonies.core.datalistener.util.RegistryAwareJsonReloadListener;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.Component;
 
 import java.util.Map;
 import java.util.Random;
@@ -26,7 +32,7 @@ import java.util.UUID;
 /**
  * Loads and listens to custom visitor data added
  */
-public class CustomVisitorListener extends SimpleJsonResourceReloadListener
+public class CustomVisitorListener extends RegistryAwareJsonReloadListener
 {
     /**
      * Gson instance
@@ -60,15 +66,15 @@ public class CustomVisitorListener extends SimpleJsonResourceReloadListener
 
     public CustomVisitorListener()
     {
-        super(GSON, "visitors");
+        super("visitors");
     }
 
     @Override
     protected void apply(
-      final Map<ResourceLocation, JsonElement> jsonElementMap, final ResourceManager resourceManager, final ProfilerFiller profiler)
+      final Map<Identifier, JsonElement> jsonElementMap, final ResourceManager resourceManager, final ProfilerFiller profiler)
     {
         visitorDataPack = ImmutableList.of();
-        for (final Map.Entry<ResourceLocation, JsonElement> entry : jsonElementMap.entrySet())
+        for (final Map.Entry<Identifier, JsonElement> entry : jsonElementMap.entrySet())
         {
             tryParse(entry);
         }
@@ -79,7 +85,7 @@ public class CustomVisitorListener extends SimpleJsonResourceReloadListener
      *
      * @param entry
      */
-    private void tryParse(final Map.Entry<ResourceLocation, JsonElement> entry)
+    private void tryParse(final Map.Entry<Identifier, JsonElement> entry)
     {
         try
         {
@@ -113,7 +119,7 @@ public class CustomVisitorListener extends SimpleJsonResourceReloadListener
 
             if (data.has(VISITOR_RECRUITCOST))
             {
-                dataEntry.recruitCost = ItemStackUtils.idToItemStack(data.get(VISITOR_RECRUITCOST).getAsString());
+                dataEntry.recruitCost = ItemStackUtils.idToItemStack(data.get(VISITOR_RECRUITCOST).getAsString(), getRegistryLookup());
             }
 
             if (data.has(VISITOR_RECRUITCOSTCOUNT))
@@ -243,7 +249,7 @@ public class CustomVisitorListener extends SimpleJsonResourceReloadListener
 
             if (storykey != null)
             {
-                visitorData.triggerInteraction(new RecruitmentInteraction(Component.translatable(storykey, visitorData.getName().split(" ")[0]), ChatPriority.IMPORTANT));
+                visitorData.triggerInteraction(new RecruitmentInteraction(Component.translatableEscape(storykey, visitorData.getName().split(" ")[0]), ChatPriority.IMPORTANT));
             }
 
             if (primarySkill != null)
@@ -258,7 +264,7 @@ public class CustomVisitorListener extends SimpleJsonResourceReloadListener
 
             if (voiceProfile >= 0)
             {
-                visitorData.setVoiceProfile(voiceProfile);
+                visitorData.getVoiceProfile();
             }
 
             visitorData.markDirty(0);

@@ -1,6 +1,5 @@
 package com.minecolonies.core.entity.other.cavalry;
 
-import java.util.HashSet;
 import java.util.UUID;
 import javax.annotation.Nonnull;
 
@@ -23,6 +22,7 @@ import com.minecolonies.api.util.LookHandler;
 import com.minecolonies.api.util.constant.CitizenConstants;
 import com.minecolonies.api.util.constant.GuardConstants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingStable;
 import com.minecolonies.core.colony.jobs.guard.JobCavalry;
 import com.minecolonies.core.entity.ai.cavalry.CavalryStrollGoal;
@@ -33,7 +33,6 @@ import com.minecolonies.core.entity.mobs.IAnimalColonyHandler;
 import com.minecolonies.core.entity.other.ICitizenJobMount;
 import com.minecolonies.core.entity.pathfinding.PathPointExtended;
 import com.minecolonies.core.entity.pathfinding.PathingOptions;
-import com.minecolonies.core.entity.pathfinding.PathingOptions.DangerMode;
 import com.minecolonies.core.entity.pathfinding.navigation.MinecoloniesAdvancedPathNavigate;
 
 import net.minecraft.core.BlockPos;
@@ -42,19 +41,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.horse.AbstractHorse;
-import net.minecraft.world.entity.animal.horse.Donkey;
-import net.minecraft.world.entity.animal.horse.Horse;
-import net.minecraft.world.entity.animal.horse.Mule;
-import net.minecraft.world.entity.animal.horse.Variant;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.equine.Donkey;
+import net.minecraft.world.entity.animal.equine.Horse;
+import net.minecraft.world.entity.animal.equine.Mule;
+import net.minecraft.world.entity.animal.equine.Variant;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -97,7 +96,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     /**
      * The offset used to adjust the position of the rider on the horse.
      */
-    private static final float SEATING_OFFSET = 0.40F;
+    private static final float SEATING_OFFSET = 0.75F;
 
     /**
      * The cooldown for logging when debugging.
@@ -110,7 +109,8 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     /**
      * Attribute modifier used to apply the colony's mount health research to this horse.
      */
-    private static final String MOUNT_HEALTH_RESEARCH_MODIFIER = "minecolonies.mount_health_research";
+    private static final Identifier MOUNT_HEALTH_RESEARCH_MODIFIER =
+        Identifier.fromNamespaceAndPath("minecolonies", "mount_health_research");
 
     /**
      * The animal colony handler.
@@ -159,7 +159,13 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     public CavalryHorseEntity(EntityType<? extends Horse> type, Level level)
     {
         super(type, level);
-        this.setMaxUpStep(1.1F);
+
+        final AttributeInstance step = this.getAttribute(Attributes.STEP_HEIGHT);
+        if (step != null)
+        {
+            step.setBaseValue(1.1D);
+        }
+
         this.animalColonyHandler = new AnimalColonyHandler(this);
     }
 
@@ -228,9 +234,9 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         int colonyId = getColonyId();
 
         // if the entity is summoned into the world with an ops command rather than created by the stablemaster, this "autoregisters" the entity as a managed animal to the closest colony.
-        if (colonyId == 0 && !CompatibilityUtils.getWorldFromEntity(this).isClientSide)
+        if (colonyId == 0 && !CompatibilityUtils.getWorldFromEntity(this).isClientSide())
         {
-            IColony colony = IColonyManager.getInstance().getClosestColony(level, this.blockPosition());
+            IColony colony = IColonyManager.getInstance().getClosestColony(level(), this.blockPosition());
 
             if (colony == null)
             {
@@ -246,13 +252,13 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
             setColonyId(colonyId);
         }
 
-        if (CompatibilityUtils.getWorldFromEntity(this).isClientSide)
+        if (CompatibilityUtils.getWorldFromEntity(this).isClientSide())
         {
             animalColonyHandler.updateColonyClient();
 
             if (animalColonyHandler.getColonyId() != 0 && getManagedAnimalId() != 0 && getOffsetTicks() % CitizenConstants.TICKS_20 == 0)
             {
-                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(animalColonyHandler.getColonyId(), level.dimension());
+                final IColonyView colonyView = IColonyManager.getInstance().getColonyView(animalColonyHandler.getColonyId(), level().dimension());
                 if (colonyView != null)
                 {
                     this.animalDataView = colonyView.getAnimal(getManagedAnimalId());
@@ -269,11 +275,11 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      * Defines the synced data for this entity.
      */
     @Override
-    protected void defineSynchedData() 
+    protected void defineSynchedData(SynchedEntityData.Builder builder) 
     {
-        super.defineSynchedData();
-        this.entityData.define(DATA_COLONY_ID, 0);
-        this.entityData.define(DATA_MANAGED_ANIMAL_ID, 0);
+        super.defineSynchedData(builder);
+        builder.define(DATA_COLONY_ID, 0);          // NEEDS CONVERSION
+        builder.define(DATA_MANAGED_ANIMAL_ID, 0);  // NEEDS CONVERSION
     }
 
     /**
@@ -322,6 +328,12 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         return entityData.get(DATA_MANAGED_ANIMAL_ID);
     }
 
+    /**
+     * Set the managed animal ID of this entity.
+     * This method is also called whenever the entity is registered to a new colony.
+     * 
+     * @param managedAnimalId the managed animal ID to set
+     */
 
     @Override
     public void setManagedAnimalId(final int managedAnimalId)
@@ -373,20 +385,6 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     }
 
     /**
-     * Adjusts the standing eye height based on the pose and dimensions given. For cavalry horses, this height is the same as the
-     * standard horse height, since the width change doesn’t affect the eye height.
-     * 
-     * @param pose the pose of the horse
-     * @param dims the dimensions of the horse
-     * @return the adjusted eye height
-     */
-    @Override
-    protected float getStandingEyeHeight(@Nonnull Pose pose, @Nonnull EntityDimensions dims)
-    {
-        return super.getStandingEyeHeight(pose, dims);
-    }
-    
-    /**
      * Adds a passenger to the horse, dropping the leash and clearing the recent dismount cooldown.
      *
      * @param passenger the passenger to add
@@ -395,7 +393,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     protected void addPassenger(@Nonnull Entity passenger)
     {
         super.addPassenger(passenger);
-        dropLeash(true, false);
+        removeLeash();
         lastDismountTime = -1;
     }
 
@@ -424,31 +422,26 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         super.setLeashedTo(entity, sendPacket);
     }
 
-    /**
-     * Drops the leash for this horse, optionally sending a packet to clients and dropping the lead item.
-     * 
-     * @param broadcastPacket whether to send a packet to clients
-     * @param dropLeadItem whether to drop the lead item
-     */
-    @Override
-    public void dropLeash(boolean broadcastPacket, boolean dropLeadItem)
-    {
-        super.dropLeash(broadcastPacket, dropLeadItem);
-    }
 
     /**
-     * Gets the offset that passengers are riding at relative to the horse's y position. In this case, we lower the seat by 0.35 units
-     * to make the rider's feet line up with the saddle. This is important for the cavalry horse model.
+     * Returns the attachment point for the given passenger entity, taking into account the entity dimensions and the partial tick.
+     * This method is overridden to lower the attachment point by {@link #SEATING_OFFSET} to line up with the saddle visuals.
      * 
-     * @return the double value of the y offset
+     * @param passenger the passenger entity
+     * @param dims the entity dimensions
+     * @param partialTick the partial tick
+     * @return the attachment point
      */
     @Override
-    public double getPassengersRidingOffset()
+    protected Vec3 getPassengerAttachmentPoint(@Nonnull Entity passenger,
+                                            @Nonnull EntityDimensions dims,
+                                            float partialTick)
     {
-        double vanilla = super.getPassengersRidingOffset();
-        double seatLowering = SEATING_OFFSET;
+        // Vanilla attachment point
+        Vec3 base = super.getPassengerAttachmentPoint(passenger, dims, partialTick);
 
-        return vanilla - seatLowering;
+        // Lower rider to line up with saddle visuals
+        return base.add(0.0D, -SEATING_OFFSET, 0.0D);
     }
 
     /**
@@ -477,7 +470,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         pathNavigation.getPathingOptions().setCanOpenDoors(false);
         pathNavigation.getPathingOptions().withDropCost(1D);
         pathNavigation.getPathingOptions().withJumpCost(1D);
-        pathNavigation.getPathingOptions().setDangerMode(DangerMode.DEFAULT);
+        pathNavigation.getPathingOptions().setPassDanger(false);
         pathNavigation.getPathingOptions().setCanSwim(true);
         pathNavigation.getPathingOptions().setCanClimbAdvanced(false);
         pathNavigation.setCanFloat(true);
@@ -513,7 +506,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     {
         super.tick();
 
-        if (level().isClientSide) return;
+        if (level().isClientSide()) return;
 
         if (hasReservation())
         {
@@ -582,7 +575,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     private static float approachYaw(final float currentYaw, final float targetYaw, final float maxStep)
     {
         final float delta = Mth.wrapDegrees(targetYaw - currentYaw);
-        return currentYaw + Mth.clamp(delta, -maxStep, maxStep);
+        return currentYaw + Math.clamp(delta, -maxStep, maxStep);
     }
 
     /**
@@ -660,7 +653,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      */
     public static CavalryHorseEntity createFromVanilla(IColony colony, Level level, AbstractHorse vanilla)
     {
-        if (level.isClientSide) return null;
+        if (level.isClientSide()) return null;
 
         // If already a CavalryHorseEntity, return it
         if (vanilla instanceof CavalryHorseEntity) return (CavalryHorseEntity) vanilla;
@@ -670,7 +663,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
 
         // --- Snapshot generic AbstractHorse state ---
         final boolean wasTamed = vanilla.isTamed();
-        final UUID owner = vanilla.getOwnerUUID();
+        final net.minecraft.world.entity.EntityReference<net.minecraft.world.entity.LivingEntity> owner = vanilla.getOwnerReference();
         final int temper = vanilla.getTemper();
         final double health = vanilla.getHealth();
         final String customName = vanilla.hasCustomName() ? vanilla.getName().getString() : null;
@@ -697,7 +690,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         Entity leashHolder = vanilla.getLeashHolder();
 
         // Convert to CavalryHorseEntity
-        CavalryHorseEntity cav = vanilla.convertTo(ModEntities.CAVALRY_HORSE, true);
+        CavalryHorseEntity cav = vanilla.convertTo(ModEntities.CAVALRY_HORSE, net.minecraft.world.entity.ConversionParams.single(vanilla, true, true), converted -> {});
         if (cav == null) return null;
 
         // Re-apply attributes & health
@@ -718,20 +711,25 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         {
             cavJumpAttr.setBaseValue(jumpStrength);
         }
-        cav.setMaxUpStep(1.1F);
+
+        final AttributeInstance step = cav.getAttribute(Attributes.STEP_HEIGHT);
+        if (step != null)
+        {
+            step.setBaseValue(1.1D);
+        }
 
         cav.setHealth((float) Math.min(health, maxHealth));
 
         // Re-apply AbstractHorse state
         cav.setTamed(wasTamed);
-        cav.setOwnerUUID(owner);
+        ((com.minecolonies.fabric.mixin.entity.AbstractHorseAccessor) cav).minecolonies$setOwnerReference(owner);
         cav.setTemper(temper);
         cav.setPersistenceRequired();
 
         // Re-apply Horse-specific visuals
         if (variant != null)
         {
-            cav.setVariant(variant);
+            cav.setComponent(net.minecraft.core.component.DataComponents.HORSE_VARIANT, variant);
         }
 
         // Name & leash
@@ -777,9 +775,9 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
 
         for (final AttributeModifier modifier : healthAttribute.getModifiers())
         {
-            if (MOUNT_HEALTH_RESEARCH_MODIFIER.equals(modifier.getName()))
+            if (MOUNT_HEALTH_RESEARCH_MODIFIER.equals(modifier.id()))
             {
-                return Double.compare(modifier.getAmount(), expectedBonus) != 0;
+                return Double.compare(modifier.amount(), expectedBonus) != 0;
             }
         }
 
@@ -806,20 +804,14 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
             .getResearchEffects()
             .getEffectStrength(ResearchConstants.MOUNT_HEALTH);
 
-        for (final AttributeModifier modifier : new HashSet<>(healthAttribute.getModifiers()))
-        {
-            if (MOUNT_HEALTH_RESEARCH_MODIFIER.equals(modifier.getName()))
-            {
-                healthAttribute.removeModifier(modifier);
-            }
-        }
+        healthAttribute.removeModifier(MOUNT_HEALTH_RESEARCH_MODIFIER);
 
         if (expectedBonus > 0.0D)
         {
             healthAttribute.addPermanentModifier(new AttributeModifier(
                 MOUNT_HEALTH_RESEARCH_MODIFIER,
                 expectedBonus,
-                AttributeModifier.Operation.MULTIPLY_BASE));
+                AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
         }
 
         if (getHealth() > getMaxHealth())
@@ -849,10 +841,10 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      * @return true if the damage was applied, false otherwise
      */
     @Override
-    public boolean hurt(@Nonnull DamageSource damageSource, float damageAmount)
+    public boolean hurtServer(final net.minecraft.server.level.ServerLevel level, final DamageSource damageSource, float damageAmount)
     {
        
-        if (level().isClientSide)
+        if (level().isClientSide())
         {
             return true;
         }
@@ -876,7 +868,8 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
             damageAmount *= CAVALRY_RANGED_DAMAGE_VULNERABILITY;
         }
 
-        final float mountArmorBonus = (float) animalColonyHandler.getColony().getResearchManager()
+        // A cavalry horse without a colony (e.g. created with /summon) has no research bonuses.
+        final float mountArmorBonus = animalColonyHandler.getColony() == null ? 0.0f : (float) animalColonyHandler.getColony().getResearchManager()
             .getResearchEffects()
             .getEffectStrength(ResearchConstants.MOUNT_ARMOR);
 
@@ -891,7 +884,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
             animalData.markDirty();
         }
         
-        return super.hurt(damageSource, damageAmount);
+        return super.hurtServer(level, damageSource, damageAmount);
     }
 
     /**
@@ -900,16 +893,24 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      * stableDim: The dimension of the stable block, or null if not set.
      */
     @Override
-    public void addAdditionalSaveData(@Nonnull CompoundTag tag)
+    public void addAdditionalSaveData(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.addAdditionalSaveData(tag);
+        super.addAdditionalSaveData(valueOutput);
+        final CompoundTag tag = new CompoundTag();
+        addAdditionalSaveDataTag(tag);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, tag);
+    }
+
+    private void addAdditionalSaveDataTag(final CompoundTag tag)
+    {
+
 
         tag.putInt(NbtTagConstants.TAG_COLONY_ID, animalColonyHandler.getColonyId());
         if (animalData != null)
         {
             tag.putInt(NbtTagConstants.TAG_MANAGED_ANIMALID, getManagedAnimalId());
         }
-    }
+        }
 
     /**
      * Reads additional data from the given CompoundTag that is specific to this entity type.
@@ -924,18 +925,20 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      * Other persisted data is managed through the associated IAnimalData.
      */
     @Override
-    public void readAdditionalSaveData(@Nonnull CompoundTag tag)
+    public void readAdditionalSaveData(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.readAdditionalSaveData(tag);
+        super.readAdditionalSaveData(valueInput);
+        final CompoundTag tag = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+
 
         if (tag.contains(NbtTagConstants.TAG_COLONY_ID))
         {
-            int colonyId = tag.getInt(NbtTagConstants.TAG_COLONY_ID);
+            int colonyId = tag.getIntOr(NbtTagConstants.TAG_COLONY_ID, 0);
             setColonyId(colonyId);
 
             if (tag.contains(NbtTagConstants.TAG_MANAGED_ANIMALID))
             {
-                setManagedAnimalId(tag.getInt(NbtTagConstants.TAG_MANAGED_ANIMALID));
+                setManagedAnimalId(tag.getIntOr(NbtTagConstants.TAG_MANAGED_ANIMALID, 0));
             }
             else
             {
@@ -947,22 +950,19 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
                 }
             }
         }
-    }
+        }
 
     /**
-     * Reduces combat cooldown and marks the animal data for synchronization if available.
-     *
-     * @param combatReadiness the amount to subtract from the cooldown, taken as an absolute value.
+     * Prepares the horse for combat by reducing its combat cooldown by the specified amount of combat readiness. 
+     * This amount is subtracted from the horse's current combat cooldown.
+     * 
+     * @param combatReadiness the amount of combat readiness to subtract from the horse's combat cooldown.
      */
     public void prepareForCombat(float combatReadiness)
     {
-        if (animalData == null)
-        {
-            return;
-        }
+        if (animalData == null) return;
 
         animalData.setCombatCooldown(animalData.getCombatCooldown() - Math.abs(combatReadiness));
-        animalData.markDirty();
     }
 
     /**
@@ -1002,7 +1002,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     @Override
     protected boolean isHorizontalCollisionMinor(@Nonnull Vec3 vec3)
     {
-        lastHorizontalCollision = level.getGameTime();
+        lastHorizontalCollision = level().getGameTime();
         return super.isHorizontalCollisionMinor(vec3);
     }
 
@@ -1013,7 +1013,7 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
      */
     public boolean hadHorizontalCollission()
     {
-        return level.getGameTime() - lastHorizontalCollision < 10;
+        return level().getGameTime() - lastHorizontalCollision < 10;
     }
 
     /**
@@ -1073,10 +1073,11 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
         return false;
     }
 
+
     /**
-     * Retrieves the UUID of the entity that has reserved the horse, or null if no one has reserved it.
-     * @param horse the horse to query
-     * @return the UUID of the reserver, or null if no one has reserved it
+     * Returns the UUID of the entity that has reserved this horse, or null if it is not reserved.
+     * 
+     * @return the UUID of the entity that has reserved this horse, or null if it is not reserved.
      */
     public @Nullable UUID reservedBy()
     {
@@ -1086,9 +1087,10 @@ public class CavalryHorseEntity extends Horse implements IManagedAnimal<CavalryH
     }
 
     /**
-     * Returns true if the horse is reserved by any entity, false otherwise.
-     * @param horse the horse to check
-     * @return true if the horse is reserved, false otherwise
+     * Checks if the horse has a reservation by another entity. If the horse has a reservation, 
+     * it will not be available as a cavalry mountn to other entities until the reservation is cleared.
+     *
+     * @return true if the horse has a reservation, false otherwise
      */
     public boolean hasReservation()
     {

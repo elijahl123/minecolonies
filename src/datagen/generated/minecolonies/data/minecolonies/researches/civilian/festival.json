@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:cake",
-      "quantity": 9
+      "count": 9,
+      "item": "minecraft:cake"
     }
   ],
   "effects": [

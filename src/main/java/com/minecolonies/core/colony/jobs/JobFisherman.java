@@ -8,10 +8,11 @@ import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.core.entity.ai.workers.production.agriculture.EntityAIWorkFisherman;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
 
@@ -58,15 +59,15 @@ public class JobFisherman extends AbstractJob<EntityAIWorkFisherman, JobFisherma
      */
     @NotNull
     @Override
-    public ResourceLocation getModel()
+    public Identifier getModel()
     {
         return ModModelTypes.FISHERMAN_ID;
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
 
         @NotNull final CompoundTag waterTag = new CompoundTag();
         if (water != null)
@@ -89,9 +90,9 @@ public class JobFisherman extends AbstractJob<EntityAIWorkFisherman, JobFisherma
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
+        super.deserializeNBT(provider, compound);
 
         if (compound.contains(TAG_WATER_POND))
         {
@@ -102,10 +103,10 @@ public class JobFisherman extends AbstractJob<EntityAIWorkFisherman, JobFisherma
 
         if (compound.contains(TAG_PONDS))
         {
-            final ListTag listOfPonds = compound.getList(TAG_PONDS, Tag.TAG_COMPOUND);
+            final ListTag listOfPonds = compound.getListOrEmpty(TAG_PONDS);
             for (int i = 0; i < listOfPonds.size(); i++)
             {
-                ponds.add(new Tuple<>(BlockPosUtil.read(listOfPonds.getCompound(i), TAG_WATER_POND), BlockPosUtil.read(listOfPonds.getCompound(i), TAG_PARENT_POND)));
+                ponds.add(new Tuple<>(BlockPosUtil.read(listOfPonds.getCompoundOrEmpty(i), TAG_WATER_POND), BlockPosUtil.read(listOfPonds.getCompoundOrEmpty(i), TAG_PARENT_POND)));
             }
         }
     }

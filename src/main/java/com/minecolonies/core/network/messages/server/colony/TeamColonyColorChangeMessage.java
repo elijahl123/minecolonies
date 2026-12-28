@@ -1,13 +1,16 @@
 package com.minecolonies.core.network.messages.server.colony;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.eventbus.events.colony.ColonyTeamColorChangedModEvent;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.network.messages.server.AbstractColonyServerMessage;
-import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.ChatFormatting;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -15,18 +18,12 @@ import org.jetbrains.annotations.NotNull;
  */
 public class TeamColonyColorChangeMessage extends AbstractColonyServerMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "team_colony_color_change", TeamColonyColorChangeMessage::new);
+
     /**
      * The color to set.
      */
-    private int colorOrdinal;
-
-    /**
-     * Empty public constructor.
-     */
-    public TeamColonyColorChangeMessage()
-    {
-        super();
-    }
+    private final int colorOrdinal;
 
     /**
      * Creates object for the player to handle the color
@@ -36,7 +33,7 @@ public class TeamColonyColorChangeMessage extends AbstractColonyServerMessage
      */
     public TeamColonyColorChangeMessage(final int colorOrdinal, @NotNull final IBuildingView building)
     {
-        super(building.getColony());
+        super(TYPE, building.getColony());
         this.colorOrdinal = colorOrdinal;
     }
 
@@ -45,9 +42,9 @@ public class TeamColonyColorChangeMessage extends AbstractColonyServerMessage
      *
      * @param buf the used byteBuffer.
      */
-    @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected TeamColonyColorChangeMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
+        super(buf, type);
 
         colorOrdinal = buf.readInt();
     }
@@ -58,13 +55,14 @@ public class TeamColonyColorChangeMessage extends AbstractColonyServerMessage
      * @param buf the used byteBuffer.
      */
     @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
+        super.toBytes(buf);
         buf.writeInt(colorOrdinal);
     }
 
     @Override
-    protected void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony)
     {
         colony.setColonyColor(ChatFormatting.values()[colorOrdinal]);
         IMinecoloniesAPI.getInstance().getEventBus().post(new ColonyTeamColorChangedModEvent(colony));

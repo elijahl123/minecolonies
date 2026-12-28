@@ -3,11 +3,14 @@ package com.minecolonies.api.compatibility;
 import com.google.common.collect.ImmutableSet;
 import com.minecolonies.api.crafting.CompostRecipe;
 import com.minecolonies.api.crafting.ItemStorage;
+import com.minecolonies.core.util.FurnaceRecipes;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -15,10 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Predicate;
 
 /**
@@ -39,7 +39,7 @@ public interface ICompatibilityManager
      *
      * @param buf serialization buffer
      */
-    void serialize(@NotNull final FriendlyByteBuf buf);
+    void serialize(@NotNull final RegistryFriendlyByteBuf buf);
 
     /**
      * Receive and update lists based on incoming server discovery data.
@@ -50,7 +50,8 @@ public interface ICompatibilityManager
      *
      * @param buf deserialization buffer
      */
-    void deserialize(@NotNull final FriendlyByteBuf buf, final ClientLevel level);
+    @net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
+    void deserialize(@NotNull final RegistryFriendlyByteBuf buf, final ClientLevel level);
 
     /**
      * Gets the sapling matching a leaf.
@@ -116,7 +117,7 @@ public interface ICompatibilityManager
      *
      * @return the list of compost recipes, indexed by input item.
      */
-    Map<Item, CompostRecipe> getCopyOfCompostRecipes();
+    Map<Item, RecipeHolder<CompostRecipe>> getCopyOfCompostRecipes();
 
     /**
      * Just the possible composting inputs, for item filters.
@@ -143,7 +144,7 @@ public interface ICompatibilityManager
      * Get the set of all monsters.
      * @return the set.
      */
-    ImmutableSet<ResourceLocation> getAllMonsters();
+    ImmutableSet<Identifier> getAllMonsters();
 
     /**
      * Checks if a certain Block is an ore.
@@ -187,14 +188,14 @@ public interface ICompatibilityManager
      *
      * @param compound NBT-Tag.
      */
-    void write(@NotNull final CompoundTag compound);
+    void write(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound);
 
     /**
      * Read Colonies from saved NBT data.
      *
      * @param compound NBT Tag.
      */
-    void read(@NotNull final CompoundTag compound);
+    void read(@NotNull final HolderLookup.Provider provider, @NotNull final CompoundTag compound);
 
     /**
      * Connect a certain block as leave to an ItemStack as sapling.
@@ -221,6 +222,12 @@ public interface ICompatibilityManager
     boolean isLuckyBlock(final Block block);
 
     /**
+     * Get copy of leave to sapling map.
+     * @return the copy.
+     */
+    HashMap<Block, ItemStorage> getLeavesToSaplingMapCopy();
+
+    /**
      * Get the creative tab for a stack.
      * @param checkItem the storage wrapper.
      */
@@ -232,6 +239,13 @@ public interface ICompatibilityManager
      * @return the number or default.
      */
     int getCreativeTabKey(ItemStorage checkItem);
+
+    /**
+     * Gets the furnace recipe storage
+     *
+     * @return furnace recipes
+     */
+    FurnaceRecipes getFurnaceRecipes();
 
     /**
      * Get number of detected saplings.

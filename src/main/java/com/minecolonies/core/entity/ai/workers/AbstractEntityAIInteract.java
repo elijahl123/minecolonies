@@ -2,10 +2,7 @@ package com.minecolonies.core.entity.ai.workers;
 
 import com.ldtteam.domumornamentum.item.interfaces.IDoItem;
 import com.minecolonies.api.entity.ai.workers.util.IBuilderUndestroyable;
-import com.minecolonies.api.util.BlockPosUtil;
-import com.minecolonies.api.util.InventoryUtils;
-import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.api.util.MathUtils;
+import com.minecolonies.api.util.*;
 import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.jobs.AbstractJob;
@@ -132,7 +129,7 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
      * @param safeStand   the block we want to stand on to do that
      * @return true once we're done
      */
-    protected boolean mineBlock(@NotNull final BlockPos blockToMine, @Nullable final BlockPos safeStand)
+    protected boolean mineBlock(@NotNull final BlockPos blockToMine, @NotNull final BlockPos safeStand)
     {
         return mineBlock(blockToMine, safeStand, true, true, null);
     }
@@ -150,7 +147,7 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
      */
     protected final boolean mineBlock(
       @NotNull final BlockPos blockToMine,
-      @Nullable final BlockPos safeStand,
+      @NotNull final BlockPos safeStand,
       final boolean damageTool,
       final boolean getDrops,
       final Runnable blockBreakAction)
@@ -180,7 +177,7 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
         if (getDrops)
         {
             //calculate fortune enchantment
-            final int fortune = ItemStackUtils.getFortuneOf(tool);
+            final int fortune = ItemStackUtils.getFortuneOf(tool, worker.level());
 
             //create list for all item drops to be stored in
             List<ItemStack> localItems = new ArrayList<>();
@@ -189,7 +186,7 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
             if (!tool.isEmpty() && shouldSilkTouchBlock(curBlockState))
             {
                 final ItemStack fakeTool = tool.copy();
-                fakeTool.enchant(Enchantments.SILK_TOUCH, 1);
+                fakeTool.enchant(Utils.getRegistryValue(Enchantments.SILK_TOUCH, worker.level()), 1);
                 localItems.addAll(BlockPosUtil.getBlockDrops(world, blockToMine, fortune, fakeTool, worker));
             }
             //If Silk Touch doesn't work, get blocks with Fortune value as normal.
@@ -205,11 +202,11 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
             {
                 if (item.getItem() instanceof IDoItem)
                 {
-                    InventoryUtils.insert(worker.getInventoryCitizen(), getCorrectDOItem(item, curBlockState, false));
+                    InventoryUtils.transferItemStackIntoNextBestSlotInItemHandler(getCorrectDOItem(item, curBlockState, false), worker.getInventoryCitizen());
                 }
                 else
                 {
-                    InventoryUtils.insert(worker.getInventoryCitizen(), item);
+                    InventoryUtils.transferItemStackIntoNextBestSlotInItemHandler(item, worker.getInventoryCitizen());
                 }
             }
             onBlockDropReception(localItems);
@@ -229,7 +226,10 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
 
         if (tool != ItemStack.EMPTY && damageTool)
         {
-            tool.getItem().inventoryTick(tool, world, worker, worker.getCitizenInventoryHandler().findFirstSlotInInventoryWith(tool.getItem()), true);
+            if (world instanceof net.minecraft.server.level.ServerLevel serverLevel)
+            {
+                tool.getItem().inventoryTick(tool, serverLevel, worker, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+            }
         }
         worker.getCitizenExperienceHandler().addExperience(XP_PER_BLOCK);
         this.incrementActionsDone();
@@ -286,7 +286,7 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
      * @param safeStand   a safe stand to mine from (empty Block!)
      * @return true if you should wait
      */
-    private boolean checkMiningLocation(@NotNull final BlockPos blockToMine, @Nullable final BlockPos safeStand)
+    private boolean checkMiningLocation(@NotNull final BlockPos blockToMine, @NotNull final BlockPos safeStand)
     {
         final BlockState curBlock = world.getBlockState(blockToMine);
 
@@ -371,9 +371,9 @@ public abstract class AbstractEntityAIInteract<J extends AbstractJob<?, J>, B ex
     {
         items = world.getEntitiesOfClass(ItemEntity.class, boundingBox)
                   .stream()
-                  .filter(item -> item != null && item.isAlive() &&
-                                    (!item.getPersistentData().contains("PreventRemoteMovement") || !item.getPersistentData().getBoolean("PreventRemoteMovement")) &&
-                                    isItemWorthPickingUp(item.getItem()))
+                  // FABRIC-PORT: 1.21.1 also skipped items with NeoForge's "PreventRemoteMovement" persistent-data flag (set by other mods,
+                  // e.g. on conveyor belts). Fabric has no entity persistent data and no such convention, and no bundled mod sets it.
+                  .filter(item -> item != null && item.isAlive() && isItemWorthPickingUp(item.getItem()))
                   .map(BlockPosUtil::fromEntity)
                   .collect(Collectors.toList());
     }

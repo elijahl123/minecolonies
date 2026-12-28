@@ -1,61 +1,50 @@
 package com.minecolonies.core.network.messages.server.colony.building.warehouse;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.inventory.api.CombinedItemHandler;
-import com.minecolonies.core.colony.buildings.workerbuildings.BuildingWareHouse;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.network.messages.server.AbstractBuildingServerMessage;
-import com.minecolonies.core.util.SortingUtils;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 
 /**
- * Sort the specified building inventory if the building allows it.
+ * Sort the specified building inventory if level greater than or equal to requiredSortLevel.
  */
 public class SortBuildingMessage extends AbstractBuildingServerMessage<IBuilding>
 {
-    /**
-     * Empty constructor used when registering the message
-     */
-    public SortBuildingMessage()
-    {
-        super();
-    }
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "sort_building_message", SortBuildingMessage::new);
 
     public SortBuildingMessage(final IBuildingView building)
     {
-        super(building);
+        super(TYPE, building);
     }
 
-    @Override
-    protected void toBytesOverride(final FriendlyByteBuf buf)
+    protected SortBuildingMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
-
-    }
-
-    @Override
-    protected void fromBytesOverride(final FriendlyByteBuf buf)
-    {
-
+        super(buf, type);
     }
 
     /**
-     * Sort the building's inventory if it can be sorted.
+     * Sorts the item handler of the building if the building's level is bigger or equal to the required sort level.
      * 
-     * @param ctxIn the context of the network event
-     * @param isLogicalServer whether or not this is the logical server
-     * @param colony the colony which the building is in
-     * @param building the building to sort
+     * @param ctxIn The context of the payload.
+     * @param player The player that sent the message.
+     * @param colony The colony that the building is in.
+     * @param building The building that needs to be sorted.
      */
     @Override
-    protected void onExecute(
-      final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony, final IBuilding building)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony, final IBuilding building)
     {
         if (building.canSort())
         {
-            building.getCapability(ForgeCapabilities.ITEM_HANDLER, null).ifPresent(inv -> building.sort((CombinedItemHandler) inv));
+            if (building.getItemHandlerCap() instanceof final CombinedItemHandler combinedInv)
+            {
+                building.sort(player.level().registryAccess(), combinedInv);
+            }
         }
     }
 }

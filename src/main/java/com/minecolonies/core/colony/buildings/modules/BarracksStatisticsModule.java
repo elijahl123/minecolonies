@@ -1,12 +1,12 @@
 package com.minecolonies.core.colony.buildings.modules;
 
 import java.util.List;
-
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.managers.interfaces.IStatisticsManager;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBarracks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+
 import static com.minecolonies.core.colony.buildings.modules.BuildingModules.STATS_MODULE;
 
 /**
@@ -21,7 +21,7 @@ public class BarracksStatisticsModule extends BuildingStatisticsModule
      * @param fullSync whether to serialize the full stats or only the dirty ones
      */
     @Override
-    public void serializeToView(final FriendlyByteBuf buf, final boolean fullSync)
+    public void serializeToView(final RegistryFriendlyByteBuf buf, final boolean fullSync)
     {
         this.getBuildingStatisticsManager().clear();
         List<BlockPos> towers = ((BuildingBarracks) building).getTowers();

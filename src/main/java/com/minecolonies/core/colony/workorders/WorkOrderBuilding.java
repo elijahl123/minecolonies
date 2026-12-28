@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.workorders;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.advancements.AdvancementTriggers;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
@@ -11,7 +12,7 @@ import com.minecolonies.core.entity.ai.workers.util.ConstructionTapeHelper;
 import com.minecolonies.core.util.AdvancementUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
@@ -69,12 +70,10 @@ public class WorkOrderBuilding extends AbstractWorkOrder
           building.getBuildingType().getTranslationKey(),
           type,
           building.getID(),
-          building.getRotation(),
-          building.getTileEntity() == null ? building.isMirrored() : building.getTileEntity().isMirrored(),
+          building.getTileEntity() == null ? building.getRotationMirror() : building.getTileEntity().getRotationMirror(),
           building.getBuildingLevel(),
           targetLevel);
         wo.setCustomName(building);
-        wo.setColony(building.getColony());
         return wo;
     }
 
@@ -92,12 +91,11 @@ public class WorkOrderBuilding extends AbstractWorkOrder
       String translationKey,
       WorkOrderType workOrderType,
       BlockPos location,
-      int rotation,
-      boolean isMirrored,
+      RotationMirror rotMir,
       int currentLevel,
       int targetLevel)
     {
-        super(packName, path, translationKey, workOrderType, location, rotation, isMirrored, currentLevel, targetLevel);
+        super(packName, path, translationKey, workOrderType, location, rotMir, currentLevel, targetLevel);
     }
 
     public String getCustomName()
@@ -137,7 +135,7 @@ public class WorkOrderBuilding extends AbstractWorkOrder
     {
         String customParentName = getCustomParentName();
         String customName = getCustomName();
-        Component buildingComponent = customName.isEmpty() ? Component.translatable(getTranslationKey()) : Component.literal(customName);
+        Component buildingComponent = customName.isEmpty() ? Component.translatableEscape(getTranslationKey()) : Component.literal(customName);
 
         if (parentTranslationKey.isEmpty())
         {
@@ -145,8 +143,8 @@ public class WorkOrderBuilding extends AbstractWorkOrder
         }
         else
         {
-            Component parentComponent = customParentName.isEmpty() ? Component.translatable(parentTranslationKey) : Component.literal(customParentName);
-            return Component.translatable("%s / %s", parentComponent, buildingComponent);
+            Component parentComponent = customParentName.isEmpty() ? Component.translatableEscape(parentTranslationKey) : Component.literal(customParentName);
+            return Component.translatableEscape("%s / %s", parentComponent, buildingComponent);
         }
     }
 
@@ -214,9 +212,9 @@ public class WorkOrderBuilding extends AbstractWorkOrder
     public void read(@NotNull final CompoundTag compound, final IWorkManager manager)
     {
         super.read(compound, manager);
-        customName = compound.getString(TAG_CUSTOM_NAME);
-        customParentName = compound.getString(TAG_CUSTOM_PARENT_NAME);
-        parentTranslationKey = compound.getString(TAG_PARENT_TRANSLATION_KEY);
+        customName = compound.getStringOr(TAG_CUSTOM_NAME, "");
+        customParentName = compound.getStringOr(TAG_CUSTOM_PARENT_NAME, "");
+        parentTranslationKey = compound.getStringOr(TAG_PARENT_TRANSLATION_KEY, "");
     }
 
     /**
@@ -234,7 +232,7 @@ public class WorkOrderBuilding extends AbstractWorkOrder
     }
 
     @Override
-    public void serializeViewNetworkData(@NotNull FriendlyByteBuf buf)
+    public void serializeViewNetworkData(@NotNull RegistryFriendlyByteBuf buf)
     {
         super.serializeViewNetworkData(buf);
         buf.writeUtf(customName);
@@ -253,7 +251,7 @@ public class WorkOrderBuilding extends AbstractWorkOrder
             if (building != null)
             {
                 AdvancementUtils.TriggerAdvancementPlayersForColony(colony,
-                        player -> AdvancementTriggers.COMPLETE_BUILD_REQUEST.trigger(player, building.getBuildingType().getRegistryName().getPath(), this.getTargetLevel()));
+                        player -> AdvancementTriggers.COMPLETE_BUILD_REQUEST.get().trigger(player, building.getSchematicName(), this.getTargetLevel()));
             }
         }
     }

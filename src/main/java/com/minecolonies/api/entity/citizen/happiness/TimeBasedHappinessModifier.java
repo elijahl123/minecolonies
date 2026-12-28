@@ -4,8 +4,10 @@ import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.util.Tuple;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,27 +124,27 @@ public final class TimeBasedHappinessModifier extends AbstractHappinessModifier 
     }
 
     @Override
-    public void read(final CompoundTag compoundNBT, final boolean persist)
+    public void read(@NotNull final HolderLookup.Provider provider, final CompoundTag compoundNBT, final boolean persist)
     {
-        super.read(compoundNBT, persist);
-        this.days = compoundNBT.getInt(TAG_DAY);
+        super.read(provider, compoundNBT, persist);
+        this.days = compoundNBT.getIntOr(TAG_DAY, 0);
         if (!persist)
         {
-            final ListTag listTag = compoundNBT.getList(TAG_LIST, Constants.TAG_COMPOUND);
+            final ListTag listTag = compoundNBT.getListOrEmpty(TAG_LIST);
             final List<Tuple<Integer, Double>> list = new ArrayList<>();
             for (int i = 0; i < listTag.size(); i++)
             {
-                final CompoundTag entryTag = listTag.getCompound(i);
-                list.add(new Tuple<>(entryTag.getInt(TAG_DAY), entryTag.getDouble(TAG_VALUE)));
+                final CompoundTag entryTag = listTag.getCompoundOrEmpty(i);
+                list.add(new Tuple<>(entryTag.getIntOr(TAG_DAY, 0), entryTag.getDoubleOr(TAG_VALUE, 0.0D)));
             }
             this.timeBasedFactor = list;
         }
     }
 
     @Override
-    public void write(final CompoundTag compoundNBT, final boolean persist)
+    public void write(@NotNull final HolderLookup.Provider provider, final CompoundTag compoundNBT, final boolean persist)
     {
-        super.write(compoundNBT, persist);
+        super.write(provider, compoundNBT, persist);
         compoundNBT.putString(NbtTagConstants.TAG_MODIFIER_TYPE, HappinessRegistry.TIME_PERIOD_MODIFIER.toString());
         compoundNBT.putInt(TAG_DAY, days);
         if (!persist)

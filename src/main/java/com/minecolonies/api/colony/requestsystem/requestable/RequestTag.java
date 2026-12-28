@@ -4,10 +4,12 @@ import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.requestsystem.factory.IFactoryController;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.ReflectionUtils;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.TypeConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -203,36 +205,36 @@ public class RequestTag implements IDeliverable
      * @param input      the input.
      * @return the compound.
      */
-    public static CompoundTag serialize(final IFactoryController controller, final RequestTag input)
+    public static CompoundTag serialize(@NotNull final HolderLookup.Provider provider, final IFactoryController controller, final RequestTag input)
     {
         final CompoundTag compound = new CompoundTag();
         compound.putString(NBT_TAG, input.getTag().location().toString());
         if (!ItemStackUtils.isEmpty(input.getResult()))
         {
-            compound.put(NBT_RESULT, input.getResult().serializeNBT());
+            compound.put(NBT_RESULT, ItemStackUtils.saveOptional(input.getResult(), provider));
         }
         compound.putInt(NBT_COUNT, input.getCount());
         compound.putInt(NBT_MINCOUNT, input.getMinimumCount());
         return compound;
     }
 
-    public static void serialize(final IFactoryController controller, final FriendlyByteBuf buffer, final RequestTag input)
+    public static void serialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer, final RequestTag input)
     {
-        buffer.writeResourceLocation(input.getTag().location());
+        buffer.writeIdentifier(input.getTag().location());
         buffer.writeBoolean(!ItemStackUtils.isEmpty(input.getResult()));
 
         if (!ItemStackUtils.isEmpty(input.getResult()))
         {
-            buffer.writeItem(input.getResult());
+            Utils.serializeCodecMess(buffer, input.getResult());
         }
         buffer.writeInt(input.getCount());
         buffer.writeInt(input.getMinimumCount());
     }
 
-    public static RequestTag deserialize(final IFactoryController controller, final FriendlyByteBuf buffer)
+    public static RequestTag deserialize(final IFactoryController controller, final RegistryFriendlyByteBuf buffer)
     {
-        final TagKey<Item> theTag = ItemTags.create(buffer.readResourceLocation());
-        final ItemStack result = buffer.readBoolean() ? buffer.readItem() : ItemStack.EMPTY;
+        final TagKey<Item> theTag = TagKey.create(net.minecraft.core.registries.Registries.ITEM, buffer.readIdentifier());
+        final ItemStack result = buffer.readBoolean() ? Utils.deserializeCodecMess(buffer) : ItemStack.EMPTY;
         final int count = buffer.readInt();
         final int minCount = buffer.readInt();
 
@@ -246,17 +248,17 @@ public class RequestTag implements IDeliverable
      * @param compound   the compound.
      * @return the deliverable.
      */
-    public static RequestTag deserialize(final IFactoryController controller, final CompoundTag compound)
+    public static RequestTag deserialize(@NotNull final HolderLookup.Provider provider, final IFactoryController controller, final CompoundTag compound)
     {
-        final TagKey<Item> theTag = ItemTags.create(new ResourceLocation(compound.getString(NBT_TAG)));
-        final ItemStack result = compound.contains(NBT_RESULT) ? ItemStackUtils.deserializeFromNBT(compound.getCompound(NBT_RESULT)) : ItemStackUtils.EMPTY;
+        final TagKey<Item> theTag = TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.parse(compound.getStringOr(NBT_TAG, "")));
+        final ItemStack result = compound.contains(NBT_RESULT) ? ItemStackUtils.deserializeFromNBT(compound.getCompoundOrEmpty(NBT_RESULT), provider) : ItemStackUtils.EMPTY;
 
-        int count = compound.getInt("size");
+        int count = compound.getIntOr("size", 0);
         int minCount = count;
         if (compound.contains(NBT_COUNT))
         {
-            count = compound.getInt(NBT_COUNT);
-            minCount = compound.getInt(NBT_MINCOUNT);
+            count = compound.getIntOr(NBT_COUNT, 0);
+            minCount = compound.getIntOr(NBT_MINCOUNT, 0);
         }
         return new RequestTag(theTag, result, count, minCount);
     }

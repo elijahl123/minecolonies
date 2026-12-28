@@ -15,6 +15,7 @@ import com.minecolonies.api.util.FoodUtils;
 import com.minecolonies.api.util.OptionalPredicate;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import com.minecolonies.core.colony.buildings.modules.AbstractCraftingBuildingModule;
+import com.minecolonies.core.colony.buildings.modules.WorkerBuildingModule;
 import com.minecolonies.core.util.FurnaceRecipes;
 import com.minecolonies.core.colony.jobs.AbstractJobCrafter;
 import net.minecraft.core.BlockPos;
@@ -135,7 +136,7 @@ public class BuildingKitchen extends AbstractBuilding
 
             final ItemStack output = recipe.getPrimaryOutput();
             return FoodUtils.EDIBLE.test(output)
-                || FoodUtils.EDIBLE.test(FurnaceRecipes.getInstance()
+                || FoodUtils.EDIBLE.test(IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes()
                     .getSmeltingResult(output));
         }
     }

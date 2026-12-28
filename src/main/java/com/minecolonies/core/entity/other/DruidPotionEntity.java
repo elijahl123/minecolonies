@@ -3,27 +3,28 @@ package com.minecolonies.core.entity.other;
 import com.minecolonies.api.entity.ModEntities;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.core.colony.jobs.guard.JobDruid;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.ThrownPotion;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.NetworkHooks;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.BiPredicate;
 
-public class DruidPotionEntity extends ThrownPotion
+public class DruidPotionEntity extends ThrownSplashPotion
 {
     /**
      * The X and Z size of the splash area
@@ -56,7 +57,7 @@ public class DruidPotionEntity extends ThrownPotion
      * @param type entity type.
      * @param world world to spawn it in.
      */
-    public DruidPotionEntity(final EntityType<? extends ThrownPotion> type, final Level world)
+    public DruidPotionEntity(final EntityType<? extends ThrownSplashPotion> type, final Level world)
     {
         super(type, world);
     }
@@ -71,13 +72,15 @@ public class DruidPotionEntity extends ThrownPotion
     }
 
     @Override
-    public void applySplash(List<MobEffectInstance> effects, @Nullable Entity entity)
+    public void onHitAsPotion(final ServerLevel level, final ItemStack potionItem, final HitResult hitResult)
     {
+        final Iterable<MobEffectInstance> effects = potionItem.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).getAllEffects();
+        final Entity entity = hitResult instanceof EntityHitResult entityHitResult ? entityHitResult.getEntity() : null;
         final AbstractEntityCitizen citizen = this.getOwner();
         if (citizen != null && citizen.getCitizenData() != null && citizen.getCitizenData().getJob() instanceof JobDruid)
         {
             final AABB axisalignedbb = this.getBoundingBox().inflate(SPLASH_SIZE, SPLASH_HEIGTH, SPLASH_SIZE);
-            final List<LivingEntity> list = this.level.getEntitiesOfClass(LivingEntity.class, axisalignedbb);
+            final List<LivingEntity> list = this.level().getEntitiesOfClass(LivingEntity.class, axisalignedbb);
             if (!list.isEmpty())
             {
                 for (final LivingEntity livingentity : list)
@@ -94,17 +97,17 @@ public class DruidPotionEntity extends ThrownPotion
                             }
                             for (final MobEffectInstance effectinstance : effects)
                             {
-                                final MobEffect effect = effectinstance.getEffect();
+                                final MobEffect effect = effectinstance.getEffect().value();
                                 if (entitySelectionPredicate == null || entitySelectionPredicate.test(livingentity, effect))
                                 {
-                                    if (effect.isInstantenous())
+                                    if (effect.isInstantaneous())
                                     {
-                                        effect.applyInstantenousEffect(this, this.getOwner(), livingentity, effectinstance.getAmplifier(), d1);
+                                        effect.applyInstantaneousEffect(level, this, this.getOwner(), livingentity, effectinstance.getAmplifier(), d1);
                                     }
                                     else
                                     {
                                         final int duration = (int) (d1 * (double) effectinstance.getDuration());
-                                        livingentity.addEffect(new MobEffectInstance(effect,
+                                        livingentity.addEffect(new MobEffectInstance(effectinstance.getEffect(),
                                           duration,
                                           effectinstance.getAmplifier(),
                                           effectinstance.isAmbient(),
@@ -148,13 +151,13 @@ public class DruidPotionEntity extends ThrownPotion
      */
     public static void throwPotionAt(final ItemStack potionStack, final LivingEntity target, final AbstractEntityCitizen thrower, final Level world, final float velocity, final float inaccuracy, final BiPredicate<LivingEntity,MobEffect> entitySelectionPredicate)
     {
-        final DruidPotionEntity potionentity = (DruidPotionEntity) ModEntities.DRUID_POTION.create(world);
+        final DruidPotionEntity potionentity = (DruidPotionEntity) ModEntities.DRUID_POTION.create(world, net.minecraft.world.entity.EntitySpawnReason.TRIGGERED);
         potionentity.setOwner(thrower);
         potionentity.setEntitySelectionPredicate(entitySelectionPredicate);
         potionentity.setItem(potionStack);
         potionentity.setPos(thrower.getX(), thrower.getY() + 1, thrower.getZ());
 
-        thrower.level.playSound(null, thrower.getX(), thrower.getY(), thrower.getZ(), SoundEvents.WITCH_THROW, thrower.getSoundSource(), 1.0F, 0.8F + thrower.getRandom().nextFloat() * 0.4F);
+        thrower.level().playSound(null, thrower.getX(), thrower.getY(), thrower.getZ(), SoundEvents.WITCH_THROW, thrower.getSoundSource(), 1.0F, 0.8F + thrower.getRandom().nextFloat() * 0.4F);
 
         Vec3 movement = target.getDeltaMovement();
 
@@ -166,12 +169,5 @@ public class DruidPotionEntity extends ThrownPotion
 
         potionentity.shoot(x, y + distance * 0.2, z, velocity, inaccuracy);
         world.addFreshEntity(potionentity);
-    }
-
-    @Override
-    @NotNull
-    public Packet<ClientGamePacketListener> getAddEntityPacket()
-    {
-        return NetworkHooks.getEntitySpawningPacket(this);
     }
 }

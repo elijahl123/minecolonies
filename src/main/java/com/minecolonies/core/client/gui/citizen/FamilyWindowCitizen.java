@@ -6,7 +6,7 @@ import com.ldtteam.blockui.views.ScrollingList;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -27,7 +27,7 @@ public class FamilyWindowCitizen extends AbstractWindowCitizen
      */
     public FamilyWindowCitizen(final ICitizenDataView citizen)
     {
-        super(citizen, new ResourceLocation(Constants.MOD_ID, "gui/citizen/family.xml"));
+        super(citizen, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/citizen/family.xml"));
         siblingList = findPaneOfTypeByID("siblings", ScrollingList.class);
         childrenList = findPaneOfTypeByID("children", ScrollingList.class);
     }
@@ -40,8 +40,8 @@ public class FamilyWindowCitizen extends AbstractWindowCitizen
         final String firstParent = citizen.getParents().getA();
         final String secondParent = citizen.getParents().getB();
 
-        findPaneOfTypeByID("parentA", Text.class).setText(firstParent.isEmpty() ? Component.translatable("com.minecolonies.coremod.gui.citizen.family.unknown") : Component.literal(firstParent));
-        findPaneOfTypeByID("parentB", Text.class).setText(secondParent.isEmpty() ? Component.translatable("com.minecolonies.coremod.gui.citizen.family.unknown") : Component.literal(secondParent));
+        findPaneOfTypeByID("parentA", Text.class).setText(firstParent.isEmpty() ? Component.translatableEscape("com.minecolonies.coremod.gui.citizen.family.unknown") : Component.literal(firstParent));
+        findPaneOfTypeByID("parentB", Text.class).setText(secondParent.isEmpty() ? Component.translatableEscape("com.minecolonies.coremod.gui.citizen.family.unknown") : Component.literal(secondParent));
 
         final int partner = citizen.getPartner();
         final ICitizenDataView partnerView = colony.getCitizen(partner);

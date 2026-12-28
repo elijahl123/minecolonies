@@ -1,19 +1,21 @@
 package com.minecolonies.core.network.messages.server;
 
+import com.ldtteam.common.network.AbstractServerPlayMessage;
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.requestsystem.StandardFactoryController;
 import com.minecolonies.api.colony.requestsystem.location.ILocation;
-import com.minecolonies.api.network.IMessage;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.Utils;
+import com.minecolonies.api.util.constant.Constants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.fml.LogicalSide;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import static com.minecolonies.api.util.constant.TranslationConstants.COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_ERROR;
 import static com.minecolonies.core.items.ItemBannerRallyGuards.removeGuardTowerAtLocation;
@@ -21,65 +23,53 @@ import static com.minecolonies.core.items.ItemBannerRallyGuards.removeGuardTower
 /**
  * Removes a guard tower from the rallying list
  */
-public class RemoveFromRallyingListMessage implements IMessage
+public class RemoveFromRallyingListMessage extends AbstractServerPlayMessage
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "remove_from_rallying_list", RemoveFromRallyingListMessage::new);
+
     /**
      * The banner to be modified.
      */
-    private ItemStack banner;
+    private final ItemStack banner;
 
     /**
      * The position of the guard tower that should be removed.
      */
-    private ILocation location;
-
-    /**
-     * Empty constructor used when registering the message
-     */
-    public RemoveFromRallyingListMessage()
-    {
-        super();
-    }
+    private final BlockPos location;
 
     /**
      * Remove the guard tower from the rallying list
      *
      * @param banner   The banner to be modified.
-     * @param location The position of the guard tower
+     * @param pos The position of the guard tower
      */
-    public RemoveFromRallyingListMessage(final ItemStack banner, final ILocation location)
+    public RemoveFromRallyingListMessage(final ItemStack banner, final BlockPos pos)
     {
-        super();
+        super(TYPE);
         this.banner = banner;
-        this.location = location;
+        this.location = pos;
+    }
+
+    protected RemoveFromRallyingListMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
+    {
+        super(buf, type);
+        banner = Utils.deserializeCodecMess(buf);
+        location = buf.readBlockPos();
     }
 
     @Override
-    public void fromBytes(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        banner = buf.readItem();
-        location = StandardFactoryController.getInstance().deserialize(buf.readNbt());
+        Utils.serializeCodecMess(buf, banner);
+        buf.writeBlockPos(location);
     }
 
     @Override
-    public void toBytes(@NotNull final FriendlyByteBuf buf)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player)
     {
-        buf.writeItem(banner);
-        buf.writeNbt(StandardFactoryController.getInstance().serialize(location));
-    }
+        final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(new InvWrapper(player.getInventory()),
+          (itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, banner)));
 
-    @Nullable
-    @Override
-    public LogicalSide getExecutionSide()
-    {
-        return LogicalSide.SERVER;
-    }
-
-    @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer)
-    {
-        final ServerPlayer player = ctxIn.getSender();
-        final int slot = InventoryUtils.getMatchingSlot(new InvWrapper(player.getInventory()), (itemStack -> ItemStackUtils.compareItemStacksIgnoreStackSize(itemStack, banner)));
         if (slot == -1)
         {
             MessageUtils.format(COM_MINECOLONIES_BANNER_RALLY_GUARDS_GUI_ERROR).sendTo(player);

@@ -6,15 +6,19 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.workorders.WorkOrderType;
 import com.minecolonies.api.util.MessageUtils;
+import com.minecolonies.api.util.NBTUtils;
+import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.util.AdvancementUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_POS;
 import static com.minecolonies.api.util.constant.TranslationConstants.WARNING_UPGRADE_BARRACKS;
 
 /**
@@ -72,11 +76,11 @@ public class BuildingBarracksTower extends AbstractBuildingGuards
         {
             if (buildingLevel == 0)
             {
-                requestWorkOrder(WorkOrderType.BUILD, builder);
+                requestWorkOrder(WorkOrderType.BUILD, builder, player);
             }
             else
             {
-                requestWorkOrder(WorkOrderType.UPGRADE, builder);
+                requestWorkOrder(WorkOrderType.UPGRADE, builder, player);
             }
         }
         else
@@ -120,25 +124,25 @@ public class BuildingBarracksTower extends AbstractBuildingGuards
 
             if (allUpgraded)
             {
-                AdvancementUtils.TriggerAdvancementPlayersForColony(colony, AdvancementTriggers.ALL_TOWERS::trigger);
+                AdvancementUtils.TriggerAdvancementPlayersForColony(colony, AdvancementTriggers.ALL_TOWERS.get()::trigger);
             }
         }
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        barracks = NbtUtils.readBlockPos(compound.getCompound(TAG_POS));
+        super.deserializeNBT(provider, compound);
+        barracks = NBTUtils.readBlockPos(compound, TAG_POS);
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         if (barracks != null)
         {
-            compound.put(TAG_POS, NbtUtils.writeBlockPos(barracks));
+            compound.put(TAG_POS, NBTUtils.writeBlockPos(barracks));
         }
 
         return compound;

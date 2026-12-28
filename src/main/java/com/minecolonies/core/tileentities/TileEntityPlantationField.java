@@ -1,6 +1,8 @@
 package com.minecolonies.core.tileentities;
 
-import com.ldtteam.structurize.util.RotationMirror;
+import net.minecraft.core.HolderGetter;
+import com.ldtteam.shim.util.RegistryCompat;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildingextensions.plantation.IPlantationModule;
@@ -10,11 +12,13 @@ import com.minecolonies.api.tileentities.AbstractTileEntityPlantationField;
 import com.minecolonies.api.tileentities.MinecoloniesTileEntities;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Tuple;
+import com.ldtteam.structurize.api.Tuple;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -59,9 +63,9 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
     private BlockPos corner2 = BlockPos.ZERO;
 
     /**
-     * The used rotation/mirror.
+     * The used rotation and mirror.
      */
-    private RotationMirror rotMir = RotationMirror.NONE;
+    private RotationMirror rotationMirror = RotationMirror.NONE;
 
     /**
      * Map of block positions relative to TE pos and string tags
@@ -149,24 +153,15 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
      *
      * @return the placed rotation.
      */
-    public Rotation getRotation()
+    @Override
+    public RotationMirror getRotationMirror()
     {
-        return this.rotMir.rotation();
-    }
-
-    /**
-     * Get the mirroring setting of the controller.
-     *
-     * @return true if mirrored.
-     */
-    public boolean getMirror()
-    {
-        return this.rotMir.isMirrored();
+        return rotationMirror;
     }
 
     private BuildingExtensionEntry getPlantationFieldEntryFromFieldTag(String fieldTag)
     {
-        return BuildingExtensionRegistries.getBuildingExtensionRegistry().getValues().stream()
+        return BuildingExtensionRegistries.getBuildingExtensionRegistry().stream()
                  .filter(fieldEntry -> {
                      List<IPlantationModule> modules = fieldEntry.getExtensionModuleProducers().stream().map(m -> m.apply(null))
                                                          .filter(IPlantationModule.class::isInstance)
@@ -228,10 +223,10 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
     public void readSchematicDataFromNBT(final CompoundTag compound)
     {
         super.readSchematicDataFromNBT(compound);
-        final CompoundTag blueprintDataProvider = compound.getCompound(TAG_BLUEPRINTDATA);
+        final CompoundTag blueprintDataProvider = compound.getCompoundOrEmpty(TAG_BLUEPRINTDATA);
 
-        this.packName = blueprintDataProvider.getString(TAG_PACK);
-        this.schematicPath = blueprintDataProvider.getString(TAG_PATH);
+        this.packName = blueprintDataProvider.getStringOr(TAG_PACK, "");
+        this.schematicPath = blueprintDataProvider.getStringOr(TAG_PATH, "");
     }
 
     @Override
@@ -241,39 +236,37 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
     }
 
     @Override
-    public void rotate(final Rotation rotationIn)
+    public void rotateAndMirror(final RotationMirror rotMir)
     {
-        this.rotMir = this.rotMir.rotate(rotationIn);
+        this.rotationMirror = rotMir;
     }
 
-    @Override
-    public void mirror(final Mirror mirror)
-    {
-        this.rotMir = this.rotMir.mirrorate(mirror);
-    }
 
     @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        final CompoundTag compound = packet.getTag();
-        this.load(compound);
-    }
+        super.loadAdditional(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
 
-    @Override
-    public void load(final CompoundTag compound)
-    {
-        super.load(compound);
         super.readSchematicDataFromNBT(compound);
-        this.rotMir = RotationMirror.of(Rotation.values()[compound.getInt(TAG_ROTATION)],
-                compound.getBoolean(TAG_MIRROR) ? Mirror.FRONT_BACK : Mirror.NONE);
+        if (compound.contains(TAG_ROTATION_MIRROR))
+        {
+            this.rotationMirror = RotationMirror.values()[compound.getByteOr(TAG_ROTATION_MIRROR, (byte) 0)];
+        }
+        else
+        {
+            // TODO: remove this later (data break introduced in 1.20.4) because of blueprint data
+            this.rotationMirror = RotationMirror.of(Rotation.values()[compound.getIntOr(TAG_ROTATION, 0)], compound.getBooleanOr(TAG_MIRROR, false) ? Mirror.FRONT_BACK : Mirror.NONE);
+        }
         if (compound.contains(TAG_PATH))
         {
-            this.schematicPath = compound.getString(TAG_PATH);
+            this.schematicPath = compound.getStringOr(TAG_PATH, "");
         }
 
         if (compound.contains(TAG_NAME))
         {
-            this.schematicName = compound.getString(TAG_NAME);
+            this.schematicName = compound.getStringOr(TAG_NAME, "");
             if (this.schematicPath == null || this.schematicPath.isEmpty())
             {
                 //Setup for recovery
@@ -281,25 +274,33 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
                 this.schematicName = "";
             }
         }
-        this.packName = compound.getString(TAG_PACK);
+        this.packName = compound.getStringOr(TAG_PACK, "");
 
         if (!this.schematicPath.endsWith(".blueprint"))
         {
             this.schematicPath = this.schematicPath + ".blueprint";
         }
-    }
+        }
 
     @Override
-    public void saveAdditional(final CompoundTag compound)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compound, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
+    }
+
+    private void saveAdditionalTag(final CompoundTag compound, final HolderLookup.Provider provider)
+    {
+
         writeSchematicDataToNBT(compound);
-        compound.putInt(TAG_ROTATION, this.rotMir.rotation().ordinal());
-        compound.putBoolean(TAG_MIRROR, this.rotMir.isMirrored());
+        compound.putByte(TAG_ROTATION_MIRROR, (byte) this.rotationMirror.ordinal());
         compound.putString(TAG_NAME, schematicName == null ? "" : schematicName);
         compound.putString(TAG_PATH, schematicPath == null ? "" : schematicPath);
         compound.putString(TAG_PACK, (packName == null || packName.isEmpty()) ? "" : packName);
-    }
+        }
 
     @Override
     public void setChanged()
@@ -312,9 +313,9 @@ public class TileEntityPlantationField extends AbstractTileEntityPlantationField
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
-        return this.saveWithId();
+        return this.saveWithoutMetadata(provider);
     }
 
     @Override

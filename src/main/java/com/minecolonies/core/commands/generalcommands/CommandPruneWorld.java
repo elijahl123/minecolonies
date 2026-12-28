@@ -1,10 +1,10 @@
 package com.minecolonies.core.commands.generalcommands;
 
 import com.minecolonies.api.colony.IColony;
-import com.minecolonies.core.colony.IColonyManagerCapability;
+import com.minecolonies.api.colony.savedata.IServerColonySaveData;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.minecolonies.api.util.constant.translation.CommandTranslationConstants.COMMAND_PRUNE_WORLD_WARNING;
-import static com.minecolonies.core.MineColonies.COLONY_MANAGER_CAP;
 
 /**
  * Command for pruning world region files to colonies
@@ -54,7 +53,7 @@ public class CommandPruneWorld implements IMCOPCommand
             return 0;
         }
 
-        return tryPrune(context, IntegerArgumentType.getInteger(context, COMMAND_STAGE));
+        return tryPrune(context, IntegerArgument.getInteger(context, COMMAND_STAGE));
     }
 
     /**
@@ -68,11 +67,11 @@ public class CommandPruneWorld implements IMCOPCommand
     {
         if (arg < 3)
         {
-            context.getSource().sendSuccess(() -> Component.translatable(COMMAND_PRUNE_WORLD_WARNING, arg + 1), true);
+            context.getSource().sendSuccess(() -> Component.translatableEscape(COMMAND_PRUNE_WORLD_WARNING, arg + 1), true);
             return 0;
         }
 
-        final int radius = IntegerArgumentType.getInteger(context, RADIUS_ARG);
+        final int radius = IntegerArgument.getInteger(context, RADIUS_ARG);
 
         int deleteCount = 0;
 
@@ -83,7 +82,7 @@ public class CommandPruneWorld implements IMCOPCommand
 
         // Colony list for this world
         List<IColony> colonies = new ArrayList<>();
-        final IColonyManagerCapability cap = world.getCapability(COLONY_MANAGER_CAP, null).orElseGet(null);
+        final IServerColonySaveData cap = IServerColonySaveData.getSaveData(world);
         if (cap != null)
         {
             colonies = cap.getColonies();
@@ -168,9 +167,9 @@ public class CommandPruneWorld implements IMCOPCommand
     public LiteralArgumentBuilder<CommandSourceStack> build()
     {
         return IMCCommand.newLiteral(getName())
-                 .then(IMCCommand.newArgument(COMMAND_STAGE, IntegerArgumentType.integer(1))
+                 .then(IMCCommand.newArgument(COMMAND_STAGE, IntegerArgument.integer(1))
                          .executes(this::executeWithPage)
-                         .then(IMCCommand.newArgument(RADIUS_ARG, IntegerArgumentType.integer(100, 5000)).executes(this::executeWithPage)))
+                         .then(IMCCommand.newArgument(RADIUS_ARG, IntegerArgument.integer(100, 5000)).executes(this::executeWithPage)))
                  .executes(this::checkPreConditionAndExecute);
     }
 }

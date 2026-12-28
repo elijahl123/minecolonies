@@ -3,13 +3,16 @@ package com.minecolonies.core.quests;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.quests.*;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -31,7 +34,7 @@ public class QuestInstance implements IQuestInstance
     /**
      * The id of this quest
      */
-    private ResourceLocation questTemplateID;
+    private Identifier questTemplateID;
 
     /**
      * Quest giver.
@@ -69,7 +72,7 @@ public class QuestInstance implements IQuestInstance
      * @param colony the colony it belongs to.
      * @param triggerReturnData the trigger return data that made this quest available.
      */
-    public QuestInstance(final ResourceLocation questTemplateID, final IColony colony, final List<ITriggerReturnData<?>> triggerReturnData)
+    public QuestInstance(final Identifier questTemplateID, final IColony colony, final List<ITriggerReturnData<?>> triggerReturnData)
     {
         this.colony = colony;
         this.questTemplateID = questTemplateID;
@@ -153,7 +156,7 @@ public class QuestInstance implements IQuestInstance
     }
 
     @Override
-    public ResourceLocation getId()
+    public Identifier getId()
     {
         return questTemplateID;
     }
@@ -253,13 +256,13 @@ public class QuestInstance implements IQuestInstance
             if (player != null)
             {
                 final IQuestTemplate questData = IQuestManager.GLOBAL_SERVER_QUESTS.get(questTemplateID);
-                player.sendSystemMessage(Component.translatable("com.minecolonies.coremod.quest.completed", questData.getName()));
+                player.sendSystemMessage(Component.translatableEscape("com.minecolonies.coremod.quest.completed", questData.getName()));
             }
         }
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag compoundNBT = new CompoundTag();
         compoundNBT.putString(TAG_ID, questTemplateID.toString());
@@ -275,41 +278,41 @@ public class QuestInstance implements IQuestInstance
 
         if (currentObjectiveInstance != null)
         {
-            compoundNBT.put(TAG_OBJECTIVE, this.currentObjectiveInstance.serializeNBT());
+            compoundNBT.put(TAG_OBJECTIVE, this.currentObjectiveInstance.serializeNBT(provider));
         }
 
         if (assignedPlayer != null)
         {
-            compoundNBT.putUUID(TAG_PLAYER, assignedPlayer);
+            compoundNBT.store(TAG_PLAYER, UUIDUtil.CODEC, assignedPlayer);
         }
 
         return compoundNBT;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag nbt)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbt)
     {
-        questTemplateID = new ResourceLocation(nbt.getString(TAG_ID));
-        assignmentStart = nbt.getInt(TAG_ASSIGN_START);
-        objectiveProgress = nbt.getInt(TAG_PROGRESS);
-        questGiver = nbt.getInt(TAG_QUEST_GIVER);
+        questTemplateID = Identifier.parse(nbt.getStringOr(TAG_ID, ""));
+        assignmentStart = nbt.getIntOr(TAG_ASSIGN_START, 0);
+        objectiveProgress = nbt.getIntOr(TAG_PROGRESS, 0);
+        questGiver = nbt.getIntOr(TAG_QUEST_GIVER, 0);
 
-        final ListTag participantList = nbt.getList(TAG_PARTICIPANTS, Tag.TAG_INT);
+        final ListTag participantList = nbt.getListOrEmpty(TAG_PARTICIPANTS);
         for (final Tag tag : participantList)
         {
-            questParticipants.add(((IntTag) tag).getAsInt());
+            questParticipants.add(((IntTag) tag).value());
         }
 
         if (nbt.contains(TAG_OBJECTIVE))
         {
             final IObjectiveInstance data = IQuestManager.GLOBAL_SERVER_QUESTS.get(questTemplateID).getObjective(objectiveProgress).createObjectiveInstance();
-            data.deserializeNBT(nbt.getCompound(TAG_OBJECTIVE));
+            data.deserializeNBT(provider, nbt.getCompoundOrEmpty(TAG_OBJECTIVE));
             this.currentObjectiveInstance = data;
         }
 
         if (nbt.contains(TAG_PLAYER))
         {
-            assignedPlayer = nbt.getUUID(TAG_PLAYER);
+            assignedPlayer = nbt.read(TAG_PLAYER, UUIDUtil.CODEC).orElse(null);
         }
     }
 

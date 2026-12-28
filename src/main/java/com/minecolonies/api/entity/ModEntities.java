@@ -15,12 +15,17 @@ import com.minecolonies.api.entity.mobs.pirates.AbstractEntityPirateRaider;
 import com.minecolonies.api.entity.mobs.vikings.AbstractEntityNorsemen;
 import com.minecolonies.api.entity.mobs.vikings.AbstractEntityNorsemenRaider;
 import com.minecolonies.api.entity.other.MinecoloniesMinecart;
+import com.minecolonies.core.entity.other.NewBobberEntity;
 import com.minecolonies.core.entity.other.cavalry.CavalryHorseEntity;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.projectile.*;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.AbstractThrownPotion;
 
 import java.util.List;
 
@@ -30,7 +35,7 @@ public class ModEntities
 
     public static EntityType<? extends AbstractEntityCitizen> VISITOR;
 
-    public static EntityType<? extends Projectile> FISHHOOK;
+    public static EntityType<NewBobberEntity> FISHHOOK;
 
     public static EntityType<? extends PathfinderMob> MERCENARY;
 
@@ -74,7 +79,7 @@ public class ModEntities
 
     public static EntityType<? extends Arrow> MC_NORMAL_ARROW;
 
-    public static EntityType<? extends ThrownPotion> DRUID_POTION;
+    public static EntityType<? extends AbstractThrownPotion> DRUID_POTION;
 
     public static EntityType<? extends ThrownTrident> SPEAR;
 

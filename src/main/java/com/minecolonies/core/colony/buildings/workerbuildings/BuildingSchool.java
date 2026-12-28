@@ -6,6 +6,7 @@ import com.minecolonies.api.util.constant.ColonyConstants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
 import com.minecolonies.core.colony.buildings.AbstractBuilding;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -82,13 +83,13 @@ public class BuildingSchool extends AbstractBuilding
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        super.deserializeNBT(compound);
-        final ListTag carpetTagList = compound.getList(NBT_CARPET, Tag.TAG_COMPOUND);
+        super.deserializeNBT(provider, compound);
+        final ListTag carpetTagList = compound.getListOrEmpty(NBT_CARPET);
         for (int i = 0; i < carpetTagList.size(); ++i)
         {
-            final CompoundTag bedCompound = carpetTagList.getCompound(i);
+            final CompoundTag bedCompound = carpetTagList.getCompoundOrEmpty(i);
             final BlockPos pos = BlockPosUtil.read(bedCompound, TAG_POS);
             if (!carpet.contains(pos))
             {
@@ -98,9 +99,9 @@ public class BuildingSchool extends AbstractBuilding
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        final CompoundTag compound = super.serializeNBT();
+        final CompoundTag compound = super.serializeNBT(provider);
         if (!carpet.isEmpty())
         {
             @NotNull final ListTag carpetTagList = new ListTag();

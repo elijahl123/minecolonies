@@ -6,10 +6,11 @@ import com.minecolonies.core.colony.buildings.workerbuildings.BuildingMiner;
 import com.minecolonies.core.colony.workorders.WorkOrderMiner;
 import com.minecolonies.core.entity.ai.workers.util.MinerLevel;
 import com.minecolonies.core.entity.ai.workers.util.MineNode;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.core.BlockPos;
 
 import org.jetbrains.annotations.NotNull;
@@ -55,28 +56,28 @@ public class MinerLevelManagementModule extends AbstractBuildingModule implement
     private int startingLevelShaft = 0;
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
-        startingLevelShaft = compound.getInt(TAG_STARTING_LEVEL);
-        currentLevel = compound.getInt(TAG_CURRENT_LEVEL);
-        final ListTag levelTagList = compound.getList(TAG_LEVELS, Tag.TAG_COMPOUND);
+        startingLevelShaft = compound.getIntOr(TAG_STARTING_LEVEL, 0);
+        currentLevel = compound.getIntOr(TAG_CURRENT_LEVEL, 0);
+        final ListTag levelTagList = compound.getListOrEmpty(TAG_LEVELS);
         for (int i = 0; i < levelTagList.size(); i++)
         {
-            this.levels.add(new MinerLevel(levelTagList.getCompound(i)));
+            this.levels.add(new MinerLevel(levelTagList.getCompoundOrEmpty(i)));
         }
 
         if (compound.contains(TAG_ACTIVE))
         {
-            activeNode = MineNode.createFromNBT(compound.getCompound(TAG_ACTIVE));
+            activeNode = MineNode.createFromNBT(compound.getCompoundOrEmpty(TAG_ACTIVE));
         }
         else if (compound.contains(TAG_OLD))
         {
-            oldNode = MineNode.createFromNBT(compound.getCompound(TAG_OLD));
+            oldNode = MineNode.createFromNBT(compound.getCompoundOrEmpty(TAG_OLD));
         }
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, CompoundTag compound)
     {
         compound.putInt(TAG_STARTING_LEVEL, startingLevelShaft);
         compound.putInt(TAG_CURRENT_LEVEL, currentLevel);
@@ -105,7 +106,7 @@ public class MinerLevelManagementModule extends AbstractBuildingModule implement
     }
 
     @Override
-    public void serializeToView(final FriendlyByteBuf buf)
+    public void serializeToView(final RegistryFriendlyByteBuf buf)
     {
         buf.writeInt(currentLevel);
         buf.writeInt(levels.size());
@@ -273,7 +274,6 @@ public class MinerLevelManagementModule extends AbstractBuildingModule implement
             final int zOffset = SHAFT_RADIUS * vector.getZ();
 
             BuildingMiner.initStructure(null,
-              0,
               new BlockPos(ladderPos.getX() + xOffset, levels.get(level).getDepth(), ladderPos.getZ() + zOffset),
               (BuildingMiner) building,
               building.getColony().getWorld(),

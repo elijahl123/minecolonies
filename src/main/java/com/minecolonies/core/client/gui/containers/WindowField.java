@@ -14,7 +14,6 @@ import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtension
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.TranslationConstants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractWindowSkeleton;
 import com.minecolonies.core.colony.buildingextensions.FarmField;
 import com.minecolonies.core.items.ItemCrop;
@@ -29,15 +28,15 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.CropBlock;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.common.Tags;
+import com.ldtteam.shim.api.distmarker.Dist;
+import com.ldtteam.shim.api.distmarker.OnlyIn;
+import com.ldtteam.shim.neoforge.common.Tags;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -55,7 +54,7 @@ import static com.minecolonies.core.colony.buildingextensions.FarmField.MAX_RANG
 /**
  * Class which creates the GUI of our field inventory.
  */
-@OnlyIn(Dist.CLIENT)
+@net.fabricmc.api.Environment(net.fabricmc.api.EnvType.CLIENT)
 public class WindowField extends AbstractWindowSkeleton
 {
     /**
@@ -84,16 +83,6 @@ public class WindowField extends AbstractWindowSkeleton
     private static final String CURRENT_FARMER_TEXT_ID = "current-farmer";
 
     /**
-     * The resource location of the GUI background.
-     */
-    private static final ResourceLocation TEXTURE = new ResourceLocation(Constants.MOD_ID, "textures/gui/scarecrow.png");
-
-    /**
-     * The width and height of the directional buttons (they're square)
-     */
-    private static final int BUTTON_SIZE = 24;
-
-    /**
      * The tile entity of the scarecrow.
      */
     @NotNull
@@ -112,7 +101,7 @@ public class WindowField extends AbstractWindowSkeleton
      */
     public WindowField(@NotNull TileEntityScarecrow tileEntityScarecrow)
     {
-        super(new ResourceLocation(Constants.MOD_ID, "gui/windowfield.xml"));
+        super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/windowfield.xml"));
         this.tileEntityScarecrow = tileEntityScarecrow;
 
         registerButton(SELECT_SEED_BUTTON_ID, this::selectSeed);
@@ -122,11 +111,11 @@ public class WindowField extends AbstractWindowSkeleton
         }
 
         final Holder<Biome> biomeHolder = Minecraft.getInstance().level.getBiome(tileEntityScarecrow.getBlockPos());
-        final ResourceLocation biomeID = biomeHolder.unwrapKey().get().location();
+        final Identifier biomeID = biomeHolder.unwrapKey().get().identifier();
         final String biomeLangKey = "biome." + biomeID.getNamespace() + "." + biomeID.getPath();
         this.findPaneOfTypeByID("biome", Text.class)
             .setText(Component.translatable("com.minecolonies.core.biome")
-                .append(I18n.exists(biomeLangKey) ? Component.translatable(biomeLangKey) : Component.literal(biomeID.getPath())));
+                .append(net.minecraft.locale.Language.getInstance().has(biomeLangKey) ? Component.translatable(biomeLangKey) : Component.literal(biomeID.getPath())));
 
         MutableComponent biomecategory = Component.literal("");
         for (final TagKey<Biome> preferredBiome : cropBiomeTags)
@@ -190,7 +179,7 @@ public class WindowField extends AbstractWindowSkeleton
         tileEntityScarecrow.setFieldSize(direction.get(), newRadius);
         button.setText(Component.literal(String.valueOf(newRadius)));
 
-        Network.getNetwork().sendToServer(new FarmFieldPlotResizeMessage(newRadius, direction.get(), tileEntityScarecrow.getBlockPos()));
+        new FarmFieldPlotResizeMessage(newRadius, direction.get(), tileEntityScarecrow.getBlockPos()).sendToServer();
     }
 
     private void updateAll()
@@ -212,7 +201,7 @@ public class WindowField extends AbstractWindowSkeleton
         IColonyView colonyView = getCurrentColony();
         if (colonyView != null && farmField != null)
         {
-            Network.getNetwork().sendToServer(new FarmFieldUpdateSeedMessage(colonyView, stack, farmField.getPosition()));
+            new FarmFieldUpdateSeedMessage(colonyView, stack, farmField.getPosition()).sendToServer();
 
             farmField.setSeed(stack);
         }
@@ -261,7 +250,7 @@ public class WindowField extends AbstractWindowSkeleton
      */
     private void updateOwner()
     {
-        findPaneOfTypeByID(CURRENT_FARMER_TEXT_ID, Text.class).setText(Component.translatable(FIELD_GUI_NO_ASSIGNED_FARMER));
+        findPaneOfTypeByID(CURRENT_FARMER_TEXT_ID, Text.class).setText(Component.translatableEscape(FIELD_GUI_NO_ASSIGNED_FARMER));
 
         IColonyView colonyView = getCurrentColony();
         if (colonyView == null || farmField == null || !farmField.isTaken())
@@ -287,7 +276,7 @@ public class WindowField extends AbstractWindowSkeleton
             return;
         }
 
-        findPaneOfTypeByID(CURRENT_FARMER_TEXT_ID, Text.class).setText(Component.translatable(FIELD_GUI_ASSIGNED_FARMER, citizen.getName()));
+        findPaneOfTypeByID(CURRENT_FARMER_TEXT_ID, Text.class).setText(Component.translatableEscape(FIELD_GUI_ASSIGNED_FARMER, citizen.getName()));
     }
 
     /**
@@ -311,21 +300,10 @@ public class WindowField extends AbstractWindowSkeleton
             ButtonImage button = findPaneOfTypeByID(DIRECTIONAL_BUTTON_ID_PREFIX + dir.getName(), ButtonImage.class);
             button.setText(Component.literal(Integer.toString(tileEntityScarecrow.getFieldSize()[dir.get2DDataValue()])));
 
-            int buttonState = 1;
-            if (!button.isEnabled())
-            {
-                buttonState = 0;
-            }
-            else if (button.wasCursorInPane())
-            {
-                buttonState = 2;
-            }
-
-            button.setImage(TEXTURE, dir.get2DDataValue() * BUTTON_SIZE, buttonState * BUTTON_SIZE, BUTTON_SIZE, BUTTON_SIZE);
             PaneBuilders.tooltipBuilder()
               .hoverPane(button)
-              .append(Component.translatable(PARTIAL_BLOCK_HUT_FIELD_DIRECTION_ABSOLUTE + dir.getSerializedName()))
-              .appendNL(Component.translatable(getDirectionalTranslationKey(dir)).setStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.GRAY)))
+              .append(Component.translatableEscape(PARTIAL_BLOCK_HUT_FIELD_DIRECTION_ABSOLUTE + dir.getSerializedName()))
+              .appendNL(Component.translatableEscape(getDirectionalTranslationKey(dir)).setStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.GRAY)))
               .build();
         }
     }

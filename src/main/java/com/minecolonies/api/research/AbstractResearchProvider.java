@@ -4,16 +4,19 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.minecolonies.api.blocks.AbstractColonyBlock;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.constant.Constants;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.Tuple;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.ldtteam.shim.neoforge.common.crafting.SizedIngredient;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.file.Path;
@@ -22,7 +25,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-import static com.minecolonies.api.research.ModResearchCosts.*;
+import static com.minecolonies.api.research.ModResearchRequirements.RESEARCH_RESEARCH_REQ_ID;
 
 /**
  * A class for creating the Research-related JSONs, including Research, ResearchEffects, and (optional) Branches.
@@ -34,20 +37,24 @@ import static com.minecolonies.api.research.ModResearchCosts.*;
 public abstract class AbstractResearchProvider implements DataProvider
 {
     protected final PackOutput packOutput;
+    private final CompletableFuture<HolderLookup.Provider> providerFuture;
+    protected HolderLookup.Provider provider;
 
     /**
      * The abstract variant of a ResearchProvider, to register to fires during runData.
      * @param packOutput  the pack output.
      */
-    public AbstractResearchProvider(@NotNull final PackOutput packOutput)
+    public AbstractResearchProvider(@NotNull final PackOutput packOutput,
+                                    @NotNull final CompletableFuture<HolderLookup.Provider> provider)
     {
         this.packOutput = packOutput;
+        this.providerFuture = provider;
     }
 
     /**
      * Creates a collection of Research Branches, holding the human-readable name and time multiplier.
      * Research Branches are optional: if no matching json is present, or no values set,
-     * the branch will default to its {@code ResourceLocation.getPath()}, at 1.0 research time.
+     * the branch will default to its {@code Identifier.getPath()}, at 1.0 research time.
      * @return  A collection of Research Branches, or Collection.EMPTY_LIST.
      */
     protected abstract Collection<ResearchBranch> getResearchBranchCollection();
@@ -74,46 +81,51 @@ public abstract class AbstractResearchProvider implements DataProvider
     @Override
     public CompletableFuture<?> run(@NotNull final CachedOutput cache)
     {
-        final JsonObject langJson = new JsonObject();
+        return providerFuture.thenCompose(p ->
+        {
+            provider = p;
 
-        for(final ResearchBranch branch : getResearchBranchCollection())
-        {
-            research.add(new Tuple<>(branch.json, new Tuple<>(branch.id.getNamespace(), branch.id.getPath())));
-            if(branch.translatedName != null && !branch.translatedName.isEmpty())
-            {
-                addLanguageKeySafe(langJson, "com." + branch.id.getNamespace() + ".research." + branch.id.getPath().replaceAll("[/]",".") + ".name", branch.translatedName);
-            }
-            if(branch.translatedSubtitle != null && !branch.translatedSubtitle.isEmpty())
-            {
-                addLanguageKeySafe(langJson, "com." + branch.id.getNamespace() + ".research." + branch.id.getPath().replaceAll("[/]",".") + ".subtitle", branch.translatedSubtitle);
-            }
-        }
-        for(final ResearchEffect effect : getResearchEffectCollection())
-        {
-            research.add(new Tuple<>(effect.json, new Tuple<>(effect.id.getNamespace(), effect.id.getPath())));
-            if(effect.translatedName != null && !effect.translatedName.isEmpty())
-            {
-                addLanguageKeySafe(langJson, "com." + effect.id.getNamespace() + ".research." + effect.id.getPath().replaceAll("[/]",".") + ".description", effect.translatedName);
-            }
-            if(effect.translatedSubtitle != null && !effect.translatedSubtitle.isEmpty())
-            {
-                addLanguageKeySafe(langJson, "com." + effect.id.getNamespace() + ".research." + effect.id.getPath().replaceAll("[/]",".") + ".subtitle", effect.translatedSubtitle);
-            }
-        }
-        for(final Research research : getResearchCollection())
-        {
-            this.research.add(new Tuple<>(research.json, new Tuple<>(research.id.getNamespace(), research.id.getPath())));
+            final JsonObject langJson = new JsonObject();
 
-            if(research.translatedName != null && !research.translatedName.isEmpty())
+            for(final ResearchBranch branch : getResearchBranchCollection())
             {
-                addLanguageKeySafe(langJson, "com." + research.id.getNamespace() + ".research." + research.id.getPath().replaceAll("[/]",".") + ".name", research.translatedName);
+                research.add(new Tuple<>(branch.json, new Tuple<>(branch.id.getNamespace(), branch.id.getPath())));
+                if(branch.translatedName != null && !branch.translatedName.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + branch.id.getNamespace() + ".research." + branch.id.getPath().replaceAll("[/]",".") + ".name", branch.translatedName);
+                }
+                if(branch.translatedSubtitle != null && !branch.translatedSubtitle.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + branch.id.getNamespace() + ".research." + branch.id.getPath().replaceAll("[/]",".") + ".subtitle", branch.translatedSubtitle);
+                }
             }
-            if(research.translatedSubtitle != null && !research.translatedSubtitle.isEmpty())
+            for(final ResearchEffect effect : getResearchEffectCollection())
             {
-                addLanguageKeySafe(langJson, "com." + research.id.getNamespace() + ".research." + research.id.getPath().replaceAll("[/]",".") + ".subtitle", research.translatedSubtitle);
+                research.add(new Tuple<>(effect.json, new Tuple<>(effect.id.getNamespace(), effect.id.getPath())));
+                if(effect.translatedName != null && !effect.translatedName.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + effect.id.getNamespace() + ".research." + effect.id.getPath().replaceAll("[/]",".") + ".description", effect.translatedName);
+                }
+                if(effect.translatedSubtitle != null && !effect.translatedSubtitle.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + effect.id.getNamespace() + ".research." + effect.id.getPath().replaceAll("[/]",".") + ".subtitle", effect.translatedSubtitle);
+                }
             }
-        }
-        return generateAll(cache, langJson);
+            for(final Research research : getResearchCollection())
+            {
+                this.research.add(new Tuple<>(research.json, new Tuple<>(research.id.getNamespace(), research.id.getPath())));
+
+                if(research.translatedName != null && !research.translatedName.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + research.id.getNamespace() + ".research." + research.id.getPath().replaceAll("[/]",".") + ".name", research.translatedName);
+                }
+                if(research.translatedSubtitle != null && !research.translatedSubtitle.isEmpty())
+                {
+                    addLanguageKeySafe(langJson, "com." + research.id.getNamespace() + ".research." + research.id.getPath().replaceAll("[/]",".") + ".subtitle", research.translatedSubtitle);
+                }
+            }
+            return generateAll(cache, langJson);
+        });
     }
 
     protected CompletableFuture<?> generateAll(CachedOutput cache, final JsonObject langJson)
@@ -126,11 +138,11 @@ public abstract class AbstractResearchProvider implements DataProvider
 
         for (Tuple<JsonObject, Tuple<String, String>> model : this.research)
         {
-            final Path target = researchesPath.json(new ResourceLocation(model.getB().getA(), model.getB().getB()));
+            final Path target = researchesPath.json(Identifier.fromNamespaceAndPath(model.getB().getA(), model.getB().getB()));
             futures[i++] = DataProvider.saveStable(cache, model.getA(), target);
         }
 
-        futures[i] = DataProvider.saveStable(cache, langJson, langPath.json(new ResourceLocation(Constants.MOD_ID, "default")));
+        futures[i] = DataProvider.saveStable(cache, langJson, langPath.json(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "default")));
 
         return CompletableFuture.allOf(futures);
     }
@@ -163,7 +175,7 @@ public abstract class AbstractResearchProvider implements DataProvider
     public static class Research
     {
         final public JsonObject       json = new JsonObject();
-        final public ResourceLocation id;
+        final public Identifier id;
 
         /**
          * The university level of the research.
@@ -185,7 +197,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param id            A unique identifier.  Suggested path format is branch/name.json.
          * @param branch        A branch unique identifier.  This will determine the location of a branch JSON, if present.
          */
-        public Research(final ResourceLocation id, final ResourceLocation branch)
+        public Research(final Identifier id, final Identifier branch)
         {
             this.id = id;
             this.researchLevel = 1;
@@ -336,7 +348,7 @@ public abstract class AbstractResearchProvider implements DataProvider
             {
                 json.remove("icon");
             }
-            this.json.addProperty("icon", ForgeRegistries.ITEMS.getKey(item.getItem()).toString() + ":" + item.getCount());
+            this.json.addProperty("icon", BuiltInRegistries.ITEM.getKey(item.getItem()).toString() + ":" + item.getCount());
             return this;
         }
 
@@ -351,7 +363,7 @@ public abstract class AbstractResearchProvider implements DataProvider
             {
                 json.remove("icon");
             }
-            this.json.addProperty("icon", ForgeRegistries.ITEMS.getKey(item).toString());
+            this.json.addProperty("icon", BuiltInRegistries.ITEM.getKey(item).toString());
             return this;
         }
 
@@ -367,7 +379,7 @@ public abstract class AbstractResearchProvider implements DataProvider
             {
                 json.remove("icon");
             }
-            this.json.addProperty("icon", ForgeRegistries.ITEMS.getKey(item).toString() + ":" + count);
+            this.json.addProperty("icon", BuiltInRegistries.ITEM.getKey(item).toString() + ":" + count);
             return this;
         }
 
@@ -377,7 +389,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param texture  The location of the texture file to use as an icon.
          * @return this
          */
-        public Research setIcon(final ResourceLocation texture)
+        public Research setIcon(final Identifier texture)
         {
             this.json.addProperty("icon", texture.toString());
             return this;
@@ -393,11 +405,11 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param level        The required sum of levels across the colony.
          * @return this
          */
-        public Research addBuildingRequirement(final ResourceLocation buildingName, final int level)
+        public Research addBuildingRequirement(final Identifier buildingName, final int level)
         {
             final JsonArray reqArray = getRequirementsArray();
             final JsonObject req = new JsonObject();
-            req.addProperty("type", new ResourceLocation(Constants.MOD_ID, "building").toString());
+            req.addProperty("type", Identifier.fromNamespaceAndPath(Constants.MOD_ID, "building").toString());
             req.addProperty("building", buildingName.toString());
             req.addProperty("level", level);
             reqArray.add(req);
@@ -416,11 +428,11 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param level        The required sum of levels across the colony.
          * @return this
          */
-        public Research addSingleBuildingRequirement(final ResourceLocation buildingName, final int level)
+        public Research addSingleBuildingRequirement(final Identifier buildingName, final int level)
         {
             final JsonArray reqArray = getRequirementsArray();
             final JsonObject req = new JsonObject();
-            req.addProperty("type", new ResourceLocation(Constants.MOD_ID, "single-building").toString());
+            req.addProperty("type", Identifier.fromNamespaceAndPath(Constants.MOD_ID, "single-building").toString());
             req.addProperty("building", buildingName.toString());
             req.addProperty("level", level);
             reqArray.add(req);
@@ -440,13 +452,13 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param level         The level across the colony.
          * @return this
          */
-        public Research addAlternateBuildingRequirement(final List<ResourceLocation> buildingNames, final Integer level)
+        public Research addAlternateBuildingRequirement(final List<Identifier> buildingNames, final Integer level)
         {
             final JsonArray reqArray = getRequirementsArray();
             final JsonObject req = new JsonObject();
-            req.addProperty("type", new ResourceLocation(Constants.MOD_ID, "alternate-building").toString());
+            req.addProperty("type", Identifier.fromNamespaceAndPath(Constants.MOD_ID, "alternate-building").toString());
             final JsonArray buildingsArray = new JsonArray();
-            for (final ResourceLocation buildingName : buildingNames)
+            for (final Identifier buildingName : buildingNames)
             {
                 buildingsArray.add(buildingName.toString());
             }
@@ -465,11 +477,32 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param researchReq       The required research.
          * @return this
          */
-        public Research addResearchRequirement(final ResourceLocation researchReq)
+        public Research addResearchRequirement(final Identifier researchReq)
+        {
+            final JsonArray reqArray = getRequirementsArray();
+            JsonObject req = new JsonObject();
+            req.addProperty("type", RESEARCH_RESEARCH_REQ_ID.toString());
+            req.addProperty("research", researchReq.toString());
+            reqArray.add(req);
+            this.json.add("requirements", reqArray);
+            return this;
+        }
+
+        /**
+         * The non-parent required research, which must be completed in addition to Parent research to begin this research.
+         * This manually sets a requirement description.  To use the auto-generated key from the research itself, remove the String param.
+         * Multiple ResearchRequirements are supported.  ResearchRequirements can apply from other branches.
+         * If the research requirement does not exist, it is fulfilled automatically.
+         * @param researchReq  The id of the required research.
+         * @param name         The human-readable name of the required research.
+         * @return this
+         */
+        public Research addResearchRequirement(final Identifier researchReq, final String name)
         {
             final JsonArray reqArray = getRequirementsArray();
             JsonObject req = new JsonObject();
             req.addProperty("research", researchReq.toString());
+            req.addProperty("name", name);
             reqArray.add(req);
             this.json.add("requirements", reqArray);
             return this;
@@ -479,69 +512,79 @@ public abstract class AbstractResearchProvider implements DataProvider
          * Adds an item cost to the research. This will be consumed when beginning the research, and will not be refunded.
          * Multiple ItemCosts are supported, but for UI reasons it's encouraged to keep to 5 or less.
          *
-         * @param item  The item to require.
-         * @param count The number of the item to require.
+         * @param item     The item to require.
+         * @param count    The count to require.
+         * @param provider The registry provider.
          * @return this.
          */
-        public Research addItemCost(final Item item, final int count)
+        public Research addItemCost(final Item item, final int count, final HolderLookup.Provider provider)
         {
-            final JsonArray costArray = getCostsArray();
-
-            JsonObject cost = new JsonObject();
-            cost.addProperty("type", SIMPLE_ITEM_COST_ID.toString());
-            cost.addProperty("item", ForgeRegistries.ITEMS.getKey(item).toString());
-            cost.addProperty("quantity", count);
-
-            costArray.add(cost);
-            this.json.add("costs", costArray);
-            return this;
+            return addItemCost(SizedIngredient.of(item, count), provider);
         }
 
         /**
          * Adds an item cost to the research. This will be consumed when beginning the research, and will not be refunded.
          * Multiple ItemCosts are supported, but for UI reasons it's encouraged to keep to 5 or less.
          *
-         * @param items The item to require.
-         * @param count The number of the item to require.
+         * @param tag      The tag to require.
+         * @param count    The count to require.
+         * @param provider The registry provider.
          * @return this.
          */
-        public Research addItemCost(final List<Item> items, final int count)
+        public Research addItemCost(final TagKey<Item> tag, final int count, final HolderLookup.Provider provider)
         {
-            final JsonArray costArray = getCostsArray();
+            return addItemCost(SizedIngredient.of(tag, count), provider);
+        }
 
-            JsonArray itemArr = new JsonArray();
-            for (Item item : items)
+        /**
+         * Adds an item cost to the research. This will be consumed when beginning the research, and will not be refunded.
+         * Multiple ItemCosts are supported, but for UI reasons it's encouraged to keep to 5 or less.
+         *
+         * @param item     The item to require.
+         * @param provider The registry provider.
+         * @return this.
+         */
+        public Research addItemCost(final SizedIngredient item, final HolderLookup.Provider provider)
+        {
+            return addItemCost(List.of(item), provider);
+        }
+
+        /**
+         * Adds an item cost to the research. This will be consumed when beginning the research, and will not be refunded.
+         * Multiple ItemCosts are supported, but for UI reasons it's encouraged to keep to 5 or less.
+         *
+         * @param items    The items to require.
+         * @param provider The registry provider.
+         * @return this.
+         */
+        public Research addItemCost(final List<SizedIngredient> items, final HolderLookup.Provider provider)
+        {
+            final JsonArray costArray;
+            if (this.json.has("costs") && this.json.get("costs").isJsonArray())
             {
-                itemArr.add(ForgeRegistries.ITEMS.getKey(item).toString());
+                costArray = this.json.getAsJsonArray("costs");
+                this.json.remove("costs");
+            }
+            else
+            {
+                costArray = new JsonArray();
             }
 
-            JsonObject cost = new JsonObject();
-            cost.addProperty("type", LIST_ITEM_COST_ID.toString());
-            cost.add("items", itemArr);
-            cost.addProperty("quantity", count);
-            costArray.add(cost);
+            if (items.isEmpty())
+            {
+                return this;
+            }
 
-            this.json.add("costs", costArray);
-            return this;
-        }
-
-        /**
-         * Adds an item cost to the research. This will be consumed when beginning the research, and will not be refunded.
-         * Multiple ItemCosts are supported, but for UI reasons it's encouraged to keep to 5 or less.
-         *
-         * @param tag   The tag to require.
-         * @param count The number of the item to require.
-         * @return this.
-         */
-        public Research addItemCost(final TagKey<Item> tag, final int count)
-        {
-            final JsonArray costArray = getCostsArray();
-
-            JsonObject cost = new JsonObject();
-            cost.addProperty("type", TAG_ITEM_COST_ID.toString());
-            cost.addProperty("tag", tag.location().toString());
-            cost.addProperty("quantity", count);
-            costArray.add(cost);
+            final JsonElement itemJson;
+            if (items.size() == 1)
+            {
+                itemJson = Utils.serializeCodecMessToJson(SizedIngredient.FLAT_CODEC, provider, items.getFirst());
+            }
+            else
+            {
+                itemJson = Utils.serializeCodecMessToJson(SizedIngredient.FLAT_CODEC.listOf(), provider, items);
+            }
+            costArray.add(itemJson);
 
             this.json.add("costs", costArray);
             return this;
@@ -568,26 +611,6 @@ public abstract class AbstractResearchProvider implements DataProvider
         }
 
         /**
-         * Internal method to ensure the costs array exists.
-         *
-         * @return the costs array.
-         */
-        private JsonArray getCostsArray()
-        {
-            final JsonArray costArray;
-            if (this.json.has("costs") && this.json.get("costs").isJsonArray())
-            {
-                costArray = this.json.getAsJsonArray("costs");
-                this.json.remove("costs");
-            }
-            else
-            {
-                costArray = new JsonArray();
-            }
-            return costArray;
-        }
-
-        /**
          * Add an effect to the research.  Research Effects are applied on completion,
          * and remain unless the colony is destroyed or the research is undone.
          * Multiple Effects are supported.
@@ -595,7 +618,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param level     the strength of the research effect to apply on completion.
          * @return this
          */
-        public Research addEffect(final ResourceLocation effect, final int level)
+        public Research addEffect(final Identifier effect, final int level)
         {
             final JsonArray effects;
             if (this.json.has("effects") && this.json.get("effects").isJsonArray())
@@ -630,7 +653,7 @@ public abstract class AbstractResearchProvider implements DataProvider
         public Research addEffect(final AbstractColonyBlock<?> buildingBlock, int level)
         {
             final JsonArray effects;
-            if(this.json.has("effects") && this.json.get("effects").isJsonArray())
+            if (this.json.has("effects") && this.json.get("effects").isJsonArray())
             {
                 effects = this.json.getAsJsonArray("effects");
                 this.json.remove("effects");
@@ -639,8 +662,8 @@ public abstract class AbstractResearchProvider implements DataProvider
             {
                 effects = new JsonArray();
             }
-            final ResourceLocation registryName = ForgeRegistries.BLOCKS.getKey(buildingBlock);
-            JsonObject eff = new JsonObject();
+            final Identifier registryName = BuiltInRegistries.BLOCK.getKey(buildingBlock);
+            final JsonObject eff = new JsonObject();
             eff.addProperty("id", registryName.getNamespace() + ":effects/" + registryName.getPath());
             eff.addProperty("level", level);
             effects.add(eff);
@@ -649,7 +672,7 @@ public abstract class AbstractResearchProvider implements DataProvider
         }
 
         /**
-         * Sets the Research to be removed, for its own ResourceLocation.
+         * Sets the Research to be removed, for its own Identifier.
          * Prevents load (though not data gen) of all other settings.  Not compatible with other variants of setRemove.
          * @return this
          */
@@ -660,12 +683,12 @@ public abstract class AbstractResearchProvider implements DataProvider
         }
 
         /**
-         * Sets the Research JSON to remove a different individual research, by ResourceLocation.
+         * Sets the Research JSON to remove a different individual research, by Identifier.
          * Prevents load (though not data gen) of all other settings.  Not compatible with other variants of setRemove.
          * @param researchId  The target research.
          * @return this
          */
-        public Research setRemove(final ResourceLocation researchId)
+        public Research setRemove(final Identifier researchId)
         {
             this.json.addProperty("remove", researchId.toString());
             return this;
@@ -677,10 +700,10 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param researchIds  The target research.
          * @return this
          */
-        public Research setRemove(final Collection<ResourceLocation> researchIds)
+        public Research setRemove(final Collection<Identifier> researchIds)
         {
             JsonArray removes = new JsonArray();
-            for(ResourceLocation rem : researchIds)
+            for(Identifier rem : researchIds)
             {
                 removes.add(rem.toString());
             }
@@ -707,15 +730,13 @@ public abstract class AbstractResearchProvider implements DataProvider
     public static class ResearchEffect
     {
         final public JsonObject       json = new JsonObject();
-        final public ResourceLocation id;
-
+        final public Identifier id;
         /**
-         * A Translated Name to add to the output language file.
+         *  A Translated Name to add to the output language file.
          */
         public String translatedName;
-
         /**
-         * A Translated Subtitle to add to the output language file.
+         *  A Translated Subtitle to add to the output language file.
          */
         public String translatedSubtitle;
 
@@ -723,7 +744,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * Creates a new instances of a ResearchEffect.
          * @param id    A unique identifier.  Suggested path format is effects/name.json.
          */
-        public ResearchEffect(final ResourceLocation id)
+        public ResearchEffect(final Identifier id)
         {
             this.id = id;
             this.json.addProperty("effect", true);
@@ -736,8 +757,8 @@ public abstract class AbstractResearchProvider implements DataProvider
          */
         public ResearchEffect(final AbstractColonyBlock<?> buildingBlock)
         {
-            final ResourceLocation registryName = ForgeRegistries.BLOCKS.getKey(buildingBlock);
-            this.id = new ResourceLocation(registryName.getNamespace(), "effects/" + registryName.getPath());
+            final Identifier registryName = BuiltInRegistries.BLOCK.getKey(buildingBlock);
+            this.id = Identifier.fromNamespaceAndPath(registryName.getNamespace(), "effects/" + registryName.getPath());
             this.json.addProperty("effect", true);
         }
 
@@ -746,7 +767,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * @param id    A unique identifier.  Suggested path format is effects/name.json.
          * @param type  The type of the research effect.
          */
-        public ResearchEffect(final ResourceLocation id, final String type)
+        public ResearchEffect(final Identifier id, final String type)
         {
             this.id = id;
             this.json.addProperty("effect", true);
@@ -823,15 +844,13 @@ public abstract class AbstractResearchProvider implements DataProvider
     public static class ResearchBranch
     {
         final public JsonObject       json = new JsonObject();
-        final public ResourceLocation id;
-
+        final public Identifier id;
         /**
-         * A Translated Name to add to the output language file.
+         *  A Translated Name to add to the output language file.
          */
         public String translatedName;
-
         /**
-         * A Translated Subtitle to add to the output language file.
+         *  A Translated Subtitle to add to the output language file.
          */
         public String translatedSubtitle;
 
@@ -839,7 +858,7 @@ public abstract class AbstractResearchProvider implements DataProvider
          * Creates a Research Branch.
          * @param id    A unique identifier.  Suggested path format is name.json.
          */
-        public ResearchBranch(final ResourceLocation id)
+        public ResearchBranch(final Identifier id)
         {
             this.id = id;
         }
@@ -947,7 +966,7 @@ public abstract class AbstractResearchProvider implements DataProvider
 
         /**
          * Sets the Research Branch JSON to remove all researches attached to its branch.
-         * Avoid use where stacking data packs are possible, as only last JSON for a ResourceLocation wins.
+         * Avoid use where stacking data packs are possible, as only last JSON for a Identifier wins.
          * Not compatible with other variants of setRemove.
          * @return this
          */
@@ -959,12 +978,12 @@ public abstract class AbstractResearchProvider implements DataProvider
         }
 
         /**
-         * Sets the Research Branch JSON to remove a different branch and all dependent researches, by ResourceLocation.
+         * Sets the Research Branch JSON to remove a different branch and all dependent researches, by Identifier.
          * Not compatible with other variants of setRemove.
          * @param branchId  The target research branch.
          * @return this
          */
-        public ResearchBranch setRemove(final ResourceLocation branchId)
+        public ResearchBranch setRemove(final Identifier branchId)
         {
             this.json.addProperty("base-time", 1.0);
             this.json.addProperty("remove", branchId.toString());
@@ -972,16 +991,16 @@ public abstract class AbstractResearchProvider implements DataProvider
         }
 
         /**
-         * Sets the Research JSON to remove different branches and all dependent researches, by ResourceLocation.
+         * Sets the Research JSON to remove different branches and all dependent researches, by Identifier.
          * Not compatible with other variants of setRemove.
          * @param branchIds  The target research branch.
          * @return this
          */
-        public ResearchBranch setRemove(final Collection<ResourceLocation> branchIds)
+        public ResearchBranch setRemove(final Collection<Identifier> branchIds)
         {
             this.json.addProperty("base-time", 1.0);
             final JsonArray removes = new JsonArray();
-            for(ResourceLocation rem : branchIds)
+            for(Identifier rem : branchIds)
             {
                 removes.add(rem.toString());
             }

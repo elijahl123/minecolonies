@@ -3,12 +3,14 @@ package com.minecolonies.core.colony;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IVisitorData;
 import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.util.Utils;
 import com.minecolonies.api.util.WorldUtil;
-import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -50,24 +52,25 @@ public class VisitorData extends CitizenData implements IVisitorData
     }
 
     @Override
-    public CompoundTag serializeNBT()
+    public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
-        CompoundTag compoundNBT = super.serializeNBT();
-        CompoundTag item = new CompoundTag();
-        recruitCost.save(item);
-        compoundNBT.put(TAG_RECRUIT_COST, item);
+        CompoundTag compoundNBT = super.serializeNBT(provider);
+        final ItemStack recruitCopy = recruitCost.copy();
+        recruitCopy.setCount(1);
+
+        compoundNBT.put(TAG_RECRUIT_COST, com.minecolonies.core.colony.NbtCompat.saveOptional(recruitCopy, provider));
         compoundNBT.putInt(TAG_RECRUIT_COST_QTY, recruitCost.getCount());
         BlockPosUtil.write(compoundNBT, TAG_SITTING, sittingPosition);
         return compoundNBT;
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag nbtTagCompound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag nbtTagCompound)
     {
-        super.deserializeNBT(nbtTagCompound);
+        super.deserializeNBT(provider, nbtTagCompound);
         sittingPosition = BlockPosUtil.read(nbtTagCompound, TAG_SITTING);
-        recruitCost = ItemStack.of(nbtTagCompound.getCompound(TAG_RECRUIT_COST));
-        recruitCost.setCount(nbtTagCompound.getInt(TAG_RECRUIT_COST_QTY));
+        recruitCost = com.minecolonies.core.colony.NbtCompat.parseOptional(provider, nbtTagCompound.getCompoundOrEmpty(TAG_RECRUIT_COST));
+        recruitCost.setCount(nbtTagCompound.getIntOr(TAG_RECRUIT_COST_QTY, 0));
     }
 
     @Override
@@ -85,22 +88,23 @@ public class VisitorData extends CitizenData implements IVisitorData
     /**
      * Loads this citizen data from nbt
      *
-     * @param colony colony to load for
-     * @param nbt    nbt compound to read from
+     * @param colony   colony to load for
+     * @param nbt      nbt compound to read from
+     * @param provider
      * @return new CitizenData
      */
-    public static IVisitorData loadVisitorFromNBT(final IColony colony, final CompoundTag nbt)
+    public static IVisitorData loadVisitorFromNBT(final IColony colony, final CompoundTag nbt, final HolderLookup.@NotNull Provider provider)
     {
-        final IVisitorData data = new VisitorData(nbt.getInt(TAG_ID), colony);
-        data.deserializeNBT(nbt);
+        final IVisitorData data = new VisitorData(nbt.getIntOr(TAG_ID, 0), colony);
+        data.deserializeNBT(provider, nbt);
         return data;
     }
 
     @Override
-    public void serializeViewNetworkData(@NotNull final FriendlyByteBuf buf)
+    public void serializeViewNetworkData(@NotNull final RegistryFriendlyByteBuf buf)
     {
         super.serializeViewNetworkData(buf);
-        buf.writeItem(recruitCost);
+        Utils.serializeCodecMess(buf, recruitCost);
         buf.writeInt(recruitCost.getCount());
     }
 
@@ -122,7 +126,7 @@ public class VisitorData extends CitizenData implements IVisitorData
         if (getEntity().isPresent())
         {
             final Entity entity = getEntity().get();
-            if (entity.isAlive() && WorldUtil.isEntityBlockLoaded(entity.level, entity.blockPosition()))
+            if (entity.isAlive() && WorldUtil.isEntityBlockLoaded(entity.level(), entity.blockPosition()))
             {
                 return;
             }

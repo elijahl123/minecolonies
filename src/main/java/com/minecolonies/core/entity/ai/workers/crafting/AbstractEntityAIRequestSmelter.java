@@ -30,7 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -42,6 +42,7 @@ import static com.minecolonies.api.util.ItemStackUtils.*;
 import static com.minecolonies.api.util.constant.Constants.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.BAKER_HAS_NO_FURNACES_MESSAGE;
 import static com.minecolonies.api.util.constant.TranslationConstants.FURNACE_USER_NO_FUEL;
+
 import static com.minecolonies.api.util.constant.StatisticsConstants.ITEMS_SMELTED_DETAIL;
 import static com.minecolonies.core.colony.buildings.modules.BuildingModules.FURNACE;
 
@@ -104,8 +105,8 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     {
         final List<ItemStack> possibleFuels = getActivePossibleFuels();
         final FurnaceUserModule module = building.getModule(FURNACE);
-        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels))
-            && building.hasEnoughElseCount( isCorrectFuel(possibleFuels), 1) < 1
+        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels))
+            && InventoryUtils.hasBuildingEnoughElseCount(building, isCorrectFuel(possibleFuels), 1) < 1
             && !building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(StackList.class)))
         {
             worker.getCitizenData().createRequestAsync(new StackList(possibleFuels, RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE, STACKSIZE * module.getFurnaces().size(), 1));
@@ -130,9 +131,9 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
                 {
                     for (int i = 0; i < accelerationTicks; i++)
                     {
-                        if (furnace.isLit())
+                        if ((((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0))
                         {
-                            FurnaceBlockEntity.serverTick(furnace.getLevel(), entity.getBlockPos(), entity.getBlockState(), furnace);
+                            FurnaceBlockEntity.serverTick((net.minecraft.server.level.ServerLevel) furnace.getLevel(), entity.getBlockPos(), entity.getBlockState(), furnace);
                         }
                     }
                 }
@@ -178,9 +179,9 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     private IAIState addFuelToFurnace()
     {
         final List<ItemStack> possibleFuels = getActivePossibleFuels();
-        if (!InventoryUtils.hasItem(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)))
+        if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)))
         {
-            if (building.hasEnoughElseCount( isCorrectFuel(possibleFuels), 1) >= 1)
+            if (InventoryUtils.hasBuildingEnoughElseCount(building, isCorrectFuel(possibleFuels), 1) >= 1)
             {
                 needsCurrently = new Tuple<>(isCorrectFuel(possibleFuels), STACKSIZE);
                 return GATHERING_REQUIRED_MATERIALS;
@@ -205,9 +206,11 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
             final BlockEntity entity = world.getBlockEntity(furnacePos);
             if (entity instanceof FurnaceBlockEntity furnace)
             {
-                if (InventoryUtils.hasItem(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)) && isEmpty(furnace.getItem(FUEL_SLOT)))
+                if (InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)) && isEmpty(furnace.getItem(FUEL_SLOT)))
                 {
-                    InventoryUtils.transferToSlot(worker.getInventoryCitizen(), new InvWrapper(furnace), isCorrectFuel(possibleFuels), STACKSIZE, FUEL_SLOT);
+                    InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoInItemHandler(
+                      worker.getInventoryCitizen(), isCorrectFuel(possibleFuels), STACKSIZE,
+                      new InvWrapper(furnace), FUEL_SLOT);
                 }
             }
         }
@@ -336,7 +339,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
 
         final ItemStack inputStack = currentRecipeStorage.getCleanedInput().get(0).getItemStack();
         final Predicate<ItemStack> smeltablePredicate = stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(inputStack, stack);
-        final int smeltableInInventory = InventoryUtils.getItemCount(worker.getInventoryCitizen(),
+        final int smeltableInInventory = InventoryUtils.getItemCountInItemHandler(worker.getInventoryCitizen(),
             stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, inputStack));
 
         final int smeltableInFurnaces = getExtendedCount(inputStack);
@@ -408,7 +411,12 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
                 if (toTransfer > 0)
                 {
                     CitizenItemUtils.hitBlockWithToolInHand(worker, furnacePos);
-                    InventoryUtils.transferToSlot(worker.getInventoryCitizen(), new InvWrapper(furnace), smeltablePredicate, toTransfer, SMELTABLE_SLOT);
+                    InventoryUtils.transferXInItemHandlerIntoSlotInItemHandler(
+                      worker.getInventoryCitizen(),
+                      smeltablePredicate,
+                      toTransfer,
+                      new InvWrapper(furnace),
+                      SMELTABLE_SLOT);
                 }
             }
         }
@@ -434,7 +442,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
             if (worker.getCitizenData() != null)
             {
                 worker.getCitizenData()
-                    .triggerInteraction(new StandardInteraction(Component.translatable(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
+                    .triggerInteraction(new StandardInteraction(Component.translatableEscape(BAKER_HAS_NO_FURNACES_MESSAGE), ChatPriority.BLOCKING));
             }
             setDelay(AbstractEntityAIBasic.STANDARD_DELAY);
             return START_WORKING;
@@ -450,7 +458,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(FURNACE_USER_NO_FUEL), ChatPriority.BLOCKING));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(FURNACE_USER_NO_FUEL), ChatPriority.BLOCKING));
             }
             return getState();
         }
@@ -467,7 +475,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
             return RETRIEVING_UNRELATED_PRODUCT_FROM_FURNACE;
         }
 
-        if (building.hasEnoughElseCount( isCorrectFuel(possibleFuels), 1) > 1 || InventoryUtils.hasItem(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)))
+        if (InventoryUtils.hasBuildingEnoughElseCount(building, isCorrectFuel(possibleFuels), 1) > 1 || InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), isCorrectFuel(possibleFuels)))
         {
             furnacePos = getFurnaceWithoutFuel();
             if (furnacePos != null)
@@ -526,7 +534,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
-            if (entity instanceof FurnaceBlockEntity furnace && !furnace.isLit() && furnace.getItem(FUEL_SLOT).isEmpty())
+            if (entity instanceof FurnaceBlockEntity furnace && !(((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) && furnace.getItem(FUEL_SLOT).isEmpty())
             {
                 return pos;
             }
@@ -546,7 +554,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
-            if (entity instanceof FurnaceBlockEntity furnace && (!furnace.isLit() || furnace.getItem(SMELTABLE_SLOT).isEmpty()))
+            if (entity instanceof FurnaceBlockEntity furnace && (!(((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) || furnace.getItem(SMELTABLE_SLOT).isEmpty()))
             {
                 int countInResultSlot = 0;
                 if (!isEmpty(furnace.getItem(RESULT_SLOT)))
@@ -608,7 +616,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         {
             return false;
         }
-        final boolean success = InventoryUtils.transferFromSlot(new InvWrapper(furnace), worker.getInventoryCitizen(), slot);
+        final boolean success = InventoryUtils.transferItemStackIntoNextFreeSlotInItemHandler(new InvWrapper(furnace), slot, worker.getInventoryCitizen());
         if (slot == RESULT_SLOT && success)
         {
             recordSmeltingBuildingStats(name, count);
@@ -649,7 +657,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
                 final BlockEntity entity = world.getBlockEntity(pos);
                 if (entity instanceof FurnaceBlockEntity furnace)
                 {
-                    if (furnace.isLit() && !furnace.getItem(SMELTABLE_SLOT).isEmpty())
+                    if ((((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) && !furnace.getItem(SMELTABLE_SLOT).isEmpty())
                     {
                         count += 1;
                     }
@@ -707,7 +715,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         {
             if (worker.getCitizenData() != null)
             {
-                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatable(FURNACE_USER_NO_FUEL), ChatPriority.IMPORTANT));
+                worker.getCitizenData().triggerInteraction(new StandardInteraction(Component.translatableEscape(FURNACE_USER_NO_FUEL), ChatPriority.IMPORTANT));
             }
             return ImmutableList.of();
         }

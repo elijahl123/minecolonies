@@ -2,19 +2,16 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:gravel",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:gravel"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:sand",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:sand"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:clay",
-      "quantity": 64
+      "count": 64,
+      "item": "minecraft:clay"
     }
   ],
   "effects": [

@@ -18,7 +18,7 @@ import com.minecolonies.core.colony.buildings.workerbuildings.BuildingPlantation
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -99,7 +99,7 @@ public class PlantationFieldsModuleWindow extends AbstractModuleWindow<BuildingP
      */
     public PlantationFieldsModuleWindow(final BuildingPlantation.PlantationFieldsModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutplantationfields.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutplantationfields.xml"));
         registerButton(TAG_BUTTON_ASSIGNMENT_MODE, this::assignmentModeClicked);
         registerButton(TAG_BUTTON_ASSIGN, this::assignClicked);
     }
@@ -141,11 +141,11 @@ public class PlantationFieldsModuleWindow extends AbstractModuleWindow<BuildingP
     private void updateUI()
     {
         findPaneOfTypeByID(TAG_BUTTON_ASSIGNMENT_MODE, Button.class)
-          .setText(Component.translatable(moduleView.assignFieldManually() ? COM_MINECOLONIES_COREMOD_GUI_HIRING_ON : COM_MINECOLONIES_COREMOD_GUI_HIRING_OFF));
+          .setText(Component.translatableEscape(moduleView.assignFieldManually() ? COM_MINECOLONIES_COREMOD_GUI_HIRING_ON : COM_MINECOLONIES_COREMOD_GUI_HIRING_OFF));
         findPaneOfTypeByID(TAG_FIELD_COUNT, Text.class)
-          .setText(Component.translatable(FIELD_LIST_LABEL_FIELD_COUNT, moduleView.getOwnedFields().size(), moduleView.getMaxFieldCount()));
+          .setText(Component.translatableEscape(FIELD_LIST_LABEL_FIELD_COUNT, moduleView.getOwnedFields().size(), moduleView.getMaxFieldCount()));
         findPaneOfTypeByID(TAG_PLANT_COUNT, Text.class)
-          .setText(Component.translatable(FIELD_LIST_LABEL_PLANT_COUNT, moduleView.getCurrentPlants(), moduleView.getMaxConcurrentPlants()));
+          .setText(Component.translatableEscape(FIELD_LIST_LABEL_PLANT_COUNT, moduleView.getCurrentPlants(), moduleView.getMaxConcurrentPlants()));
     }
 
     @Override
@@ -173,9 +173,9 @@ public class PlantationFieldsModuleWindow extends AbstractModuleWindow<BuildingP
                 final DirectionResult direction = BlockPosUtil.calcDirection(buildingView.getPosition(), field.getPosition());
 
                 final Component directionText = switch (direction) {
-                    case SAME -> Component.translatable(FIELD_LIST_PLANTATION_DIRECTION);
+                    case SAME -> Component.translatableEscape(FIELD_LIST_PLANTATION_DIRECTION);
                     case UP, DOWN -> direction.getLongText();
-                    default -> Component.translatable(FIELD_LIST_LABEL_DISTANCE, Component.literal(distance + "m"), direction.getShortText());
+                    default -> Component.translatableEscape(FIELD_LIST_LABEL_DISTANCE, Component.literal(distance + "m"), direction.getShortText());
                 };
 
                 rowPane.findPaneOfTypeByID(TAG_DISTANCE, Text.class).setText(directionText);
@@ -231,13 +231,13 @@ public class PlantationFieldsModuleWindow extends AbstractModuleWindow<BuildingP
     {
         if (isOn)
         {
-            button.setImage(new ResourceLocation(TEXTURE_ASSIGN_ON_NORMAL), true);
-            button.setImageDisabled(new ResourceLocation(TEXTURE_ASSIGN_ON_DISABLED), true);
+            button.setImage(Identifier.parse(TEXTURE_ASSIGN_ON_NORMAL));
+            button.setImageDisabled(Identifier.parse(TEXTURE_ASSIGN_ON_DISABLED));
         }
         else
         {
-            button.setImage(new ResourceLocation(TEXTURE_ASSIGN_OFF_NORMAL), true);
-            button.setImageDisabled(new ResourceLocation(TEXTURE_ASSIGN_OFF_DISABLED), true);
+            button.setImage(Identifier.parse(TEXTURE_ASSIGN_OFF_NORMAL));
+            button.setImageDisabled(Identifier.parse(TEXTURE_ASSIGN_OFF_DISABLED));
         }
     }
 }

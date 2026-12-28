@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:cooked_chicken",
-      "quantity": 512
+      "count": 512,
+      "item": "minecraft:cooked_chicken"
     }
   ],
   "effects": [

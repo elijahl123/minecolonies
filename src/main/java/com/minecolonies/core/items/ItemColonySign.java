@@ -4,14 +4,14 @@ import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.permissions.Action;
-import com.minecolonies.api.util.BlockPosUtil;
+import com.minecolonies.api.items.component.BuildingId;
+import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.SoundUtils;
 import com.minecolonies.api.util.constant.TranslationConstants;
 import com.minecolonies.core.tileentities.TileEntityColonyBuilding;
 import com.minecolonies.core.tileentities.TileEntityColonySign;
 import net.minecraft.ChatFormatting;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -21,7 +21,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -30,8 +29,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 import static com.minecolonies.api.util.constant.Constants.STACKSIZE;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_COLONY_ID;
-import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_POS;
 import static com.minecolonies.api.util.constant.TranslationConstants.*;
 
 /**
@@ -39,11 +36,6 @@ import static com.minecolonies.api.util.constant.TranslationConstants.*;
  */
 public class ItemColonySign extends BlockItem
 {
-    /**
-     * Tag of the colony.
-     */
-    public static final String TAG_COLONY = "colony";
-
     /**
      * Sets the name, creative tab, and registers the colony sign item.
      *
@@ -57,15 +49,13 @@ public class ItemColonySign extends BlockItem
     @Override
     public InteractionResult useOn(final UseOnContext ctx)
     {
-        final ItemStack sign = ctx.getPlayer().getItemInHand(ctx.getHand());
-        final CompoundTag compound = sign.getOrCreateTag();
         final BlockEntity entity = ctx.getLevel().getBlockEntity(ctx.getClickedPos());
         final BlockState state = ctx.getLevel().getBlockState(ctx.getClickedPos());
         if (ctx.getPlayer().isShiftKeyDown())
         {
             if (state.getBlock() == ModBlocks.blockHutGateHouse && entity instanceof TileEntityColonyBuilding buildingEntity)
             {
-                if (!ctx.getLevel().isClientSide)
+                if (!ctx.getLevel().isClientSide())
                 {
                     if (buildingEntity.getColony() == null)
                     {
@@ -80,9 +70,10 @@ public class ItemColonySign extends BlockItem
                     }
 
                     // Attempt Connect two colonies.
-                    if (compound.contains(TAG_COLONY) && compound.getInt(TAG_COLONY) != buildingEntity.getColonyId())
+                    final ColonyId colonyComponent = ColonyId.readFromItemStack(ctx.getItemInHand());
+                    if (colonyComponent.hasColonyId() && colonyComponent.id() != buildingEntity.getColonyId())
                     {
-                        final IColony sourceColony = IColonyManager.getInstance().getColonyByDimension(compound.getInt(TAG_COLONY), ctx.getLevel().dimension());
+                        final IColony sourceColony = IColonyManager.getInstance().getColonyByDimension(colonyComponent.id(), ctx.getLevel().dimension());
                         if (sourceColony == null)
                         {
                             MessageUtils.format(COM_MINECOLONIES_SIGN_NULL_COLONY).sendTo(ctx.getPlayer());
@@ -101,8 +92,8 @@ public class ItemColonySign extends BlockItem
 
                     if (buildingEntity.getColony().getPermissions().hasPermission(ctx.getPlayer(), Action.MANAGE_HUTS))
                     {
-                        compound.putInt(TAG_COLONY, buildingEntity.getColonyId());
-                        BlockPosUtil.write(compound, TAG_POS, ctx.getClickedPos());
+                        buildingEntity.getColony().writeToItemStack(ctx.getItemInHand());
+                        new BuildingId(ctx.getClickedPos()).writeToItemStack(ctx.getItemInHand());
                         MessageUtils.format(COM_MINECOLONIES_SIGN_COLONY_SET, buildingEntity.getColony().getName()).sendTo(ctx.getPlayer());
                     }
                     else
@@ -114,7 +105,7 @@ public class ItemColonySign extends BlockItem
             }
             else if (entity instanceof TileEntityColonySign signEntity)
             {
-                if (!ctx.getLevel().isClientSide)
+                if (!ctx.getLevel().isClientSide())
                 {
                     final IColony colony = IColonyManager.getInstance().getColonyByDimension(signEntity.getColonyId(), ctx.getLevel().dimension());
                     if (colony == null)
@@ -124,9 +115,10 @@ public class ItemColonySign extends BlockItem
                     }
 
                     // Attempt connect two colonies.
-                    if (compound.contains(TAG_COLONY) && compound.getInt(TAG_COLONY) != signEntity.getColonyId())
+                    final ColonyId colonyComponent = ColonyId.readFromItemStack(ctx.getItemInHand());
+                    if (colonyComponent.hasColonyId() && colonyComponent.id() != signEntity.getColonyId())
                     {
-                        final IColony sourceColony = IColonyManager.getInstance().getColonyByDimension(compound.getInt(TAG_COLONY), ctx.getLevel().dimension());
+                        final IColony sourceColony = IColonyManager.getInstance().getColonyByDimension(colonyComponent.id(), ctx.getLevel().dimension());
                         if (sourceColony == null)
                         {
                             MessageUtils.format(COM_MINECOLONIES_SIGN_NULL_COLONY).sendTo(ctx.getPlayer());
@@ -145,8 +137,8 @@ public class ItemColonySign extends BlockItem
 
                     if (colony.getPermissions().hasPermission(ctx.getPlayer(), Action.MANAGE_HUTS))
                     {
-                        compound.putInt(TAG_COLONY, signEntity.getColonyId());
-                        BlockPosUtil.write(compound, TAG_POS, ctx.getClickedPos());
+                        colony.writeToItemStack(ctx.getItemInHand());
+                        new BuildingId(ctx.getClickedPos()).writeToItemStack(ctx.getItemInHand());
                         MessageUtils.format(COM_MINECOLONIES_SIGN_COLONY_SET, colony.getName()).sendTo(ctx.getPlayer());
                     }
                     else
@@ -168,18 +160,20 @@ public class ItemColonySign extends BlockItem
         {
             return false;
         }
-        if (!ctx.getItemInHand().getOrCreateTag().contains(TAG_COLONY))
+
+        final ColonyId colonyComponent = ColonyId.readFromItemStack(ctx.getItemInHand());
+        if (!colonyComponent.hasColonyId())
         {
-            if (ctx.getLevel().isClientSide)
+            if (ctx.getLevel().isClientSide())
             {
                 MessageUtils.format(COM_MINECOLONIES_NEED_COLONY).sendTo(ctx.getPlayer());
             }
             return false;
         }
 
-        if (!ctx.getLevel().isClientSide)
+        if (!ctx.getLevel().isClientSide())
         {
-            final int colonyId = ctx.getItemInHand().getTag().getInt(TAG_COLONY);
+            final int colonyId = colonyComponent.id();
             final IColony colony = IColonyManager.getInstance().getColonyByDimension(colonyId, ctx.getLevel().dimension());
             if (colony == null)
             {
@@ -202,19 +196,22 @@ public class ItemColonySign extends BlockItem
     }
 
     @Override
-    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final Level worldIn, @NotNull final List<Component> tooltip, @NotNull final TooltipFlag flagIn)
+    public void appendHoverText(@NotNull final ItemStack stack, @Nullable final TooltipContext tooltipContext, final net.minecraft.world.item.component.TooltipDisplay tooltipDisplay, @NotNull final java.util.function.Consumer<Component> tooltip, @NotNull final TooltipFlag flagIn)
     {
-        if (stack.getOrCreateTag().contains(TAG_COLONY))
+        final ColonyId colonyComponent = ColonyId.readFromItemStack(stack);
+        if (colonyComponent.hasColonyId())
         {
-            final MutableComponent colonyHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_CORE_COLONY_SIGN_TOOLTIP_COLONY, stack.getOrCreateTag().getInt(TAG_COLONY));
+            final MutableComponent colonyHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_CORE_COLONY_SIGN_TOOLTIP_COLONY, colonyComponent.id());
             colonyHint.setStyle(Style.EMPTY.withColor(ChatFormatting.DARK_BLUE));
-            tooltip.add(colonyHint);
+            tooltip.accept(colonyHint);
         }
 
-        final MutableComponent guiHint = Component.translatable(TranslationConstants.COM_MINECOLONIES_CORE_COLONY_SIGN_TOOLTIP);
-        guiHint.setStyle(Style.EMPTY.withColor(ChatFormatting.DARK_GREEN));
-        tooltip.add(guiHint);
+        // Tooltip lines do not wrap on "\n", so emit one line per translated segment.
+        for (final String line : Component.translatable(TranslationConstants.COM_MINECOLONIES_CORE_COLONY_SIGN_TOOLTIP).getString().split("\n"))
+        {
+            tooltip.accept(Component.literal(line).withStyle(ChatFormatting.DARK_GREEN));
+        }
 
-        super.appendHoverText(stack, worldIn, tooltip, flagIn);
+        super.appendHoverText(stack, tooltipContext, tooltipDisplay, tooltip, flagIn);
     }
 }

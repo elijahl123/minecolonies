@@ -1,0 +1,100 @@
+package com.ldtteam.domumornamentum.client.render;
+
+
+import java.util.function.Supplier;
+
+import com.google.common.base.Suppliers;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.renderer.BindGroupLayouts;
+
+import com.ldtteam.domumornamentum.util.Constants;
+
+import com.ldtteam.shim.client.PipelineSnippets;
+import net.minecraft.resources.Identifier;
+
+/**
+ * Custom render pipelines for Domum Ornamentum's render types.
+ */
+public enum ModRenderPipelines
+{
+	// Line-based pipelines (measurement, chisel preview, wireframe)
+	MEASUREMENT_LINES(() -> RenderPipeline.builder(
+						PipelineSnippets.LINES,
+						ModRenderPipelineSnippets.NO_DEPTH_TEST.snippet()
+				).withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/measurement_lines")).build()),
+
+	CHISEL_PREVIEW_INSIDE_BLOCKS(() -> RenderPipeline.builder(
+						PipelineSnippets.LINES,
+						ModRenderPipelineSnippets.GREATER_OR_EQUAL_DEPTH_TEST.snippet()
+				).withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/chisel_preview_inside_blocks")).build()),
+
+	CHISEL_PREVIEW_OUTSIDE_BLOCKS(() -> RenderPipeline.builder(
+						PipelineSnippets.LINES,
+						ModRenderPipelineSnippets.LESS_OR_EQUAL_DEPTH_TEST.snippet()
+				).withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/chisel_preview_outside_blocks")).build()),
+
+	WIREFRAME_LINES(() -> RenderPipeline.builder(
+						PipelineSnippets.LINES,
+						ModRenderPipelineSnippets.LESS_OR_EQUAL_DEPTH_TEST.snippet()
+				).withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH).withPrimitiveTopology(PrimitiveTopology.LINES)
+				.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/wireframe_lines")).build()),
+
+	WIREFRAME_LINES_ALWAYS(() -> RenderPipeline.builder(
+						PipelineSnippets.LINES,
+						ModRenderPipelineSnippets.NO_DEPTH_TEST.snippet()
+				).withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH).withPrimitiveTopology(PrimitiveTopology.LINES)
+				.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/wireframe_lines_always")).build()),
+
+	// Wireframe body: opaque solid block render for wireframe overlay
+	WIREFRAME_BODY(() -> RenderPipeline.builder(
+						PipelineSnippets.BLOCK,
+						ModRenderPipelineSnippets.NO_DEPTH_TEST.snippet()
+				).withCull(false)
+				.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/wireframe_body")).build()),
+
+	// Ghost block pipelines (textured block preview)
+	GHOST_BLOCK(() ->
+			RenderPipeline.builder(PipelineSnippets.ENTITY)
+			.withShaderDefine("ALPHA_CUTOUT", 0.1F)
+			.withShaderDefine("PER_FACE_LIGHTING")
+			.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+			.withCull(false)
+			.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/ghost_block")).build()),
+
+	GHOST_BLOCK_GREATER(() ->
+			RenderPipeline.builder(PipelineSnippets.ENTITY, ModRenderPipelineSnippets.GREATER_DEPTH_TEST.snippet())
+			.withShaderDefine("ALPHA_CUTOUT", 0.1F)
+			.withShaderDefine("PER_FACE_LIGHTING")
+			.withBindGroupLayout(BindGroupLayouts.SAMPLER1)
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+			.withCull(false)
+			.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/ghost_block_greater")).build()),
+
+	// Colored ghost pipelines (solid color fill)
+	GHOST_BLOCK_COLORED(() -> RenderPipeline.builder(
+						PipelineSnippets.DEBUG_FILLED,
+						ModRenderPipelineSnippets.LESS_OR_EQUAL_DEPTH_TEST.snippet()
+				).withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL).withPrimitiveTopology(PrimitiveTopology.QUADS)
+				.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/ghost_block_colored")).build()),
+
+	GHOST_BLOCK_COLORED_ALWAYS(() -> RenderPipeline.builder(
+						PipelineSnippets.DEBUG_FILLED,
+						ModRenderPipelineSnippets.NO_DEPTH_TEST.snippet()
+				).withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL).withPrimitiveTopology(PrimitiveTopology.QUADS)
+				.withLocation(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pipeline/ghost_block_colored_always")).build());
+
+	private final Supplier<RenderPipeline> getter;
+
+	ModRenderPipelines(final Supplier<RenderPipeline> getter) {
+		this.getter = Suppliers.memoize(getter::get);
+	}
+
+	public RenderPipeline pipeline() {
+		return getter.get();
+	}
+}

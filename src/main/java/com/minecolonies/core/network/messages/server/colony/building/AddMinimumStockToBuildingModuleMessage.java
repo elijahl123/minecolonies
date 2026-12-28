@@ -1,13 +1,17 @@
 package com.minecolonies.core.network.messages.server.colony.building;
 
+import com.ldtteam.common.network.PlayMessageType;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
+import com.minecolonies.api.util.Utils;
+import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.colony.buildings.modules.MinimumStockModule;
 import com.minecolonies.core.network.messages.server.AbstractBuildingServerMessage;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkEvent;
+import com.ldtteam.shim.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -15,6 +19,8 @@ import org.jetbrains.annotations.NotNull;
  */
 public class AddMinimumStockToBuildingModuleMessage extends AbstractBuildingServerMessage<IBuilding>
 {
+    public static final PlayMessageType<?> TYPE = PlayMessageType.forServer(Constants.MOD_ID, "add_minimum_stock_to_building_module", AddMinimumStockToBuildingModuleMessage::new);
+
     /**
      * How many item need to be transfer from the player inventory to the building chest.
      */
@@ -26,14 +32,6 @@ public class AddMinimumStockToBuildingModuleMessage extends AbstractBuildingServ
     private int quantity;
 
     /**
-     * Empty constructor used when registering the
-     */
-    public AddMinimumStockToBuildingModuleMessage()
-    {
-        super();
-    }
-
-    /**
      * Creates a Transfer Items request
      *
      * @param itemStack to be take from the player for the building
@@ -42,27 +40,28 @@ public class AddMinimumStockToBuildingModuleMessage extends AbstractBuildingServ
      */
     public AddMinimumStockToBuildingModuleMessage(final IBuildingView building, final ItemStack itemStack, final int quantity)
     {
-        super(building);
+        super(TYPE, building);
         this.itemStack = itemStack;
         this.quantity = quantity;
     }
 
-    @Override
-    public void fromBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected AddMinimumStockToBuildingModuleMessage(final RegistryFriendlyByteBuf buf, final PlayMessageType<?> type)
     {
-        itemStack = buf.readItem();
+        super(buf, type);
+        itemStack = Utils.deserializeCodecMess(buf);
         quantity = buf.readInt();
     }
 
     @Override
-    public void toBytesOverride(@NotNull final FriendlyByteBuf buf)
+    protected void toBytes(@NotNull final RegistryFriendlyByteBuf buf)
     {
-        buf.writeItem(itemStack);
+        super.toBytes(buf);
+        Utils.serializeCodecMess(buf, itemStack);
         buf.writeInt(quantity);
     }
 
     @Override
-    public void onExecute(final NetworkEvent.Context ctxIn, final boolean isLogicalServer, final IColony colony, final IBuilding building)
+    protected void onExecute(final IPayloadContext ctxIn, final ServerPlayer player, final IColony colony, final IBuilding building)
     {
         final MinimumStockModule minStockModule = building.getFirstModuleOccurance(MinimumStockModule.class);
         if (minStockModule != null)

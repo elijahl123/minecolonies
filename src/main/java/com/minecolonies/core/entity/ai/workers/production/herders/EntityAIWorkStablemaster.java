@@ -16,22 +16,22 @@ import com.minecolonies.api.util.StatsUtil;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.TranslationConstants;
 import com.minecolonies.core.colony.buildings.modules.AnimalHerdingModule;
+import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingStable;
 import com.minecolonies.core.colony.jobs.JobStablemaster;
 import com.minecolonies.core.entity.other.cavalry.CavalryHorseEntity;
-import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -47,7 +47,6 @@ import static com.minecolonies.api.util.constant.StatisticsConstants.HORSES_TRAI
 import static com.minecolonies.api.util.constant.StatisticsConstants.MOUNTS_READIED;
 import static com.minecolonies.api.util.constant.StatisticsConstants.ROUNDUPS_COMPLETED;
 import static com.minecolonies.api.util.constant.StatisticsConstants.ITEM_USED;
-import static com.minecolonies.core.colony.buildings.workerbuildings.BuildingStable.HerdingModule.MAINTENANCE_BATCH_SIZE;
 import static com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState.HERDER_READY_FOR_COMBAT;
 
 import java.util.ArrayList;
@@ -67,9 +66,8 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
     protected static final double TRAINING_CHANCE = .25;
     protected static final double READY_MOUNT_FOR_COMBAT_CHANCE = .40;
     protected static final double ROUND_UP_CHANCE = .15;
-    protected static final double ROUND_UP_RANGE = 30.0D;
 
-    protected static final float BASE_COMBAT_READINESS_RECOVERY = 6.0f;
+    protected static final float BASE_COMBAT_READINESS_RECOVERY = 4.0f;
     
     protected static final int MAX_ROUNDUP_COOLDOWN = 100;
     protected int roundupCooldown = MAX_ROUNDUP_COOLDOWN;
@@ -89,7 +87,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
      * Get horse icon
      */
     private final static VisibleCitizenStatus FIND_HORSE =
-      new VisibleCitizenStatus(new ResourceLocation(Constants.MOD_ID, "textures/icons/work/stablemaster.png"), "com.minecolonies.gui.visiblestatus.stablemaster");
+      new VisibleCitizenStatus(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/icons/work/stablemaster.png"), "com.minecolonies.gui.visiblestatus.stablemaster");
 
     /**
      * Creates the abstract part of the AI. Always use this constructor!
@@ -131,7 +129,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
                 Entity holder = horseToRetrieve.getLeashHolder();
                 if (holder != null && holder.equals(worker)) 
                 {
-                    horseToRetrieve.dropLeash(true, false);
+                    horseToRetrieve.removeLeash();
                 }
             }
         }
@@ -227,30 +225,12 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
     }
 
     /**
-     * Disables the generic herder feeding task for the Stablemaster.
-     * Feeding is part of the readyMountForCombat logic.
-     *
-     * @return the decision state
-     */
-    @Override
-    protected IAIState feedAnimal()
-    {
-        return DECIDE;
-    }
-    
-    /**
-     * Replenishes maintenance supplies when already at the hut and selects the next job.
+     * Decides what the AI should do next.
      * @return the next state to go to.
      */
     @Override
     public IAIState decideWhatToDo()
     {
-        if (isAtStableHut())
-        {
-            replenishSupplies(ModTags.feed);
-            replenishSupplies(ModTags.leather);
-        }
-
         final IAIState result = super.decideWhatToDo();
         trainingCooldown--;
         roundupCooldown--;
@@ -270,7 +250,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         if (roundupCooldown <= 0 && worker.getRandom().nextDouble() < ROUND_UP_CHANCE)
         {
             roundupCooldown = MAX_ROUNDUP_COOLDOWN;
-            wanderingHorses = findNearbyUnstabledHorses(ROUND_UP_RANGE);
+            wanderingHorses = findNearbyUnstabledHorses();
 
             if (!wanderingHorses.isEmpty())
             {
@@ -298,7 +278,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         // ... and then convert it!
         if (horseToConvert != null)
         {
-            final CavalryHorseEntity cav = CavalryHorseEntity.createFromVanilla(building.getColony(), worker.level, horseToConvert);
+            final CavalryHorseEntity cav = CavalryHorseEntity.createFromVanilla(building.getColony(), worker.level(), horseToConvert);
             if (cav == null)
             {
                 Log.getLogger().warn("Stablemaster in Colony {}: Could not train candidate horse to CavalryHorseEntity", building.getColony().getID());
@@ -319,6 +299,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         if (current >= limit)
         {
             // Stable at capacity. Don't train.
+            Log.getLogger().info("Stablemaster in Colony {}: Already at {} mounts out of a limit of {}. Not training.", building.getColony().getID(), current, limit);
             return DECIDE;
         }
 
@@ -358,81 +339,28 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
     }
 
     /**
-     * Selects the first mount that can be serviced with supplies on hand or at the hut.
-     * Training requires no supplies. Retains the mount while collecting supplies and walking to it.
-     * Rechecks the mount's needs each tick, prioritizing training, then feeding, then readiness.
-     *
-     * @return the maintenance state while traveling, or the decision state when finished or blocked.
+     * Walks to the horse if already selected, and then gets it ready for combat.
+     * If no horse is selected, it will single-pass scan for the first horse that needs to be readied for combat.
+     * @return the next state to go to.
      */
     protected IAIState readyMountForCombat()
     {
-        if (horseToGetReady != null)
+        // Walk to the horse if already selected.
+        if (horseToGetReady != null && !walkToSafePos(horseToGetReady.blockPosition()))
         {
-            // Abandon the horse if it died or left the stable.
-            if (!horseToGetReady.isAlive()
-                || horseToGetReady.isRemoved()
-                || !building.isInBuilding(horseToGetReady.blockPosition()))
+            // If the horse picked up a cavalry rider while we were walking to it, we're done.
+            if (horseToGetReady.hasCavalryRider())
             {
-                horseToGetReady = null;
                 return DECIDE;
             }
 
-            final boolean training = horseToGetReady.needsHealthTraining();
-            MountMaintenance task = null;
-            if (!training)
-            {
-                // Try feeding first, but allow repairs if feed is unavailable.
-                for (final MountMaintenance candidate : List.of(MountMaintenance.FEEDING, MountMaintenance.READYING))
-                {
-                    final boolean needsMaintenance = candidate == MountMaintenance.FEEDING
-                        ? horseToGetReady.getHealth() < horseToGetReady.getMaxHealth()
-                        : horseToGetReady.getCombatCooldown() > 0;
+            return HERDER_READY_FOR_COMBAT;
+        }
 
-                    if (!needsMaintenance)
-                    {
-                        continue;
-                    }
-
-                    final TagKey<Item> tag = candidate == MountMaintenance.FEEDING ? ModTags.feed : ModTags.leather;
-                    if (hasMaintenanceSupplies(tag))
-                    {
-                        task = candidate;
-                        break;
-                    }
-
-                    if (!building.hasItem(stack -> stack.is(tag)))
-                    {
-                        requestMaintenanceSupplies(candidate, tag);
-                        continue;
-                    }
-
-                    if (!isAtStableHut() && !walkToBuilding())
-                    {
-                        return HERDER_READY_FOR_COMBAT;
-                    }
-
-                    replenishSupplies(tag);
-                    if (hasMaintenanceSupplies(tag))
-                    {
-                        replenishSupplies(candidate == MountMaintenance.FEEDING ? ModTags.leather : ModTags.feed);
-                        task = candidate;
-                        break;
-                    }
-                }
-
-                if (task == null)
-                {
-                    horseToGetReady = null;
-                    return DECIDE;
-                }
-            }
-
-            if (!walkToSafePos(horseToGetReady.blockPosition()))
-            {
-                return HERDER_READY_FOR_COMBAT;
-            }
-
-            if (training)
+        // ... and then get it ready for combat!
+        if (horseToGetReady != null)
+        {
+            if (horseToGetReady.needsHealthTraining())
             {
                 if (horseToGetReady.applyHealthTraining())
                 {
@@ -445,171 +373,144 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
                 return DECIDE;
             }
 
-            if (readyMount(task, horseToGetReady))
+            boolean didWork = false;
+
+            if (horseToGetReady.getHealth() < horseToGetReady.getMaxHealth())
             {
-                worker.getCitizenExperienceHandler().addExperience(XP_PER_ACTION);
+                didWork = readyMount(MountMaintenance.FEEDING, horseToGetReady);
             }
 
-            horseToGetReady = null;
+            if (horseToGetReady.getCombatCooldown() > 0)
+            {
+                didWork = didWork || readyMount(MountMaintenance.READYING, horseToGetReady);
+            }
+            
+            if (didWork)
+            {
+                worker.getCitizenExperienceHandler().addExperience(XP_PER_ACTION);
+                horseToGetReady = null;
+            }
 
             return DECIDE;
+
         }
 
-        final List<? extends Animal> animals = searchForAnimals(animal -> animal instanceof CavalryHorseEntity);
-        if (animals.isEmpty())
+        AnimalHerdingModule module = building.getModule(BuildingModules.STABLEMASTER_HERDING);
+
+        if (module == null)
         {
+            Log.getLogger().warn("No herding module found for stable.");
             return DECIDE;
         }
 
-        final boolean hasFeed = hasMaintenanceSupplies(ModTags.feed) || building.hasItem(stack -> stack.is(ModTags.feed));
-        final boolean hasRepairs = hasMaintenanceSupplies(ModTags.leather) || building.hasItem(stack -> stack.is(ModTags.leather));
-        boolean checkedFeedRequest = false;
-        boolean checkedRepairRequest = false;
+        final List<? extends Animal> animals = searchForAnimals(module::isCompatible);
 
         for (final Animal a : animals)
         {
             if (a instanceof CavalryHorseEntity cav)
             {
-                final boolean needsFeed = cav.getHealth() < cav.getMaxHealth();
-                final boolean needsRepairs = cav.getCombatCooldown() > 0;
-                if (cav.needsHealthTraining() || (needsFeed && hasFeed) || (needsRepairs && hasRepairs))
+                if (cav.needsHealthTraining() || cav.getCombatCooldown() > 0 || cav.getHealth() < cav.getMaxHealth())
                 {
                     horseToGetReady = cav;
                     return HERDER_READY_FOR_COMBAT;
                 }
-
-                // A mount waiting for supplies must not block work on later mounts.
-                if (needsFeed && !checkedFeedRequest)
-                {
-                    requestMaintenanceSupplies(MountMaintenance.FEEDING, ModTags.feed);
-                    checkedFeedRequest = true;
-                }
-                if (needsRepairs && !checkedRepairRequest)
-                {
-                    requestMaintenanceSupplies(MountMaintenance.READYING, ModTags.leather);
-                    checkedRepairRequest = true;
-                }
             }
         }
 
-        // No mount can be serviced right now.
+        // No mounts need to be readied.
         return DECIDE;
     }
 
     /**
-     * Is the worker in range of the hut block already?
-     * @return
+     * Prepares the AI to feed the horse. If the worker has feed items in their inventory, it will take one of them and feed the horse.
+     * If the worker doesn't have feed items, it will request the building for one. If the building has one, it will be taken and the horse will be fed.
+     * If the building doesn't have any feed items, the AI will set a flag to indicate that it needs to request a feed item from the inventory.
      */
-    private boolean isAtStableHut()
-    {
-        final int reach = EntityNavigationUtils.BUILDING_REACH_DIST;
-        return worker.blockPosition().distSqr(building.getPosition()) <= reach * reach;
-    }
-
-    /**
-     * Restock on supplies from building inventory, if necessary.
-     * @param tag
-     */
-    private void replenishSupplies(final TagKey<Item> tag)
-    {
-        final int carried = InventoryUtils.getItemCount(worker.getInventoryCitizen(), stack -> stack.is(tag));
-        if (carried >= MAINTENANCE_BATCH_SIZE || InventoryUtils.hasItem(worker.getInventoryCitizen(), stack -> stack.is(tag) && !stack.isStackable()))
-        {
-            return;
-        }
-
-        // Prefer a batch of stackable supplies. Saddles and horse armor occupy a slot each.
-        final int taken = building.extractInto(worker.getInventoryCitizen(), stack -> stack.is(tag) && stack.isStackable(), MAINTENANCE_BATCH_SIZE - carried);
-        if (carried == 0 && taken == 0)
-        {
-            building.extractInto(worker.getInventoryCitizen(), stack -> stack.is(tag) && !stack.isStackable(), 1);
-        }
-    }
-
-    /**
-     * Verify if the worker has maintenance suppolies or not.
-     * @param tag
-     * @return
-     */
-    private boolean hasMaintenanceSupplies(final TagKey<Item> tag)
-    {
-        return InventoryUtils.hasItem(worker.getInventoryCitizen(), stack -> stack.is(tag));
-    }
-
-    /**
-     * If needed, request maintenance supplies.
-     * @param task
-     * @param tag
-     */
-    private void requestMaintenanceSupplies(final MountMaintenance task, final TagKey<Item> tag)
-    {
-        if (!building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(StackList.class)))
-        {
-            final Component component = Component.translatable(task == MountMaintenance.FEEDING
-                ? TranslationConstants.STABLEMASTER_NEEDED_FEEDITEMS : TranslationConstants.STABLEMASTER_NEEDED_READYITEMS);
-            final StackList request = new StackList(tag, (ServerLevel) worker.getCitizenData().getColony().getWorld(), component.getString(), MAINTENANCE_BATCH_SIZE, 4, 0);
-            worker.getCitizenData().createRequestAsync(request);
-        }
-    }
-
-    /**
-     * Performs one maintenance action at the mount using only supplies already carried by the worker.
-     *
-     * @param task the maintenance action to perform.
-     * @param horse the mount to maintain.
-     * @return true if a supply was consumed and maintenance performed.
-     */
-    public boolean readyMount(final MountMaintenance task, final CavalryHorseEntity horse)
+    public boolean readyMount(MountMaintenance task, CavalryHorseEntity horse)
     {
         final TagKey<Item> neededItem = task == MountMaintenance.FEEDING ? ModTags.feed : ModTags.leather;
-        final int slotOfStack = InventoryUtils.getMatchingSlot(worker.getItemHandlerCitizen(), stack -> stack.is(neededItem));
-        if (slotOfStack < 0)
-        {
-            return false;
-        }
 
-        ItemStack stackToUse = worker.getItemHandlerCitizen().extractItem(slotOfStack, 1, false);
-        worker.setItemInHand(InteractionHand.MAIN_HAND, stackToUse);
+        Component component = task == MountMaintenance.FEEDING ? Component.translatable(TranslationConstants.STABLEMASTER_NEEDED_FEEDITEMS) : Component.translatable(TranslationConstants.STABLEMASTER_NEEDED_READYITEMS);
 
-        if (stackToUse.isEmpty())
-        {
-            return false;
-        }
+        boolean hasNeededItem = false;
+        boolean didWork = false;
 
-        if (task == MountMaintenance.FEEDING)
+        if (InventoryUtils.getItemCountInProvider(worker, i -> i.is(neededItem)) <= 0)
         {
-            feedHorse(horse);
-            StatsUtil.trackStatByStack(building, ITEM_USED, stackToUse.copy(), 1);
-            stackToUse.shrink(1);
-            effectsAtHorse(horse);
-        }
-
-        if (task == MountMaintenance.READYING)
-        {
-            if (stackToUse.getItem() == Items.LEATHER_HORSE_ARMOR)
+            if (InventoryUtils.hasBuildingEnoughElseCount(building, i -> i.is(neededItem), 1) > 0)
             {
-                horse.getAnimalData().setCombatCooldown(0);
-                horse.getAnimalData().markDirty();
-            }
-            else
-            {
-                float recovery = BASE_COMBAT_READINESS_RECOVERY * ((float) getPrimarySkillLevel() / (float) RECOVERY_SKILL_PAR);
-                horse.prepareForCombat(recovery);
-            }
+                walkToBuilding();
 
-            StatsUtil.trackStatByStack(building, ITEM_USED, stackToUse.copy(), 1);
-
-            stackToUse.shrink(1);
-            effectsAtHorse(horse);
-
-            if (horse.isReadyForCombat())
-            {
-                StatsUtil.trackStat(building, MOUNTS_READIED, 1);
+                int buildingSlot = InventoryUtils.findFirstSlotInProviderNotEmptyWith(building, itemStack -> itemStack.is(neededItem));
+                if (buildingSlot >= 0)
+                {
+                    this.takeItemStackFromProvider(building, buildingSlot);
+                }
             }
         }
+        else
+        {
+            hasNeededItem  = true;
+        }
 
-        incrementActionsDone();
-        return true;
+        int slotOfStack = InventoryUtils.findFirstSlotInItemHandlerNotEmptyWith(worker.getItemHandlerCitizen(), itemStack -> itemStack.is(neededItem));
+
+        if (hasNeededItem || slotOfStack >= 0)
+        {
+            ItemStack stackToUse = worker.getItemHandlerCitizen().extractItem(slotOfStack, 1, false);
+            worker.setItemInHand(InteractionHand.MAIN_HAND, stackToUse);
+
+            if (stackToUse.isEmpty())
+            {
+                return false;
+            } 
+
+            if (task == MountMaintenance.FEEDING)
+            {
+                feedHorse(horse);
+                StatsUtil.trackStatByStack(building, ITEM_USED, stackToUse.copy(), 1);
+                stackToUse.shrink(1);
+                effectsAtHorse(horse);
+            }
+
+            if (task == MountMaintenance.READYING)
+            {   
+                float combatCooldownBefore = horse.getAnimalData().getCombatCooldown();
+
+                if (stackToUse.getItem() == Items.LEATHER_HORSE_ARMOR)
+                {
+                    horse.getAnimalData().setCombatCooldown(0);
+                }
+                else
+                {
+                    float recovery = BASE_COMBAT_READINESS_RECOVERY * ((float) getPrimarySkillLevel() / (float) RECOVERY_SKILL_PAR);
+                    horse.prepareForCombat(recovery);
+                }
+
+                StatsUtil.trackStatByStack(building, ITEM_USED, stackToUse.copy(), 1);
+
+                stackToUse.shrink(1);
+                effectsAtHorse(horse);
+
+                if (horse.isReadyForCombat())
+                {
+                    StatsUtil.trackStat(building, MOUNTS_READIED, 1);
+                }
+            }
+            
+            didWork = true;
+            incrementActionsDone();
+        }
+        else
+        {
+            if (!building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(StackList.class)))
+            {
+                StackList requestableItems = new StackList(neededItem, (ServerLevel) worker.getCitizenData().getColony().getWorld(), component.getString(), 8, 4, 0);
+                worker.getCitizenData().createRequestAsync(requestableItems);
+            }
+        }
+
+        return didWork;
     }
 
     /** 
@@ -666,8 +567,8 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         {
             if (!horseToRetrieve.isAlive() 
                 || horseToRetrieve.isRemoved() 
-                || (horseToRetrieve instanceof CavalryHorseEntity cav1 && cav1.hasCavalryRider())
-                || (horseToRetrieve instanceof CavalryHorseEntity cav2 && cav2.hasReservation()))
+                || (horseToRetrieve instanceof CavalryHorseEntity cav && cav.hasCavalryRider()) 
+                || (horseToRetrieve instanceof CavalryHorseEntity cav && cav.hasReservation()))
             {
                 detachHorse(horseToRetrieve);
                 horseToRetrieve = null;
@@ -685,12 +586,12 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
                 }
             }
 
-            if (horseToRetrieve.isLeashed())
+            if (worker.equals(horseToRetrieve.getLeashHolder()))
             {
                 if (!walkToSafePos(building.getNextStallPosition())) 
                 {
-                    horseToRetrieve.clearRestriction();
-                    horseToRetrieve.restrictTo(worker.blockPosition(), 3);
+                    horseToRetrieve.clearHome();
+                    horseToRetrieve.setHomeTo(worker.blockPosition(), 3);
                     return HERDER_GATHER_MOUNTS;
                 }
                 
@@ -778,7 +679,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         // If leashed to somebody else, drop that leash first
         if (horse.isLeashed())
         {
-            horse.dropLeash(true, true);
+            horse.dropLeash();
         }
 
         if (worker.getOffhandItem().isEmpty())
@@ -787,7 +688,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         }
 
         horse.setLeashedTo(worker, true);
-        horse.restrictTo(worker.blockPosition(), 3);
+        horse.setHomeTo(worker.blockPosition(), 3);
 
         return true;
     }
@@ -801,19 +702,19 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
      */
     public void detachHorse(AbstractHorse horse)
     {
-        if (worker == null || horse == null || horse.level().isClientSide)
+        if (worker == null || horse == null || horse.level().isClientSide())
         {
             return;
         }
 
-        horse.clearRestriction();
+        horse.clearHome();
 
         if (!horse.isLeashed())
         {
             return;
         } 
 
-        horse.dropLeash(true, false);
+        horse.removeLeash();
 
         if (worker.getOffhandItem().is(Items.LEAD))
         {
@@ -822,16 +723,18 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
     }
 
    /**
-     * Finds all horses within radius blocks of the given position, but
+     * Finds all horses within 20 blocks of the given position, but
      * outside the stable.
      *
-     * @param radius the distance in which to search
+     * @param level The world/level to search in
+     * @param center The center position
      * @return List of CavalryHorseEntity found within radius
      */
-   public List<AbstractHorse> findNearbyUnstabledHorses(final double radius)
+   public List<AbstractHorse> findNearbyUnstabledHorses()
    {
        // TODO: Research to increase the range of the stablemaster's round-up
        final BlockPos center = building.getPosition();
+       final double radius = 30.0D;
        final double r2 = radius * radius;
 
        // Build a cube search box once; we'll do a spherical check in the predicate.
@@ -845,10 +748,10 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
                searchBox,
                horse -> !horse.isRemoved() &&
                     horse.isAlive() &&
-                    !(horse instanceof CavalryHorseEntity cav
-                        && (cav.hasCavalryRider() || cav.isInStable() || cav.hasReservation())
-                    ) &&
-                   horse.distanceToSqr(cx, cy, cz) <= r2);
+                    !(horse instanceof CavalryHorseEntity cav && cav.hasCavalryRider()) &&
+                    !(horse instanceof CavalryHorseEntity cav && cav.isInStable()) &&
+                    !(horse instanceof CavalryHorseEntity cav && cav.hasReservation()) &&
+                    horse.distanceToSqr(cx, cy, cz) <= r2);
    }
 
 }

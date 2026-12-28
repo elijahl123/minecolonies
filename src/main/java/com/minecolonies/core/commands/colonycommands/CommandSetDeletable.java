@@ -4,7 +4,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.core.commands.arguments.ColonyIdArgument;
 import com.minecolonies.core.commands.commandTypes.IMCCommand;
 import com.minecolonies.core.commands.commandTypes.IMCOPCommand;
-import com.mojang.brigadier.arguments.BoolArgumentType;
+import net.minecraft.commands.arguments.BooleanArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -29,9 +29,9 @@ public class CommandSetDeletable implements IMCOPCommand
     {
         final IColony colony = ColonyIdArgument.getColony(context, COLONYID_ARG);
 
-        colony.setCanBeAutoDeleted(BoolArgumentType.getBool(context, DELETEABLE_ARG));
+        colony.setCanBeAutoDeleted(BooleanArgument.getBool(context, DELETEABLE_ARG));
         context.getSource()
-          .sendSuccess(() -> Component.translatable(COMMAND_COLONY_DELETABLE_SUCCESS, colony.getID(), BoolArgumentType.getBool(context, DELETEABLE_ARG)), true);
+          .sendSuccess(() -> Component.translatable(COMMAND_COLONY_DELETABLE_SUCCESS, colony.getID(), BooleanArgument.getBool(context, DELETEABLE_ARG)), true);
         return 1;
     }
 
@@ -49,6 +49,6 @@ public class CommandSetDeletable implements IMCOPCommand
     {
         return IMCCommand.newLiteral(getName())
                  .then(IMCCommand.newArgument(COLONYID_ARG, ColonyIdArgument.id())
-                         .then(IMCCommand.newArgument(DELETEABLE_ARG, BoolArgumentType.bool()).executes(this::checkPreConditionAndExecute)));
+                         .then(IMCCommand.newArgument(DELETEABLE_ARG, BooleanArgument.bool()).executes(this::checkPreConditionAndExecute)));
     }
 }

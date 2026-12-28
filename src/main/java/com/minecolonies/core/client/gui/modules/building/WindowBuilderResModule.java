@@ -12,18 +12,16 @@ import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.AbstractModuleWindow;
 import com.minecolonies.core.colony.buildings.moduleviews.BuildingResourcesModuleView;
 import com.minecolonies.core.colony.buildings.utils.BuildingBuilderResource;
 import com.minecolonies.core.network.messages.server.colony.building.MarkBuildingDirtyMessage;
 import com.minecolonies.core.network.messages.server.colony.building.TransferItemsRequestMessage;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import com.ldtteam.shim.neoforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -61,7 +59,7 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
      */
     public WindowBuilderResModule(final BuildingResourcesModuleView moduleView)
     {
-        super(moduleView, new ResourceLocation(Constants.MOD_ID, "gui/layouthuts/layoutbuilderres.xml"));
+        super(moduleView, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/layouthuts/layoutbuilderres.xml"));
         findPaneOfTypeByID(DESC_LABEL, Text.class).setText(moduleView.getDesc());
 
         pullResourcesFromHut();
@@ -91,7 +89,9 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
             }
             else
             {
-                amountToSet = InventoryUtils.getItemCount(new PlayerMainInvWrapper(inventory), stack -> !ItemStackUtils.isEmpty(stack) && ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack()));
+                amountToSet =
+                  InventoryUtils.getItemCountInItemHandler(new InvWrapper(inventory),
+                    stack -> !ItemStackUtils.isEmpty(stack) && ItemStackUtils.compareItemStacksIgnoreStackSize(stack, resource.getItemStack()));
             }
             resource.setPlayerAmount(amountToSet);
             supplied += Math.min(resource.getAvailable(), resource.getAmount());
@@ -101,7 +101,7 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
 
         if (total > 0)
         {
-            findPaneOfTypeByID(LABEL_PROGRESS, Text.class).setText(Component.translatable("com.minecolonies.coremod.gui.progress.res", (int) ((supplied / total) * 100) + "%", moduleView.getProgress() + "%"));
+            findPaneOfTypeByID(LABEL_PROGRESS, Text.class).setText(Component.translatableEscape("com.minecolonies.coremod.gui.progress.res", (int) ((supplied / total) * 100) + "%", moduleView.getProgress() + "%"));
         }
 
         resources.sort(new BuildingBuilderResource.ResourceComparator());
@@ -130,7 +130,7 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
         });
 
         //Make sure we have a fresh view
-        Network.getNetwork().sendToServer(new MarkBuildingDirtyMessage(this.buildingView));
+        new MarkBuildingDirtyMessage(this.buildingView).sendToServer();
 
         if (moduleView.getWorkOrderId() > -1)
         {
@@ -209,8 +209,8 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
         rowPane.findPaneOfTypeByID(RESOURCE_ID, Text.class).setText(Component.literal(Integer.toString(index)));
         rowPane.findPaneOfTypeByID(RESOURCE_QUANTITY_MISSING, Text.class).setText(Component.literal(Integer.toString(resource.getAmount() - resource.getAvailable())));
 
-        final ItemStack stack = new ItemStack(resource.getItem(), 1);
-        stack.setTag(resource.getItemStack().getTag());
+        final ItemStack stack = resource.getItemStack().copy();
+        stack.setCount(1);
         rowPane.findPaneOfTypeByID(RESOURCE_ICON, ItemIcon.class).setItem(stack);
     }
 
@@ -257,7 +257,7 @@ public class WindowBuilderResModule extends AbstractModuleWindow<BuildingResourc
             res.setAvailable(Math.min(res.getAmount(), res.getAvailable() + res.getPlayerAmount()));
             res.setPlayerAmount(Math.max(0, res.getPlayerAmount() - needed));
             resources.sort(new BuildingBuilderResource.ResourceComparator());
-            Network.getNetwork().sendToServer(new TransferItemsRequestMessage(this.buildingView, itemStack, quantity, true));
+            new TransferItemsRequestMessage(this.buildingView, itemStack, quantity, true).sendToServer();
         }
     }
 }

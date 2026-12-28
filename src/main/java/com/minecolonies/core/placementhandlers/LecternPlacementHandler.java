@@ -1,12 +1,13 @@
 package com.minecolonies.core.placementhandlers;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.placement.IPlacementContext;
 import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
 import com.ldtteam.structurize.placement.handlers.placement.PlacementHandlers;
 import com.ldtteam.structurize.util.BlockUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.util.Tuple;
+import com.ldtteam.structurize.api.Tuple;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -41,7 +42,7 @@ public class LecternPlacementHandler implements IPlacementHandler
         final List<ItemStack> itemList = new ArrayList<>();
         itemList.add(BlockUtils.getItemStackFromBlockState(blockState));
 
-        final LecternBlockEntity lectern = getLectern(pos, blockState, tileEntityData);
+        final LecternBlockEntity lectern = getLectern(pos, blockState, tileEntityData, world);
         if (lectern != null && lectern.hasBook())
         {
             itemList.add(new ItemStack(Items.BOOK));
@@ -64,7 +65,7 @@ public class LecternPlacementHandler implements IPlacementHandler
 
         if (tileEntityData != null)
         {
-            PlacementHandlers.handleTileEntityPlacement(tileEntityData, world, pos, placementContext.getRotationMirror().getRotationMirror());
+            PlacementHandlers.handleTileEntityPlacement(tileEntityData, world, pos, placementContext.getRotationMirror());
         }
 
         return ActionProcessingResult.SUCCESS;
@@ -73,11 +74,11 @@ public class LecternPlacementHandler implements IPlacementHandler
     @Nullable
     private static LecternBlockEntity getLectern(@NotNull final BlockPos pos,
                                                  @NotNull final BlockState blockState,
-                                                 @Nullable final CompoundTag tileEntityData)
+                                                 @Nullable final CompoundTag tileEntityData, final @NotNull Level world)
     {
         if (tileEntityData != null)
         {
-            final BlockEntity tileEntity = BlockEntity.loadStatic(pos, blockState, tileEntityData);
+            final BlockEntity tileEntity = BlockEntity.loadStatic(pos, blockState, tileEntityData, world.registryAccess());
             if (tileEntity instanceof LecternBlockEntity)
             {
                 return (LecternBlockEntity) tileEntity;

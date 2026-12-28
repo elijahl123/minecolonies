@@ -3,6 +3,7 @@ package com.minecolonies.api.colony.buildings.views;
 import com.google.common.collect.ImmutableCollection;
 import com.google.common.collect.ImmutableList;
 import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.structurize.api.RotationMirror;
 import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.ICommonBuilding;
@@ -12,7 +13,7 @@ import com.minecolonies.api.colony.requestsystem.requester.IRequester;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.crafting.ItemStorage;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
@@ -93,18 +94,11 @@ public interface IBuildingView extends IRequester, IModuleContainerView, ICommon
     String getStructurePack();
 
     /**
-     * Getter for the rotation.
-     *
-     * @return the rotation.
-     */
-    int getRotation();
-
-    /**
-     * Getter for the mirror.
+     * Getter for the rotation and the mirror.
      *
      * @return true if mirrored.
      */
-    boolean isMirrored();
+    RotationMirror getRotationMirror();
 
     /**
      * Get the current work order level.
@@ -157,11 +151,11 @@ public interface IBuildingView extends IRequester, IModuleContainerView, ICommon
     BOWindow getWindow();
 
     /**
-     * Read this view from a {@link FriendlyByteBuf}.
+     * Read this view from a {@link RegistryFriendlyByteBuf}.
      *
      * @param buf The buffer to read this view from.
      */
-    void deserialize(@NotNull FriendlyByteBuf buf);
+    void deserialize(@NotNull RegistryFriendlyByteBuf buf);
 
     Map<Integer, Collection<IToken<?>>> getOpenRequestsByCitizen();
 

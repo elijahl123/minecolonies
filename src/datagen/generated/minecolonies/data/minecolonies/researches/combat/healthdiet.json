@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:hay_block",
-      "quantity": 2
+      "count": 2,
+      "item": "minecraft:hay_block"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:apple",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:apple"
     }
   ],
   "effects": [

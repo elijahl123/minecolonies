@@ -1,24 +1,25 @@
 package com.minecolonies.core.event;
 
 import com.minecolonies.api.IMinecoloniesAPI;
+import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.research.IGlobalResearchTree;
+import com.minecolonies.api.util.Log;
 import com.minecolonies.core.MineColonies;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.colony.crafting.CustomRecipeManager;
 import com.minecolonies.core.compatibility.CraftingTagAuditor;
 import com.minecolonies.core.datalistener.DiseasesListener;
 import com.minecolonies.core.datalistener.QuestJsonListener;
 import com.minecolonies.core.network.messages.client.UpdateClientWithCompatibilityMessage;
-import com.minecolonies.core.util.FurnaceRecipes;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.client.event.RecipesUpdatedEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import com.ldtteam.shim.bus.api.EventPriority;
+import com.ldtteam.shim.bus.api.SubscribeEvent;
+import com.ldtteam.shim.neoforge.client.event.RecipesUpdatedEvent;
+import com.ldtteam.shim.neoforge.event.OnDatapackSyncEvent;
+import com.ldtteam.shim.neoforge.event.entity.player.PlayerEvent;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -44,6 +45,11 @@ public class DataPackSyncEventHandler
     public static class ServerEvents
     {
         /**
+         * If the initial worldload was done.
+         */
+        private static boolean loaded = false;
+
+        /**
          * Updates internal caches of vanilla recipes and tags.
          * This is only called server-side, after JsonReloadListeners have finished.
          *
@@ -51,10 +57,11 @@ public class DataPackSyncEventHandler
          */
         private static void discoverCompatLists(@NotNull final MinecraftServer server)
         {
-            FurnaceRecipes.getInstance().loadRecipes(server.getRecipeManager(), server.overworld());
+            Log.getLogger().warn("Starting Compat Discovery");
+            IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager().getFurnaceRecipes().loadRecipes(server.getRecipeManager(), server.overworld());
             IMinecoloniesAPI.getInstance().getColonyManager().getCompatibilityManager().discover(server.getRecipeManager(), server.overworld());
-            CustomRecipeManager.getInstance().resolveTemplates();
-            CustomRecipeManager.getInstance().buildLootData(server.getLootData(), server.overworld());
+            CustomRecipeManager.getInstance().resolveTemplates(server.registryAccess());
+            CustomRecipeManager.getInstance().buildLootData(server.overworld());
         }
 
         /**
@@ -66,21 +73,28 @@ public class DataPackSyncEventHandler
         private static void sendPackets(@NotNull final ServerPlayer player,
                                         @NotNull final UpdateClientWithCompatibilityMessage compatMsg)
         {
-            Network.getNetwork().sendToPlayer(compatMsg, player);
-            CustomRecipeManager.getInstance().sendCustomRecipeManagerPackets(player);
+            compatMsg.sendToPlayer(player);
             IGlobalResearchTree.getInstance().sendGlobalResearchTreePackets(player);
             QuestJsonListener.sendGlobalQuestPackets(player);
             DiseasesListener.sendGlobalDiseasesPackets(player);
+
+            // FABRIC-PORT: the crafter recipes the Fabric recipe sync doesn't cover, for JEI on dedicated servers (only to clients with
+            // MineColonies). Before the custom recipes: their arrival makes JEI rebuild its crafter categories.
+            com.minecolonies.fabric.CrafterRecipeSync.sendTo(player);
+
+            // always send this last; we rely on CustomRecipesReloadedEvent signalling that all packets are processed
+            CustomRecipeManager.getInstance().sendCustomRecipeManagerPackets(player);
         }
+
 
         /**
          * This event fires on server-side both at initial world load and whenever a new player
          * joins the server (with getPlayer() != null), and also on datapack reload (with null).
          * Note that at this point the client has not yet received the recipes/tags.
          *
-         * @param event {@link net.minecraftforge.event.OnDatapackSyncEvent}
+         * @param event {@link com.ldtteam.shim.neoforge.event.OnDatapackSyncEvent}
          */
-        @SubscribeEvent
+        @SubscribeEvent(priority = EventPriority.LOWEST)
         public static void onDataPackSync(final OnDatapackSyncEvent event)
         {
             final CustomRecipeManager recipeManager = CustomRecipeManager.getInstance();
@@ -93,18 +107,19 @@ public class DataPackSyncEventHandler
                 discoverCompatLists(server);
 
                 // and then finally update every player with the results
-                final UpdateClientWithCompatibilityMessage compatMsg = new UpdateClientWithCompatibilityMessage(true);
+                final UpdateClientWithCompatibilityMessage compatMsg = new UpdateClientWithCompatibilityMessage(server.registryAccess());
                 for (final ServerPlayer player : event.getPlayerList().getPlayers())
                 {
-                    if (player.getGameProfile() != owner)   // don't need to send them in SP, or LAN owner
+                    if (player.getGameProfile() == owner)
+                    {
+                        // SP 'server' doesn't need most of the packets, but does need compatmgr since we keep separate instances
+                        compatMsg.sendToPlayer(player);
+                    }
+                    else
                     {
                         sendPackets(player, compatMsg);
                     }
                 }
-            }
-            else if (event.getPlayer().getGameProfile() != owner)
-            {
-                sendPackets(event.getPlayer(), new UpdateClientWithCompatibilityMessage(true));
             }
 
             if (MineColonies.getConfig().getServer().auditCraftingTags.get() &&
@@ -115,16 +130,40 @@ public class DataPackSyncEventHandler
         }
 
         /**
-         * Fires on a server side only, when the server has started.
-         * This event is the first reliable point for server-only parsing of available smelting recipes, which are
-         * required for FurnaceRecipes and CompatibilityManager.discoverOres and .discoverFood.
+         * Sends compat manager data on login, has to be after datapack sync registries are loaded
          *
-         * @param event {@link ServerStartedEvent}
+         * @param event
          */
-        @SubscribeEvent
-        public static void onServerStarted(@NotNull final ServerStartedEvent event)
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void sendOnLogin(final PlayerEvent.PlayerLoggedInEvent event)
         {
-            discoverCompatLists(event.getServer());
+            if (!event.getEntity().level().isClientSide() && event.getEntity() instanceof ServerPlayer)
+            {
+                final MinecraftServer server = event.getEntity().level().getServer();
+                sendPackets((ServerPlayer) event.getEntity(), new UpdateClientWithCompatibilityMessage(server.registryAccess()));
+            }
+        }
+
+        /**
+         * Handle initial load. But only once.
+         * @param server the server to load it for.
+         */
+        public static void load(@NotNull final MinecraftServer server)
+        {
+            if (loaded)
+            {
+                return;
+            }
+            loaded = true;
+            discoverCompatLists(server);
+        }
+
+        /**
+         * Reset on shutdown.
+         */
+        public static void reset()
+        {
+            loaded = false;
         }
     }
 
@@ -141,16 +180,7 @@ public class DataPackSyncEventHandler
         @SubscribeEvent
         public static void onRecipesLoaded(@NotNull final RecipesUpdatedEvent event)
         {
-            final IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
-            final GameProfile owner = server == null ? null : server.getSingleplayerProfile();
-
-            if (owner != null && owner == Minecraft.getInstance().player.getGameProfile())
-            {
-                // don't need to update on single player, this already happened "server-side".
-                return;
-            }
-
-            FurnaceRecipes.getInstance().loadRecipes(event.getRecipeManager(), Minecraft.getInstance().level);
+            IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes().loadRecipes(event.getRecipes().getAllOfType(RecipeType.SMELTING));
         }
     }
 }

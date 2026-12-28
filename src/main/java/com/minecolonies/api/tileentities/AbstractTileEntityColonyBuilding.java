@@ -1,16 +1,20 @@
 package com.minecolonies.api.tileentities;
 
+import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.storage.StructurePackMeta;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.IBuildingContainer;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
+import com.minecolonies.api.util.IItemHandlerCapProvider;
+import com.minecolonies.api.util.InventoryFunctions;
 import com.minecolonies.core.tileentities.TileEntityRack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Tuple;
+import net.minecraft.resources.Identifier;
+import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -63,6 +67,19 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
     public AbstractTileEntityColonyBuilding(final BlockEntityType<? extends AbstractTileEntityColonyBuilding> type, final BlockPos pos, final BlockState state)
     {
         super(type, pos, state);
+    }
+
+    /**
+     * Finds the first @see ItemStack the type of {@code is}. It will be taken from the chest and placed in the worker inventory. Make sure that the worker stands next the chest to
+     * not break immersion. Also make sure to have inventory space for the stack.
+     *
+     * @param entity                      the tileEntity chest or building.
+     * @param itemStackSelectionPredicate the itemStack predicate.
+     * @return true if found the stack.
+     */
+        public static boolean isInTileEntity(final IItemHandlerCapProvider entity, @NotNull final Predicate<ItemStack> itemStackSelectionPredicate)
+    {
+        return InventoryFunctions.matchFirstInProvider(entity, itemStackSelectionPredicate);
     }
 
     /**
@@ -132,18 +149,14 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
     public abstract boolean hasAccessPermission(Player player);
 
     /**
-     * Set if the entity is mirrored.
-     *
-     * @param mirror true if so.
+     * @param rotationMirror rotation and mirror of the entity.
      */
-    public abstract void setMirror(boolean mirror);
+    public abstract void setRotationMirror(RotationMirror rotationMirror);
 
     /**
-     * Check if building is mirrored.
-     *
-     * @return true if so.
+     * @return rotation and mirror of the entity.
      */
-    public abstract boolean isMirrored();
+    public abstract RotationMirror getRotationMirror();
 
     /**
      * Getter for the style.
@@ -178,7 +191,7 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
      *
      * @return The buildings name.
      */
-    public abstract ResourceLocation getBuildingName();
+    public abstract Identifier getBuildingName();
 
     @Override
     public String getSchematicName()
@@ -236,9 +249,21 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
     }
 
     @Override
-    public Tuple<BlockPos, BlockPos> getSchematicCorners()
+    public com.ldtteam.structurize.api.Tuple<BlockPos, BlockPos> getSchematicCorners()
     {
-        return new Tuple<>(corner1, corner2);
+        return new com.ldtteam.structurize.api.Tuple<>(corner1, corner2);
+    }
+
+    /**
+     * FABRIC-PORT: replaces AbstractColonyBlock#onRemove (removed in 26.x): drop the building inventory when the block is removed.
+     */
+    @Override
+    public void preRemoveSideEffects(final BlockPos pos, final BlockState state)
+    {
+        if (this.level != null)
+        {
+            com.minecolonies.api.util.InventoryUtils.dropItemHandler(getInventory(), this.level, pos.getX(), pos.getY(), pos.getZ());
+        }
     }
 
     @Override
@@ -250,11 +275,12 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
     }
 
     @Override
-    public void load(@NotNull final CompoundTag compound)
+    public void loadAdditional(@NotNull final net.minecraft.world.level.storage.ValueInput input)
     {
-        super.load(compound);
+        super.loadAdditional(input);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(input);
         readSchematicDataFromNBT(compound);
-        this.version = compound.getInt(TAG_VERSION);
+        this.version = compound.getIntOr(TAG_VERSION, 0);
     }
 
     @Override
@@ -263,7 +289,7 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
         final String old = getSchematicName();
         IBlueprintDataProviderBE.super.readSchematicDataFromNBT(originalCompound);
 
-        if (level == null || level.isClientSide || getColony() == null || getColony().getServerBuildingManager() == null)
+        if (level == null || level.isClientSide() || getColony() == null || getColony().getServerBuildingManager() == null)
         {
             return;
         }
@@ -277,11 +303,13 @@ public abstract class AbstractTileEntityColonyBuilding extends TileEntityRack im
     }
 
     @Override
-    public void saveAdditional(@NotNull final CompoundTag compound)
+    public void saveAdditional(@NotNull final net.minecraft.world.level.storage.ValueOutput output)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(output);
+        final CompoundTag compound = new CompoundTag();
         writeSchematicDataToNBT(compound);
         compound.putInt(TAG_VERSION, this.version);
+        com.minecolonies.core.entity.NbtValueIO.write(output, compound);
     }
 
     @Override

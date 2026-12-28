@@ -2,14 +2,12 @@
   "branch": "minecolonies:combat",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:leather_horse_armor",
-      "quantity": 8
+      "count": 8,
+      "item": "minecraft:leather_horse_armor"
     },
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:iron_ingot",
-      "quantity": 5
+      "count": 5,
+      "item": "minecraft:iron_ingot"
     }
   ],
   "effects": [

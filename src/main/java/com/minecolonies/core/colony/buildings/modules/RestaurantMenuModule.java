@@ -16,10 +16,11 @@ import com.minecolonies.api.colony.requestsystem.token.IToken;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.crafting.RecipeStorage;
 import com.minecolonies.api.util.*;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import org.apache.logging.log4j.util.TriConsumer;
 import org.jetbrains.annotations.NotNull;
@@ -143,8 +144,8 @@ public class RestaurantMenuModule extends AbstractBuildingModule implements IPer
                 }
 
                 final int target = requestStack.getMaxStackSize() * getExpectedStock();
-                int count = building.hasEnoughElseCount(new ItemStorage(requestStack, true), target);
-                count += rawStack.isEmpty() ? 0 : building.hasEnoughElseCount(new ItemStorage(rawStack, true), target);
+                int count = InventoryUtils.hasBuildingEnoughElseCount(this.building, new ItemStorage(requestStack, true), target);
+                count += rawStack.isEmpty() ? 0 : InventoryUtils.hasBuildingEnoughElseCount(this.building, new ItemStorage(rawStack, true), target);
                 final int delta = target - count;
 
                 final IToken<?> request = getMatchingRequest(requestStack, list);
@@ -229,13 +230,13 @@ public class RestaurantMenuModule extends AbstractBuildingModule implements IPer
     }
 
     @Override
-    public void deserializeNBT(final CompoundTag compound)
+    public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         menu.clear();
-        final ListTag minimumStockTagList = compound.getList(TAG_MENU, Tag.TAG_COMPOUND);
+        final ListTag minimumStockTagList = compound.getListOrEmpty(TAG_MENU);
         for (int i = 0; i < minimumStockTagList.size(); i++)
         {
-            final ItemStack itemStack = ItemStack.of(minimumStockTagList.getCompound(i));
+            final ItemStack itemStack = com.minecolonies.core.colony.NbtCompat.parseOptional(provider, minimumStockTagList.getCompoundOrEmpty(i));
             if (FoodUtils.EDIBLE.test(itemStack))
             {
                 menu.add(new ItemStorage(itemStack));
@@ -244,23 +245,23 @@ public class RestaurantMenuModule extends AbstractBuildingModule implements IPer
     }
 
     @Override
-    public void serializeNBT(final CompoundTag compound)
+    public void serializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         @NotNull final ListTag minimumStockTagList = new ListTag();
         for (final ItemStorage menuItem : menu)
         {
-            minimumStockTagList.add(menuItem.getItemStack().save(new CompoundTag()));
+            minimumStockTagList.add(com.minecolonies.core.colony.NbtCompat.saveOptional(menuItem.getItemStack(), provider));
         }
         compound.put(TAG_MENU, minimumStockTagList);
     }
 
     @Override
-    public void serializeToView(@NotNull final FriendlyByteBuf buf)
+    public void serializeToView(@NotNull final RegistryFriendlyByteBuf buf)
     {
         buf.writeInt(menu.size());
         for (final ItemStorage menuItem : menu)
         {
-            buf.writeItem(menuItem.getItemStack());
+            Utils.serializeCodecMess(buf, menuItem.getItemStack());
         }
     }
 }

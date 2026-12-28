@@ -1,5 +1,6 @@
 package com.minecolonies.api.creativetab;
 
+import com.minecolonies.api.blocks.AbstractBlockHut;
 import com.minecolonies.api.blocks.AbstractColonyBlock;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.entity.ModEntities;
@@ -7,27 +8,22 @@ import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.util.constant.Constants;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.common.ForgeSpawnEggItem;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
-import org.jetbrains.annotations.NotNull;
+import com.ldtteam.shim.neoforge.registries.DeferredHolder;
+import com.ldtteam.shim.neoforge.registries.DeferredRegister;
 
 /**
  * Class used to handle the creativeTab of minecolonies.
  */
-@Mod.EventBusSubscriber
 public final class ModCreativeTabs
 {
     public static final DeferredRegister<CreativeModeTab> TAB_REG = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Constants.MOD_ID);
 
-    public static final RegistryObject<CreativeModeTab> HUTS = TAB_REG.register("mchuts", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> HUTS = TAB_REG.register("mchuts", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
                                                                                                       .icon(() -> new ItemStack(ModBlocks.blockHutTownHall))
                                                                                                       .title(Component.translatable("com.minecolonies.creativetab.huts")).displayItems((config, output) -> {
           for (final AbstractColonyBlock<?> hut : ModBlocks.getHuts())
@@ -36,7 +32,7 @@ public final class ModCreativeTabs
           }
       }).build());
 
-    public static final RegistryObject<CreativeModeTab> GENERAL = TAB_REG.register("mcgeneral", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> GENERAL = TAB_REG.register("mcgeneral", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
                                                                                                       .icon(() -> new ItemStack(ModBlocks.blockRack))
                                                                                                       .title(Component.translatable("com.minecolonies.creativetab.general")).displayItems((config, output) -> {
           output.accept(ModBlocks.blockScarecrow);
@@ -123,43 +119,36 @@ public final class ModCreativeTabs
           output.accept(ModItems.goldenBread);
           output.accept(ModItems.chorusBread);
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_BARBARIAN);
-          safeAddSpawnEgg(output, ModEntities.CAMP_ARCHERBARBARIAN);
-          safeAddSpawnEgg(output, ModEntities.CAMP_CHIEFBARBARIAN);
+          if (SpawnEggItem.byId(ModEntities.CAMP_BARBARIAN) != null)
+          {
+                SpawnEggItem.byId(ModEntities.CAMP_BARBARIAN).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_ARCHERBARBARIAN).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_CHIEFBARBARIAN).ifPresent(egg -> output.accept(new ItemStack(egg)));
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_PIRATE);
-          safeAddSpawnEgg(output, ModEntities.CAMP_ARCHERPIRATE);
-          safeAddSpawnEgg(output, ModEntities.CAMP_CHIEFPIRATE);
+                SpawnEggItem.byId(ModEntities.CAMP_PIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_ARCHERPIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_CHIEFPIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_MUMMY);
-          safeAddSpawnEgg(output, ModEntities.CAMP_ARCHERMUMMY);
-          safeAddSpawnEgg(output, ModEntities.CAMP_PHARAO);
+                SpawnEggItem.byId(ModEntities.CAMP_MUMMY).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_ARCHERMUMMY).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_PHARAO).ifPresent(egg -> output.accept(new ItemStack(egg)));
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_SHIELDMAIDEN);
-          safeAddSpawnEgg(output, ModEntities.CAMP_NORSEMEN_ARCHER);
-          safeAddSpawnEgg(output, ModEntities.CAMP_NORSEMEN_CHIEF);
+                SpawnEggItem.byId(ModEntities.CAMP_SHIELDMAIDEN).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_NORSEMEN_ARCHER).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_NORSEMEN_CHIEF).ifPresent(egg -> output.accept(new ItemStack(egg)));
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_AMAZON);
-          safeAddSpawnEgg(output, ModEntities.CAMP_AMAZONSPEARMAN);
-          safeAddSpawnEgg(output, ModEntities.CAMP_AMAZONCHIEF);
+                SpawnEggItem.byId(ModEntities.CAMP_AMAZON).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_AMAZONSPEARMAN).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_AMAZONCHIEF).ifPresent(egg -> output.accept(new ItemStack(egg)));
 
-          safeAddSpawnEgg(output, ModEntities.CAMP_DROWNED_PIRATE);
-          safeAddSpawnEgg(output, ModEntities.CAMP_DROWNED_ARCHERPIRATE);
-          safeAddSpawnEgg(output, ModEntities.CAMP_DROWNED_CHIEFPIRATE);
+                SpawnEggItem.byId(ModEntities.CAMP_DROWNED_PIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_DROWNED_ARCHERPIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
+                SpawnEggItem.byId(ModEntities.CAMP_DROWNED_CHIEFPIRATE).ifPresent(egg -> output.accept(new ItemStack(egg)));
+          }
 
       }).build());
 
-      private static void safeAddSpawnEgg(@NotNull final CreativeModeTab.Output output,
-                                          @NotNull final EntityType<?> entityType)
-      {
-            final SpawnEggItem egg = ForgeSpawnEggItem.fromEntityType(entityType);
-            if (egg != null)
-            {
-                  output.accept(egg);
-            }
-      }
-
-      public static final RegistryObject<CreativeModeTab> FOOD = TAB_REG.register("mcfood", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> FOOD = TAB_REG.register("mcfood", () -> new CreativeModeTab.Builder(CreativeModeTab.Row.TOP, 1)
                                                                                                       .icon(() -> new ItemStack(ModBlocks.blockTomato))
                                                                                                       .title(Component.translatable("com.minecolonies.creativetab.food")).displayItems((config, output) -> {
           output.accept(ModBlocks.farmland);

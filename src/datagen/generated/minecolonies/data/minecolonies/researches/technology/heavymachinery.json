@@ -2,9 +2,8 @@
   "branch": "minecolonies:technology",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:redstone",
-      "quantity": 512
+      "count": 512,
+      "item": "minecraft:redstone"
     }
   ],
   "effects": [

@@ -8,19 +8,19 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.crafting.ModCraftingTypes;
 import com.minecolonies.api.inventory.container.ContainerCrafting;
 import com.minecolonies.api.util.ItemStackUtils;
-import com.minecolonies.core.Network;
 import com.minecolonies.core.client.gui.modules.building.WindowSelectRequest;
 import com.minecolonies.core.colony.buildings.moduleviews.CraftingModuleView;
 import com.minecolonies.core.colony.buildings.views.AbstractBuildingView;
 import com.minecolonies.core.network.messages.server.SwitchRecipeCraftingTeachingMessage;
 import com.minecolonies.core.network.messages.server.colony.building.worker.AddRemoveRecipeMessage;
 import com.minecolonies.core.util.DomumOrnamentumUtils;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ImageButton;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -30,8 +30,7 @@ import java.util.*;
 
 import static com.minecolonies.api.util.constant.Constants.MOD_ID;
 import static com.minecolonies.api.util.constant.TranslationConstants.WARNING_MAXIMUM_NUMBER_RECIPES;
-import static com.minecolonies.api.util.constant.WindowConstants.CRAFTING_SWITCH_SIZE;
-import static com.minecolonies.api.util.constant.WindowConstants.CRAFTING_SWITCH_TEXTURE;
+import static com.minecolonies.api.util.constant.WindowConstants.*;
 import static com.minecolonies.api.util.constant.translation.BaseGameTranslationConstants.BASE_GUI_DONE;
 
 /**
@@ -39,9 +38,9 @@ import static com.minecolonies.api.util.constant.translation.BaseGameTranslation
  */
 public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
 {
-    private static final ResourceLocation CRAFTING_TABLE_GUI_TEXTURES = new ResourceLocation(MOD_ID, "textures/gui/crafting2x2.png");
+    private static final Identifier CRAFTING_TABLE_GUI_TEXTURES = Identifier.fromNamespaceAndPath(MOD_ID, "textures/gui/crafting2x2.png");
 
-    private static final ResourceLocation CRAFTING_TABLE_GUI_TEXTURES3X3 = new ResourceLocation(MOD_ID, "textures/gui/crafting3x3.png");
+    private static final Identifier CRAFTING_TABLE_GUI_TEXTURES3X3 = Identifier.fromNamespaceAndPath(MOD_ID, "textures/gui/crafting3x3.png");
 
     /**
      * X offset of the button.
@@ -82,7 +81,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
     /**
      * Color of the gui description.
      */
-    private static final int GUI_COLOR = 4_210_752;
+    private static final int GUI_COLOR = 0xFF404040;
 
     /**
      * X offset of the gui description.
@@ -136,7 +135,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
     public WindowCrafting(final ContainerCrafting container, final Inventory playerInventory, final Component iTextComponent)
     {
         super(container, playerInventory, iTextComponent);
-        this.building = (AbstractBuildingView) IColonyManager.getInstance().getBuildingView(playerInventory.player.level.dimension(), container.getPos());
+        this.building = (AbstractBuildingView) IColonyManager.getInstance().getBuildingView(playerInventory.player.level().dimension(), container.getPos());
         this.module = (CraftingModuleView) building.getModuleView(container.getModuleId());
         this.completeCrafting = module.canLearn(ModCraftingTypes.LARGE_CRAFTING.get());
     }
@@ -156,7 +155,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
     protected void init()
     {
         super.init();
-        final Component buttonDisplay = Component.translatable(module.canLearn(ModCraftingTypes.SMALL_CRAFTING.get()) ? BASE_GUI_DONE : WARNING_MAXIMUM_NUMBER_RECIPES);
+        final Component buttonDisplay = Component.translatableEscape(module.canLearn(ModCraftingTypes.SMALL_CRAFTING.get()) ? BASE_GUI_DONE : WARNING_MAXIMUM_NUMBER_RECIPES);
         /*
          * The button to click done after finishing the recipe.
          */
@@ -171,20 +170,17 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
         }
 
         this.switchButton = new ImageButton(leftPos + SWITCH_X_OFFSET, topPos + SWITCH_Y_OFFSET, CRAFTING_SWITCH_SIZE.width, CRAFTING_SWITCH_SIZE.height,
-                0, 0, CRAFTING_SWITCH_SIZE.height + 1, CRAFTING_SWITCH_TEXTURE, btn ->
-        {
-            Network.getNetwork().sendToServer(new SwitchRecipeCraftingTeachingMessage());
-        });
-        this.switchButton.visible = false;
+                CRAFTING_SWITCH, btn -> new SwitchRecipeCraftingTeachingMessage().sendToServer());
+        this.switchButton.setVisible(false);
         this.addRenderableWidget(this.switchButton);
 
         final ImageButton requestsButton = new ImageButton(leftPos + REQUEST_X_OFFSET, topPos + REQUEST_Y_OFFSET, CRAFTING_SWITCH_SIZE.width, CRAFTING_SWITCH_SIZE.height,
-                CRAFTING_SWITCH_SIZE.width + 1, 0, CRAFTING_SWITCH_SIZE.height + 1, CRAFTING_SWITCH_TEXTURE, btn ->
+                CRAFTING_LIST, btn ->
         {
             requestables.clear();
             new WindowSelectRequest(module, this::matchingRequest, this::reopenWithRequest).open();
         });
-        requestsButton.visible = Compatibility.jeiProxy.isLoaded();
+        requestsButton.setVisible(Compatibility.jeiProxy.isLoaded());
         this.addRenderableWidget(requestsButton);
     }
 
@@ -193,7 +189,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
     {
         super.containerTick();
 
-        this.switchButton.visible = this.menu.canSwitchRecipes();
+        this.switchButton.setVisible(this.menu.canSwitchRecipes());
     }
 
     private boolean matchingRequest(@NotNull final IRequest<?> request)
@@ -211,7 +207,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
 
     private void reopenWithRequest(@Nullable final IRequest<?> request)
     {
-        minecraft.setScreen(this);
+        minecraft.gui.setScreen(this);
 
         final List<ItemStack> stacks = requestables.getOrDefault(request, new ArrayList<>());
         if (!stacks.isEmpty())
@@ -240,8 +236,7 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
 
             if (!ItemStackUtils.isEmpty(primaryOutput))
             {
-                Network.getNetwork()
-                  .sendToServer(new AddRemoveRecipeMessage(building, input, completeCrafting ? 3 : 2, primaryOutput, secondaryOutputs, false, module.getProducer().getRuntimeID()));
+                new AddRemoveRecipeMessage(building, input, completeCrafting ? 3 : 2, primaryOutput, secondaryOutputs, false, module.getProducer().getRuntimeID()).sendToServer();
             }
         }
     }
@@ -250,18 +245,19 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
      * Draw the foreground layer for the GuiContainer (everything in front of the items)
      */
     @Override
-    protected void renderLabels(@NotNull final GuiGraphics stack, final int mouseX, final int mouseY)
+    protected void extractLabels(@NotNull final GuiGraphicsExtractor stack)
     {
-        stack.drawString(this.font, Component.translatable("container.crafting").getString(), X_OFFSET, Y_OFFSET, GUI_COLOR, false);
+        stack.text(this.font, Component.translatableEscape("container.crafting").getString(), X_OFFSET, Y_OFFSET, GUI_COLOR, false);
     }
 
     /**
      * Draws the background layer of this container (behind the items).
      */
     @Override
-    protected void renderBg(@NotNull final GuiGraphics stack, final float partialTicks, final int mouseX, final int mouseY)
+    public void extractBackground(@NotNull final GuiGraphicsExtractor stack)
     {
-        final ResourceLocation texture;
+        super.extractBackground(stack);
+        final Identifier texture;
         if (completeCrafting)
         {
             texture = CRAFTING_TABLE_GUI_TEXTURES3X3;
@@ -270,14 +266,6 @@ public class WindowCrafting extends AbstractContainerScreen<ContainerCrafting>
         {
             texture = CRAFTING_TABLE_GUI_TEXTURES;
         }
-        stack.blit(texture, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight);
-    }
-
-    @Override
-    public void render(@NotNull final GuiGraphics stack, int x, int y, float z)
-    {
-        this.renderBackground(stack);
-        super.render(stack, x, y, z);
-        this.renderTooltip(stack, x, y);
+        stack.blit(GuiPipeline.TEXTURED, texture, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight, 256, 256);
     }
 }

@@ -2,9 +2,8 @@
   "branch": "minecolonies:civilian",
   "costs": [
     {
-      "type": "minecolonies:item_simple",
-      "item": "minecraft:heart_of_the_sea",
-      "quantity": 1
+      "count": 1,
+      "item": "minecraft:heart_of_the_sea"
     }
   ],
   "effects": [

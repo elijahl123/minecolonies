@@ -1,15 +1,15 @@
 package com.minecolonies.apiimp;
 
+import com.ldtteam.common.config.Configurations;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.client.render.modeltype.registry.IModelTypeRegistry;
 import com.minecolonies.api.colony.ICitizenDataManager;
 import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries.BuildingExtensionEntry;
 import com.minecolonies.api.colony.buildings.registry.BuildingEntry;
 import com.minecolonies.api.colony.buildings.registry.IBuildingDataManager;
 import com.minecolonies.api.colony.colonyEvents.registry.ColonyEventDescriptionTypeRegistryEntry;
 import com.minecolonies.api.colony.colonyEvents.registry.ColonyEventTypeRegistryEntry;
-import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries;
-import com.minecolonies.api.colony.buildingextensions.registry.BuildingExtensionRegistries.BuildingExtensionEntry;
 import com.minecolonies.api.colony.guardtype.GuardType;
 import com.minecolonies.api.colony.guardtype.registry.IGuardTypeDataManager;
 import com.minecolonies.api.colony.guardtype.registry.ModGuardTypes;
@@ -18,18 +18,19 @@ import com.minecolonies.api.colony.interactionhandling.registry.InteractionRespo
 import com.minecolonies.api.colony.jobs.registry.IJobDataManager;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.compatibility.IFurnaceRecipes;
-import com.minecolonies.api.configuration.Configuration;
+import com.minecolonies.api.configuration.ClientConfiguration;
+import com.minecolonies.api.configuration.CommonConfiguration;
+import com.minecolonies.api.configuration.ServerConfiguration;
 import com.minecolonies.api.crafting.registry.CraftingType;
 import com.minecolonies.api.crafting.registry.RecipeTypeEntry;
-import com.minecolonies.api.entity.mobs.registry.IMobAIRegistry;
 import com.minecolonies.api.entity.citizen.happiness.HappinessRegistry;
+import com.minecolonies.api.entity.mobs.registry.IMobAIRegistry;
 import com.minecolonies.api.entity.pathfinding.registry.IPathNavigateRegistry;
 import com.minecolonies.api.equipment.registry.EquipmentTypeEntry;
 import com.minecolonies.api.eventbus.DefaultEventBus;
 import com.minecolonies.api.eventbus.EventBus;
 import com.minecolonies.api.quests.registries.QuestRegistries;
 import com.minecolonies.api.research.IGlobalResearchTree;
-import com.minecolonies.api.research.ModResearchCosts.ResearchCostEntry;
 import com.minecolonies.api.research.ModResearchEffects;
 import com.minecolonies.api.research.ModResearchRequirements;
 import com.minecolonies.api.util.constant.Constants;
@@ -37,48 +38,74 @@ import com.minecolonies.core.MineColonies;
 import com.minecolonies.core.colony.CitizenDataManager;
 import com.minecolonies.core.colony.ColonyManager;
 import com.minecolonies.core.colony.buildings.registry.BuildingDataManager;
+import com.minecolonies.core.colony.buildings.registry.GuardTypeDataManager;
 import com.minecolonies.core.colony.interactionhandling.registry.InteractionResponseHandlerManager;
 import com.minecolonies.core.colony.jobs.registry.JobDataManager;
 import com.minecolonies.core.entity.mobs.registry.MobAIRegistry;
 import com.minecolonies.core.entity.pathfinding.registry.PathNavigateRegistry;
 import com.minecolonies.core.research.GlobalResearchTree;
-import com.minecolonies.core.util.FurnaceRecipes;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.IForgeRegistry;
-import net.minecraftforge.registries.NewRegistryEvent;
-import net.minecraftforge.registries.RegistryBuilder;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
+import com.ldtteam.shim.neoforge.registries.NewRegistryEvent;
+import com.ldtteam.shim.neoforge.registries.RegistryBuilder;
 import org.jetbrains.annotations.NotNull;
 
 public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
 {
-    private final  IColonyManager                                          colonyManager          = new ColonyManager();
-    private final  ICitizenDataManager                                     citizenDataManager     = new CitizenDataManager();
-    private final  IMobAIRegistry                                          mobAIRegistry          = new MobAIRegistry();
-    private final  IPathNavigateRegistry              pathNavigateRegistry   = new PathNavigateRegistry();
-    private        IForgeRegistry<EquipmentTypeEntry> equipmentTypeRegistry;
-    private        IForgeRegistry<BuildingEntry>      buildingRegistry;
-    private        IForgeRegistry<BuildingExtensionRegistries.BuildingExtensionEntry> buildingExtensionRegistry;
-    private final  IBuildingDataManager                                    buildingDataManager    = new BuildingDataManager();
-    private final  IJobDataManager                                         jobDataManager         = new JobDataManager();
-    private final  IGuardTypeDataManager                                   guardTypeDataManager   = new com.minecolonies.core.colony.buildings.registry.GuardTypeDataManager();
-    private        IForgeRegistry<JobEntry>                                jobRegistry;
-    private        IForgeRegistry<GuardType>                               guardTypeRegistry;
-    private        IForgeRegistry<InteractionResponseHandlerEntry>         interactionHandlerRegistry;
-    private final  IInteractionResponseHandlerDataManager                  interactionDataManager = new InteractionResponseHandlerManager();
-    private        IForgeRegistry<ColonyEventTypeRegistryEntry>            colonyEventRegistry;
-    private        IForgeRegistry<ColonyEventDescriptionTypeRegistryEntry> colonyEventDescriptionRegistry;
-    private static IGlobalResearchTree                                     globalResearchTree     = new GlobalResearchTree();
-    private        IForgeRegistry<ModResearchRequirements.ResearchRequirementEntry> researchRequirementRegistry;
-    private        IForgeRegistry<ModResearchEffects.ResearchEffectEntry>           researchEffectRegistry;
-    private        IForgeRegistry<ResearchCostEntry>                                researchCostRegistry;
-    private        IForgeRegistry<RecipeTypeEntry>     recipeTypeEntryRegistry;
-    private        IForgeRegistry<CraftingType>                            craftingTypeRegistry;
-    private        IForgeRegistry<QuestRegistries.ObjectiveEntry>          questObjectiveRegistry;
-    private        IForgeRegistry<QuestRegistries.RewardEntry>             questRewardRegistry;
-    private        IForgeRegistry<QuestRegistries.TriggerEntry>            questTriggerRegistry;
-    private        IForgeRegistry<QuestRegistries.DialogueAnswerEntry>     questDialogueAnswerRegistry;
-    private        IForgeRegistry<HappinessRegistry.HappinessFactorTypeEntry> happinessFactorTypeRegistry;
-    private        IForgeRegistry<HappinessRegistry.HappinessFunctionEntry> happinessFunctionRegistry;
+    static
+    {
+        // FABRIC-PORT: the API impl is constructed during mod initialization, so the colony chunk ticket type is registered here.
+        com.minecolonies.api.util.constant.ColonyConstants.registerTicketType();
+    }
+
+    public static final ResourceKey<Registry<BuildingEntry>>          BUILDINGS           = key("buildings");
+    public static final ResourceKey<Registry<BuildingExtensionEntry>> BUILDING_EXTENSIONS = key("building_extensions");
+    public static final ResourceKey<Registry<JobEntry>>               JOBS                = key("jobs");
+    public static final ResourceKey<Registry<GuardType>> GUARD_TYPES = key("guardtypes");
+    public static final ResourceKey<Registry<InteractionResponseHandlerEntry>> INTERACTION_RESPONSE_HANDLERS = key("interactionresponsehandlers");
+    public static final ResourceKey<Registry<ColonyEventTypeRegistryEntry>> COLONY_EVENT_TYPES = key("colonyeventtypes");
+    public static final ResourceKey<Registry<ColonyEventDescriptionTypeRegistryEntry>> COLONY_EVENT_DESC_TYPES = key("colonyeventdesctypes");
+    public static final ResourceKey<Registry<CraftingType>> CRAFTING_TYPES = key("craftingtypes");
+    public static final ResourceKey<Registry<RecipeTypeEntry>>                                  RECIPE_TYPE_ENTRIES        = key("recipetypeentries");
+    public static final ResourceKey<Registry<ModResearchRequirements.ResearchRequirementEntry>> RESEARCH_REQUIREMENT_TYPES = key("researchrequirementtypes");
+    public static final ResourceKey<Registry<ModResearchEffects.ResearchEffectEntry>>           RESEARCH_EFFECT_TYPES      = key("researcheffecttypes");
+    public static final ResourceKey<Registry<QuestRegistries.ObjectiveEntry>>         QUEST_OBJECTIVES           = key("questobjectives");
+    public static final ResourceKey<Registry<QuestRegistries.RewardEntry>> QUEST_REWARDS = key("questrewards");
+    public static final ResourceKey<Registry<QuestRegistries.TriggerEntry>> QUEST_TRIGGERS = key("questtriggers");
+    public static final ResourceKey<Registry<QuestRegistries.DialogueAnswerEntry>> QUEST_ANSWER_RESULTS = key("questanswerresults");
+    public static final ResourceKey<Registry<HappinessRegistry.HappinessFactorTypeEntry>> HAPPINESS_FACTOR_TYPES = key("happinessfactortypes");
+    public static final ResourceKey<Registry<HappinessRegistry.HappinessFunctionEntry>> HAPPINESS_FUNCTION = key("happinessfunction");
+    public static final ResourceKey<Registry<EquipmentTypeEntry>> EQUIPMENT_TYPES = key("equipmenttypes");
+
+    private final IColonyManager                         colonyManager          = new ColonyManager();
+    private final ICitizenDataManager                    citizenDataManager     = new CitizenDataManager();
+    private final IMobAIRegistry                         mobAIRegistry          = new MobAIRegistry();
+    private final IPathNavigateRegistry                  pathNavigateRegistry   = new PathNavigateRegistry();
+    private final IBuildingDataManager                   buildingDataManager    = new BuildingDataManager();
+    private final IJobDataManager                        jobDataManager         = new JobDataManager();
+    private final IGuardTypeDataManager                  guardTypeDataManager   = new GuardTypeDataManager();
+    private final IInteractionResponseHandlerDataManager interactionDataManager = new InteractionResponseHandlerManager();
+    private final IGlobalResearchTree                    globalResearchTree     = new GlobalResearchTree();
+
+    private Registry<BuildingEntry>                                    buildingRegistry;
+    private Registry<BuildingExtensionEntry>                           buildingExtensionEntryRegistry;
+    private Registry<JobEntry>                                         jobRegistry;
+    private Registry<GuardType>                                        guardTypeRegistry;
+    private Registry<InteractionResponseHandlerEntry>                  interactionHandlerRegistry;
+    private Registry<ColonyEventTypeRegistryEntry>                     colonyEventRegistry;
+    private Registry<ColonyEventDescriptionTypeRegistryEntry>          colonyEventDescriptionRegistry;
+    private Registry<ModResearchRequirements.ResearchRequirementEntry> researchRequirementRegistry;
+    private Registry<ModResearchEffects.ResearchEffectEntry>           researchEffectRegistry;
+    private Registry<RecipeTypeEntry>                                  recipeTypeEntryRegistry;
+    private Registry<CraftingType>                                     craftingTypeRegistry;
+    private Registry<QuestRegistries.ObjectiveEntry>                   questObjectiveRegistry;
+    private Registry<QuestRegistries.RewardEntry>                      questRewardRegistry;
+    private Registry<QuestRegistries.TriggerEntry>                     questTriggerRegistry;
+    private Registry<QuestRegistries.DialogueAnswerEntry>              questDialogueAnswerRegistry;
+    private Registry<HappinessRegistry.HappinessFactorTypeEntry>       happinessFactorTypeRegistry;
+    private Registry<HappinessRegistry.HappinessFunctionEntry>         happinessFunctionRegistry;
+    private Registry<EquipmentTypeEntry>                               equipmentTypeRegistry;
 
     private EventBus eventBus = new DefaultEventBus();
 
@@ -119,16 +146,16 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
 
     @Override
     @NotNull
-    public IForgeRegistry<BuildingEntry> getBuildingRegistry()
+    public Registry<BuildingEntry> getBuildingRegistry()
     {
         return buildingRegistry;
     }
 
     @Override
     @NotNull
-    public IForgeRegistry<BuildingExtensionEntry> getBuildingExtensionRegistry()
+    public Registry<BuildingExtensionEntry> getBuildingExtensionRegistry()
     {
-        return buildingExtensionRegistry;
+        return buildingExtensionEntryRegistry;
     }
 
     @Override
@@ -138,13 +165,13 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
     }
 
     @Override
-    public IForgeRegistry<JobEntry> getJobRegistry()
+    public Registry<JobEntry> getJobRegistry()
     {
         return jobRegistry;
     }
 
     @Override
-    public IForgeRegistry<InteractionResponseHandlerEntry> getInteractionResponseHandlerRegistry()
+    public Registry<InteractionResponseHandlerEntry> getInteractionResponseHandlerRegistry()
     {
         return interactionHandlerRegistry;
     }
@@ -156,7 +183,7 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
     }
 
     @Override
-    public IForgeRegistry<GuardType> getGuardTypeRegistry()
+    public Registry<GuardType> getGuardTypeRegistry()
     {
         return guardTypeRegistry;
     }
@@ -168,7 +195,7 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
     }
 
     @Override
-    public Configuration getConfig()
+    public Configurations<ClientConfiguration, ServerConfiguration, CommonConfiguration> getConfig()
     {
         return MineColonies.getConfig();
     }
@@ -176,7 +203,7 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
     @Override
     public IFurnaceRecipes getFurnaceRecipes()
     {
-        return FurnaceRecipes.getInstance();
+        return IColonyManager.getInstance().getCompatibilityManager().getFurnaceRecipes();
     }
 
     @Override
@@ -192,201 +219,119 @@ public class CommonMinecoloniesAPIImpl implements IMinecoloniesAPI
     }
 
     @Override
-    public IForgeRegistry<ModResearchRequirements.ResearchRequirementEntry> getResearchRequirementRegistry() {return researchRequirementRegistry;}
-
-    @Override
-    public IForgeRegistry<ModResearchEffects.ResearchEffectEntry> getResearchEffectRegistry() {return researchEffectRegistry;}
-
-    @Override
-    public IForgeRegistry<ResearchCostEntry> getResearchCostRegistry()
+    public Registry<ModResearchRequirements.ResearchRequirementEntry> getResearchRequirementRegistry()
     {
-        return researchCostRegistry;
+        return researchRequirementRegistry;
+    }
+
+    @Override
+    public Registry<ModResearchEffects.ResearchEffectEntry> getResearchEffectRegistry()
+    {
+        return researchEffectRegistry;
     }
 
     @Override
     public void onRegistryNewRegistry(final NewRegistryEvent event)
     {
-        event.create(new RegistryBuilder<EquipmentTypeEntry>()
-                        .setName(new ResourceLocation(Constants.MOD_ID, "equipmenttypes"))
-                        .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                        .disableSaving()
-                        .allowModification()
-                        .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> equipmentTypeRegistry = b);
+        buildingRegistry = event.create(syncedRegistry(BUILDINGS));
+        buildingExtensionEntryRegistry = event.create(syncedRegistry(BUILDING_EXTENSIONS));
+        jobRegistry = event.create(syncedRegistry(JOBS));
+        guardTypeRegistry = event.create(syncedRegistry(GUARD_TYPES, ModGuardTypes.KNIGHT_ID));
+        interactionHandlerRegistry = event.create(syncedRegistry(INTERACTION_RESPONSE_HANDLERS));
+        colonyEventRegistry = event.create(syncedRegistry(COLONY_EVENT_TYPES));
+        colonyEventDescriptionRegistry = event.create(syncedRegistry(COLONY_EVENT_DESC_TYPES));
+        craftingTypeRegistry = event.create(syncedRegistry(CRAFTING_TYPES));
+        recipeTypeEntryRegistry = event.create(syncedRegistry(RECIPE_TYPE_ENTRIES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "classic")));
+        researchRequirementRegistry = event.create(syncedRegistry(RESEARCH_REQUIREMENT_TYPES));
+        researchEffectRegistry = event.create(syncedRegistry(RESEARCH_EFFECT_TYPES));
+        questObjectiveRegistry = event.create(syncedRegistry(QUEST_OBJECTIVES));
+        questRewardRegistry = event.create(syncedRegistry(QUEST_REWARDS));
+        questTriggerRegistry = event.create(syncedRegistry(QUEST_TRIGGERS));
+        questDialogueAnswerRegistry = event.create(syncedRegistry(QUEST_ANSWER_RESULTS));
+        happinessFactorTypeRegistry = event.create(syncedRegistry(HAPPINESS_FACTOR_TYPES));
+        happinessFunctionRegistry = event.create(syncedRegistry(HAPPINESS_FUNCTION));
+        equipmentTypeRegistry = event.create(syncedRegistry(EQUIPMENT_TYPES));
+    }
 
-        event.create(new RegistryBuilder<BuildingEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "buildings"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving()
-                       .allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> buildingRegistry = b);
-
-        event.create(new RegistryBuilder<BuildingExtensionEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "buildingextensions"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving()
-                       .allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> buildingExtensionRegistry = b);
-
-        event.create(new RegistryBuilder<JobEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "jobs"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving()
-                       .allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> jobRegistry = b);
-
-        event.create(new RegistryBuilder<GuardType>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "guardtypes"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving()
-                       .allowModification()
-                       .setDefaultKey(ModGuardTypes.KNIGHT_ID)
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> guardTypeRegistry = b);
-
-        event.create(new RegistryBuilder<InteractionResponseHandlerEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "interactionresponsehandlers"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving()
-                       .allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> interactionHandlerRegistry = b);
-
-        event.create(new RegistryBuilder<ColonyEventTypeRegistryEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "colonyeventtypes"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> colonyEventRegistry = b);
-
-        event.create(new RegistryBuilder<ColonyEventDescriptionTypeRegistryEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "colonyeventdesctypes"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> colonyEventDescriptionRegistry = b);
+    private static <T> ResourceKey<Registry<T>> key(final String registryName)
+    {
+        return ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath(Constants.MOD_ID, registryName));
+    }
 
 
-        event.create(new RegistryBuilder<CraftingType>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "craftingtypes"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> craftingTypeRegistry = b);
+    private static <T> RegistryBuilder<T> syncedRegistry(final ResourceKey<Registry<T>> registryKey)
+    {
+        // FABRIC-PORT: no "minecolonies:null" default - 26.x validates that a defaulted registry contains its default entry.
+        return new RegistryBuilder<T>(registryKey).sync(true);
+    }
 
-        event.create(new RegistryBuilder<RecipeTypeEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "recipetypeentries"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "classic"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> recipeTypeEntryRegistry = b);
-
-        event.create(new RegistryBuilder<ModResearchRequirements.ResearchRequirementEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "researchrequirementtypes"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> researchRequirementRegistry = b);
-
-        event.create(new RegistryBuilder<ModResearchEffects.ResearchEffectEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "researcheffecttypes"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> researchEffectRegistry = b);
-
-        event.create(new RegistryBuilder<ResearchCostEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "researchcosttypes"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> researchCostRegistry = b);
-
-        event.create(new RegistryBuilder<QuestRegistries.ObjectiveEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "questobjectives"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> questObjectiveRegistry = b);
-
-        event.create(new RegistryBuilder<QuestRegistries.RewardEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "questrewards"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> questRewardRegistry = b);
-
-        event.create(new RegistryBuilder<QuestRegistries.TriggerEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "questtriggers"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> questTriggerRegistry = b);
-
-        event.create(new RegistryBuilder<QuestRegistries.DialogueAnswerEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "questanswerresults"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> questDialogueAnswerRegistry = b);
-
-        event.create(new RegistryBuilder<HappinessRegistry.HappinessFactorTypeEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "happinessfactortypes"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> happinessFactorTypeRegistry = b);
-
-        event.create(new RegistryBuilder<HappinessRegistry.HappinessFunctionEntry>()
-                       .setName(new ResourceLocation(Constants.MOD_ID, "happinessfunction"))
-                       .setDefaultKey(new ResourceLocation(Constants.MOD_ID, "null"))
-                       .disableSaving().allowModification()
-                       .setIDRange(0, Integer.MAX_VALUE - 1), (b) -> happinessFunctionRegistry = b);
+    private static <T> RegistryBuilder<T> syncedRegistry(final ResourceKey<Registry<T>> registryKey, final Identifier defaultKey)
+    {
+        return new RegistryBuilder<T>(registryKey).sync(true).defaultKey(defaultKey);
     }
 
     @Override
-    public IForgeRegistry<ColonyEventTypeRegistryEntry> getColonyEventRegistry()
+    public Registry<ColonyEventTypeRegistryEntry> getColonyEventRegistry()
     {
         return colonyEventRegistry;
     }
 
     @Override
-    public IForgeRegistry<ColonyEventDescriptionTypeRegistryEntry> getColonyEventDescriptionRegistry()
+    public Registry<ColonyEventDescriptionTypeRegistryEntry> getColonyEventDescriptionRegistry()
     {
         return colonyEventDescriptionRegistry;
     }
 
     @Override
-    public IForgeRegistry<RecipeTypeEntry> getRecipeTypeRegistry()
+    public Registry<RecipeTypeEntry> getRecipeTypeRegistry()
     {
         return recipeTypeEntryRegistry;
     }
 
     @Override
-    public IForgeRegistry<CraftingType> getCraftingTypeRegistry()
+    public Registry<CraftingType> getCraftingTypeRegistry()
     {
         return craftingTypeRegistry;
     }
 
     @Override
-    public IForgeRegistry<QuestRegistries.RewardEntry> getQuestRewardRegistry()
+    public Registry<QuestRegistries.RewardEntry> getQuestRewardRegistry()
     {
         return questRewardRegistry;
     }
 
     @Override
-    public IForgeRegistry<QuestRegistries.ObjectiveEntry> getQuestObjectiveRegistry()
+    public Registry<QuestRegistries.ObjectiveEntry> getQuestObjectiveRegistry()
     {
         return questObjectiveRegistry;
     }
 
     @Override
-    public IForgeRegistry<QuestRegistries.TriggerEntry> getQuestTriggerRegistry()
+    public Registry<QuestRegistries.TriggerEntry> getQuestTriggerRegistry()
     {
         return questTriggerRegistry;
     }
 
     @Override
-    public IForgeRegistry<QuestRegistries.DialogueAnswerEntry> getQuestDialogueAnswerRegistry()
+    public Registry<QuestRegistries.DialogueAnswerEntry> getQuestDialogueAnswerRegistry()
     {
         return questDialogueAnswerRegistry;
     }
 
     @Override
-    public IForgeRegistry<HappinessRegistry.HappinessFactorTypeEntry> getHappinessTypeRegistry()
+    public Registry<HappinessRegistry.HappinessFactorTypeEntry> getHappinessTypeRegistry()
     {
         return happinessFactorTypeRegistry;
     }
 
     @Override
-    public IForgeRegistry<HappinessRegistry.HappinessFunctionEntry> getHappinessFunctionRegistry()
+    public Registry<HappinessRegistry.HappinessFunctionEntry> getHappinessFunctionRegistry()
     {
         return happinessFunctionRegistry;
     }
 
     @Override
-    public IForgeRegistry<EquipmentTypeEntry> getEquipmentTypeRegistry()
+    public Registry<EquipmentTypeEntry> getEquipmentTypeRegistry()
     {
         return equipmentTypeRegistry;
     }

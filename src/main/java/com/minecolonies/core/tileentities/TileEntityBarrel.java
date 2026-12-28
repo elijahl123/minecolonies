@@ -1,5 +1,7 @@
 package com.minecolonies.core.tileentities;
 
+import net.minecraft.core.HolderGetter;
+import com.ldtteam.shim.util.RegistryCompat;
 import com.minecolonies.api.blocks.AbstractBlockBarrel;
 import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColonyManager;
@@ -12,12 +14,14 @@ import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -66,7 +70,7 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
     {
         final Level world = this.getLevel();
 
-        if (!world.isClientSide && (world.getGameTime() % (world.random.nextInt(AVERAGE_TICKS * 2) + 1) == 0))
+        if (!world.isClientSide() && (world.getGameTime() % (world.getRandom().nextInt(AVERAGE_TICKS * 2) + 1) == 0))
         {
             this.updateTick(world, this.getBlockPos(), world.getBlockState(this.getBlockPos()), new Random());
         }
@@ -123,14 +127,14 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
             ItemStack compostStack = new ItemStack(ModItems.compost, 6);
             if (hitFace != null) // Spawn all as ItemEntity
             {
-                playerIn.level.addFreshEntity(new ItemEntity(playerIn.level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.75, worldPosition.getZ() + 0.5, compostStack, hitFace.getStepX() / 5f, hitFace.getStepY() / 5f + 0.2f, hitFace.getStepZ() / 5f));
+                playerIn.level().addFreshEntity(new ItemEntity(playerIn.level(), worldPosition.getX() + 0.5, worldPosition.getY() + 1.75, worldPosition.getZ() + 0.5, compostStack, hitFace.getStepX() / 5f, hitFace.getStepY() / 5f + 0.2f, hitFace.getStepZ() / 5f));
                 this.level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1, 1);
             }
             else // Insert directly into inventory, spawning overflow as ItemEntity
             {
                 if(!playerIn.getInventory().add(compostStack))
                 {
-                    playerIn.level.addFreshEntity(new ItemEntity(playerIn.level, worldPosition.getX() + 0.5, worldPosition.getY() + 1.75, worldPosition.getZ() + 0.5, compostStack, 0, 0.2f, 0));
+                    playerIn.level().addFreshEntity(new ItemEntity(playerIn.level(), worldPosition.getX() + 0.5, worldPosition.getY() + 1.75, worldPosition.getZ() + 0.5, compostStack, 0, 0.2f, 0));
                 }
                 this.level.playSound(null, worldPosition, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 1, 1);
             }
@@ -138,7 +142,7 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
             return true;
         }
 
-        final CompostRecipe recipe = findCompostRecipe(itemstack);
+        final RecipeHolder<CompostRecipe> recipe = findCompostRecipe(itemstack);
         if (recipe == null)
         {
             return false;
@@ -156,11 +160,11 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
         }
     }
 
-    private void consumeNeededItems(final ItemStack itemStack, final CompostRecipe recipe)
+    private void consumeNeededItems(final ItemStack itemStack, final RecipeHolder<CompostRecipe> recipe)
     {
         // the strength defined by the recipe determines how many "compostable items" each
         // item actually counts for.  (most items contribute 4 strength.)
-        final int factor = recipe.getStrength();
+        final int factor = recipe.value().getStrength();
 
         //The available items the player has in his hand
         final int availableItems = itemStack.getCount() * factor;
@@ -176,7 +180,7 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
     }
 
     @Nullable
-    private static CompostRecipe findCompostRecipe(final ItemStack itemStack)
+    private static RecipeHolder<CompostRecipe> findCompostRecipe(final ItemStack itemStack)
     {
         return IColonyManager.getInstance().getCompatibilityManager()
                 .getCopyOfCompostRecipes().get(itemStack.getItem());
@@ -200,23 +204,35 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
     }
 
     @Override
-    public void saveAdditional(final CompoundTag compound)
+    public void saveAdditional(final net.minecraft.world.level.storage.ValueOutput valueOutput)
     {
-        super.saveAdditional(compound);
+        super.saveAdditional(valueOutput);
+        final CompoundTag compound = new CompoundTag();
+        final HolderLookup.Provider provider = com.minecolonies.core.entity.NbtValueIO.lookup(this);
+        saveAdditionalTag(compound, provider);
+        com.minecolonies.core.entity.NbtValueIO.write(valueOutput, compound);
+    }
+
+    private void saveAdditionalTag(final CompoundTag compound, final HolderLookup.Provider provider)
+    {
+
 
         compound.putInt("items", this.items);
         compound.putInt("timer", this.timer);
         compound.putBoolean("done", this.done);
-    }
+        }
 
     @Override
-    public void load(final CompoundTag compound)
+    public void loadAdditional(final net.minecraft.world.level.storage.ValueInput valueInput)
     {
-        super.load(compound);
-        this.items = compound.getInt("items");
-        this.timer = compound.getInt("timer");
-        this.done = compound.getBoolean("done");
-    }
+        super.loadAdditional(valueInput);
+        final CompoundTag compound = com.minecolonies.core.entity.NbtValueIO.read(valueInput);
+        final HolderLookup.Provider provider = RegistryCompat.lookup(valueInput.lookup());
+
+        this.items = compound.getIntOr("items", 0);
+        this.timer = compound.getIntOr("timer", 0);
+        this.done = compound.getBooleanOr("done", false);
+        }
 
     @Override
     public ClientboundBlockEntityDataPacket getUpdatePacket()
@@ -226,18 +242,11 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
 
     @NotNull
     @Override
-    public CompoundTag getUpdateTag()
+    public CompoundTag getUpdateTag(@NotNull final HolderGetter.Provider provider)
     {
-        return saveWithId();
+        return saveWithoutMetadata(provider);
     }
 
-    @Override
-    public void onDataPacket(final Connection net, final ClientboundBlockEntityDataPacket packet)
-    {
-        final CompoundTag compound = packet.getTag();
-        this.load(compound);
-        setChanged();
-    }
 
     @Override
     public void setChanged()
@@ -248,13 +257,6 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
         }
     }
 
-    @Override
-    public final void handleUpdateTag(final CompoundTag tag)
-    {
-        this.items = tag.getInt("items");
-        this.timer = tag.getInt("timer");
-        this.done = tag.getBoolean("done");
-    }
 
     /**
      * Returns the number of items that the block contains
@@ -298,7 +300,7 @@ public class TileEntityBarrel extends AbstractTileEntityBarrel implements ITicka
     @Override
     public boolean addItem(final ItemStack item)
     {
-        final CompostRecipe recipe = findCompostRecipe(item);
+        final RecipeHolder<CompostRecipe> recipe = findCompostRecipe(item);
         if (recipe != null && this.items < MAX_ITEMS)
         {
             this.consumeNeededItems(item, recipe);
