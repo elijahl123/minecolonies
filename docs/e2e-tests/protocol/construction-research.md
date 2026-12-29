@@ -92,3 +92,13 @@ No test fails because of a mod bug. Two low-severity problems, confirmed and fix
   resources, inventory).
 - `-Pe2eFilter` with `:` doesn't support character classes (`bld0[789]*` found no tests); only `*` and `?`.
 - The scratchpad folder is shared between parallel agents: generic log names (`run1.log`) got overwritten by another group's run.
+
+## Several builders on one project
+
+Suite `SharedConstructionTests`. Measured on a level 1 residence with all materials already in the huts: one builder 15,135 ticks, three
+builders 6,680 ticks (176, 207 and 123 blocks). The suite also covers split materials, a helper leaving, the first builder being fired,
+save and load, cancelling, and the refusals.
+
+Save and load showed an older bug that also hits a single builder: the builder walks next to its work place but the path never finishes,
+and the stuck handler doesn't act within 3 blocks of the goal, so it stood there forever (4 of 25 runs on a loaded machine).
+`EntityAIStructureBuilder.isBlockedCloseToWorkFrom` lets it work from there; 75 of 75 repeats passed afterwards.

@@ -52,6 +52,11 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     private static final int COUNT_TO_STORE_POS = 50;
 
     /**
+     * Tag for the total resources of a helping hut.
+     */
+    private static final String TAG_HELPER_RESOURCE_TOTAL = "helperResourceTotal";
+
+    /**
      * Progress position of the builder.
      */
     private BlockPos progressPos;
@@ -75,6 +80,11 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
      * The id of the current workOrder.
      */
     private int workOrderId;
+
+    /**
+     * The amount of resources this hut needs in total for its part, while it helps another hut. The claiming hut's amount is in the work order.
+     */
+    private int helperResourceTotal = 0;
 
     /**
      * Public constructor of the building, creates an object of the building.
@@ -234,6 +244,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
             });
         }
 
+        this.helperResourceTotal = compound.getIntOr(TAG_HELPER_RESOURCE_TOTAL, 0);
         if (compound.contains(TAG_WORK_ORDER))
         {
             this.workOrderId = compound.getIntOr(TAG_WORK_ORDER, 0);
@@ -264,6 +275,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
         if (workOrderId != 0)
         {
             compound.putInt(TAG_WORK_ORDER, workOrderId);
+            compound.putInt(TAG_HELPER_RESOURCE_TOTAL, helperResourceTotal);
         }
 
         return compound;
@@ -526,7 +538,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
         {
             return null;
         }
-        else if (!workOrder.getClaimedBy().equals(getID()))
+        else if (!workOrder.isWorkedOnBy(getID()))
         {
             workOrderId = 0;
             return null;
@@ -549,6 +561,50 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
         else
         {
             workOrderId = order.getID();
+        }
+    }
+
+    /**
+     * Whether this hut helps another hut with its current work order.
+     *
+     * @return true if so.
+     */
+    public boolean isHelping()
+    {
+        final IBuilderWorkOrder workOrder = getWorkOrder();
+        return workOrder != null && !workOrder.getClaimedBy().equals(getID());
+    }
+
+    /**
+     * Get the amount of resources this hut needs in total for its part of the current work order.
+     *
+     * @return the amount.
+     */
+    public int getResourceTotal()
+    {
+        final IBuilderWorkOrder workOrder = getWorkOrder();
+        if (workOrder == null)
+        {
+            return 0;
+        }
+        return isHelping() ? helperResourceTotal : workOrder.getAmountOfResources();
+    }
+
+    /**
+     * Set the amount of resources this hut needs in total for its part of the current work order.
+     *
+     * @param total the amount.
+     */
+    public void setResourceTotal(final int total)
+    {
+        if (isHelping())
+        {
+            helperResourceTotal = total;
+            markDirty();
+        }
+        else if (getWorkOrder() != null)
+        {
+            getWorkOrder().setAmountOfResources(total);
         }
     }
 

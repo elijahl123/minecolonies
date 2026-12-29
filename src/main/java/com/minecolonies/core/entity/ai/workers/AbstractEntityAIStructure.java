@@ -123,7 +123,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     {
         final BlockState worldState = handler.getWorld().getBlockState(worldPos);
 
-        return worldState.getBlock() instanceof IBuilderUndestroyable
+        return isOtherBuildersPart(info.getPos())
+                 || worldState.getBlock() instanceof IBuilderUndestroyable
                  || worldState.getBlock() == Blocks.BEDROCK
                  || (info.getBlockInfo().getState().getBlock() instanceof AbstractBlockHut && handler.getCenterPos().equals(worldPos)
                        && worldState.getBlock() instanceof AbstractBlockHut);
@@ -349,6 +350,12 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             return INVENTORY_FULL;
         }
 
+        final IAIState sharedState = checkSharedStage();
+        if (sharedState != null)
+        {
+            return sharedState;
+        }
+
         checkForExtraBuildingActions();
 
         // some things to do first! then we go to the actual phase!
@@ -413,8 +420,10 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                   false);
                 break;
             case CLEAR_WATER:
-                //water
-                result = placer.clearWaterStep(world, progress);
+                //water, a whole layer at once: one builder does it for all
+                result = building.isHelping()
+                           ? new StructurePhasePlacementResult(BlockPos.ZERO, new BlockPlacementResult(BlockPos.ZERO, BlockPlacementResult.Result.FINISHED))
+                           : placer.clearWaterStep(world, progress);
                 break;
             case CLEAR_NON_SOLIDS:
                 // clear air
@@ -445,7 +454,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                 //water
                 placer.getIterator().setRemoving();
                 result = placer.executeStructureStep(world, null, progress, StructurePlacer.Operation.WATER_REMOVAL,
-                  () -> placer.getIterator().decrement((info, pos, handler) -> info.getBlockInfo().getState().getFluidState().isEmpty()), false);
+                  () -> placer.getIterator().decrement((info, pos, handler) -> info.getBlockInfo().getState().getFluidState().isEmpty() || isOtherBuildersPart(info.getPos())), false);
                 break;
             case REMOVE:
                 placer.getIterator().setRemoving();
@@ -468,6 +477,20 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         if (result.getBlockResult().getResult() == BlockPlacementResult.Result.FINISHED)
         {
             frameIterator = null;
+            if (building.getWorkOrder().isShared())
+            {
+                // The next stage starts once all builders are done with this one, see checkSharedStage.
+                building.getWorkOrder().setStageDone(building.getID());
+                gotoPos = null;
+                blockToMine = null;
+                this.storeProgressPos(NULL_POS, currentStage);
+                if (firstIteration)
+                {
+                    building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+                }
+                return getState();
+            }
+
             building.nextStage();
             if (!goToNextStage(result))
             {
@@ -509,7 +532,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         {
             if (hasListOfResInInvOrRequest(this, result.getBlockResult().getRequiredItems(), result.getBlockResult().getRequiredItems().size() > 1) == RECALC)
             {
-                building.getWorkOrder().setRequested(false);
+                setMaterialsRequested(false);
                 return LOAD_STRUCTURE;
             }
             return NEEDS_ITEM;
@@ -533,6 +556,109 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         setDelay((int) ((BUILD_BLOCK_DELAY * PROGRESS_MULTIPLIER / (getPlaceSpeedLevel() / 2 + PROGRESS_MULTIPLIER)) * decrease));
 
         return getState();
+    }
+
+    /**
+     * Whether another builder working on the same structure has to take care of a position.
+     *
+     * @param localPos the position in the blueprint.
+     * @return true if so.
+     */
+    protected boolean isOtherBuildersPart(final BlockPos localPos)
+    {
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
+        return workOrder != null && workOrder.isShared() && !workOrder.getBuilderFor(localPos).equals(building.getID());
+    }
+
+    /**
+     * Keeps the builders of a shared structure in the same stage.
+     *
+     * @return the state to go to instead of building, or null to go on building.
+     */
+    @Nullable
+    private IAIState checkSharedStage()
+    {
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
+        if (!workOrder.isShared())
+        {
+            return null;
+        }
+
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        if (workOrder.getStage() != null && workOrder.getStage() != handler.getStage() && handler.hasStage(workOrder.getStage()))
+        {
+            // Another builder was the last one to finish and moved on.
+            startSharedStage(workOrder.getStage());
+            return getState();
+        }
+
+        if (!workOrder.isStageDone(building.getID()))
+        {
+            return null;
+        }
+
+        if (!workOrder.isStageDoneByAll())
+        {
+            return getState();
+        }
+
+        final BuildingProgressStage nextStage = handler.getNextStage();
+        if (nextStage != null)
+        {
+            startSharedStage(nextStage);
+            return getState();
+        }
+
+        if (building.isHelping())
+        {
+            // The builder that claimed the order finishes it, that also releases the helpers.
+            return getState();
+        }
+
+        building.nextStage();
+        building.setProgressPos(null, null);
+        worker.getCitizenData().setStatusPosition(null);
+        return COMPLETE_BUILD;
+    }
+
+    /**
+     * Start with the own part of a stage of a shared structure.
+     *
+     * @param stage the stage.
+     */
+    private void startSharedStage(final BuildingProgressStage stage)
+    {
+        final boolean wasClearing = structurePlacer.getB().getStage() == CLEAR;
+        building.nextStage();
+        structurePlacer.getB().setStage(stage);
+        resetStageProgress();
+        storeProgressPos(NULL_POS, stage);
+        if (wasClearing)
+        {
+            building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+        }
+    }
+
+    /**
+     * Forget where we were within the current stage.
+     */
+    protected void resetStageProgress()
+    {
+        frameIterator = null;
+        gotoPos = null;
+        blockToMine = null;
+        workFrom = null;
+        limitReached = false;
+    }
+
+    /**
+     * Remember whether the materials for the own part of the structure are listed.
+     *
+     * @param requested true if so.
+     */
+    protected void setMaterialsRequested(final boolean requested)
+    {
+        building.getWorkOrder().setRequested(requested);
     }
 
     /**
@@ -636,7 +762,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      */
     protected boolean skipClearing(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
     {
-        if (info.getBlockInfo().getState().getBlock() == com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get())
+        if (info.getBlockInfo().getState().getBlock() == com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get()
+              || isOtherBuildersPart(info.getPos()))
         {
             return true;
         }
@@ -660,7 +787,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     {
         final BlockState infoBlockState = info.getBlockInfo().getState();
         final Block infoBlock = infoBlockState.getBlock();
-        if (infoBlockState.isAir()
+        if (isOtherBuildersPart(info.getPos())
+              || infoBlockState.isAir()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockSolidSubstitution.get()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockSubstitution.get()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get())

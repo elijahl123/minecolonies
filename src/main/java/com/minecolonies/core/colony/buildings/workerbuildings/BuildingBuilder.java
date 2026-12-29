@@ -186,6 +186,74 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         }
     }
 
+    /**
+     * Join another builder's hut on the project it is working on.
+     *
+     * @param orderId      the id of the work order.
+     * @param serverPlayer the player asking for it.
+     */
+    public void startHelping(final int orderId, final ServerPlayer serverPlayer)
+    {
+        if (getModule(BuildingModules.BUILDER_WORK).getFirstCitizen() == null)
+        {
+            MessageUtils.format(MESSAGE_WARNING_NO_WORKER_ASSIGNED).sendTo(serverPlayer);
+            return;
+        }
+
+        if (!(getColony().getWorkManager().getWorkOrder(orderId) instanceof IBuilderWorkOrder wo)
+              || !(getColony().getServerBuildingManager().getBuilding(wo.getClaimedBy()) instanceof BuildingBuilder lead)
+              || lead.getWorkOrder() != wo)
+        {
+            MessageUtils.format(MESSAGE_WARNING_HELP_NOT_STARTED).sendTo(serverPlayer);
+            return;
+        }
+
+        if (wo.isWorkedOnBy(getID()))
+        {
+            return;
+        }
+
+        if (hasWorkOrder())
+        {
+            MessageUtils.format(MESSAGE_WARNING_HELP_BUSY).sendTo(serverPlayer);
+            return;
+        }
+
+        if (wo.getHelpers().size() >= IBuilderWorkOrder.MAX_HELPERS)
+        {
+            MessageUtils.format(MESSAGE_WARNING_HELP_FULL).sendTo(serverPlayer);
+            return;
+        }
+
+        if (!wo.canBuildIgnoringDistance(this, this.getPosition(), this.getBuildingLevel()))
+        {
+            MessageUtils.format(MESSAGE_WARNING_CANNOTBUILD).sendTo(serverPlayer);
+            return;
+        }
+
+        wo.addHelper(getID());
+        setWorkOrder(wo);
+        setResourceTotal(0);
+        setProgressPos(null, null);
+        getColony().getWorkManager().setDirty(true);
+        markDirty();
+    }
+
+    /**
+     * Stop helping another hut. The project goes on without this hut.
+     *
+     * @param orderId the id of the work order.
+     */
+    public void stopHelping(final int orderId)
+    {
+        final IServerWorkOrder wo = getColony().getWorkManager().getWorkOrder(orderId);
+        if (wo != null && wo.getHelpers().contains(getID()))
+        {
+            getColony().getWorkManager().releaseBuilder(wo, getID());
+            markDirty();
+        }
+    }
+
     @Override
     public boolean canBeBuiltByBuilder(final int newLevel)
     {

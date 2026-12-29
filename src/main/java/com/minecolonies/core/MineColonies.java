@@ -49,6 +49,7 @@ import com.minecolonies.core.network.messages.client.colony.*;
 import com.minecolonies.core.network.messages.server.*;
 import com.minecolonies.core.network.messages.server.colony.*;
 import com.minecolonies.core.network.messages.server.colony.building.*;
+import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderHelpWorkOrderMessage;
 import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderSelectWorkOrderMessage;
 import com.minecolonies.core.network.messages.server.colony.building.enchanter.EnchanterWorkerSetMessage;
 import com.minecolonies.core.network.messages.server.colony.building.fields.AssignFieldMessage;
@@ -407,6 +408,7 @@ public class MineColonies
         FarmFieldUpdateSeedMessage.TYPE.register(registry);
         AdjustSkillCitizenMessage.TYPE.register(registry);
         BuilderSelectWorkOrderMessage.TYPE.register(registry);
+        BuilderHelpWorkOrderMessage.TYPE.register(registry);
         TriggerSettingMessage.TYPE.register(registry);
         AssignFilterableEntityMessage.TYPE.register(registry);
         BuildPickUpMessage.TYPE.register(registry);

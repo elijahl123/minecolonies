@@ -100,7 +100,7 @@ public class ItemResourceScroll extends AbstractItemMinecolonies
         final Optional<IWorkOrderView> currentWorkOrder = buildingView.getColony()
                                                             .getWorkOrders()
                                                             .stream()
-                                                            .filter(o -> o.getClaimedBy().equals(buildingView.getID()))
+                                                            .filter(o -> o.isWorkedOnBy(buildingView.getID()))
                                                             .max(Comparator.comparingInt(IWorkOrderView::getPriority));
         if (currentWorkOrder.isEmpty())
         {

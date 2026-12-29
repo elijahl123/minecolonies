@@ -24,6 +24,9 @@ import com.minecolonies.core.client.gui.modules.building.UniversityModuleWindow;
 import com.minecolonies.core.client.gui.townhall.WindowMainPage;
 import com.minecolonies.core.client.gui.townhall.WindowStatsPage;
 import com.minecolonies.core.colony.buildings.moduleviews.UniversityResearchModuleView;
+import com.minecolonies.core.client.gui.modules.building.WorkOrderModuleWindow;
+import com.minecolonies.core.colony.buildings.moduleviews.BuildingResourcesModuleView;
+import com.minecolonies.core.colony.buildings.moduleviews.WorkOrderListModuleView;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.core.colony.buildings.workerbuildings.PostBox;
@@ -164,11 +167,13 @@ public class UiClientGameTest implements FabricClientGameTest
                 runCase("UI-11", "Child citizen proportions", true, shots -> childCitizen(context, server, colony, shots));
                 runCase("UI-20", "Banner picker", true, shots -> PortRenderingUiTests.bannerPicker(context, colony, shots));
                 runCase("UI-19", "Rack and crafting teaching windows", true, shots -> PortRenderingUiTests.containers(context, server, colony, shots));
+                // Last: takes the warehouse down.
+                runCase("UI-22", "Help another builder", true, shots -> helpBuilder(context, server, colony, shots));
             }
             else
             {
                 final String reason = "UI colony setup did not finish: " + (UiBridge.setupError != null ? UiBridge.setupError : server.computeOnServer(s -> run.report()));
-                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11", "UI-19", "UI-20"))
+                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11", "UI-19", "UI-20", "UI-22"))
                 {
                     if (E2EMode.uiTestSelected(id))
                     {
@@ -315,6 +320,53 @@ public class UiClientGameTest implements FabricClientGameTest
         assertThat(texts.stream().anyMatch(t -> t.contains(workerName)), "Worker list should show the builder '" + workerName + "'. Texts: " + texts);
         assertTranslated("Builder's hut window", texts);
         closeScreen(context);
+    }
+
+    /**
+     * UI-22: the work order list of a builder's hut offers to help another hut's project. Pressing the button shares the project, pressing it
+     * again ends that.
+     */
+    private static void helpBuilder(final ClientGameTestContext context, final TestServerContext server, final UiBridge.Colony colony, final List<Path> shots)
+    {
+        server.runOnServer(s -> {
+            final IColony serverColony = serverColony(s, colony);
+            serverColony.getServerBuildingManager().getBuilding(colony.warehouse()).requestRemoval(s.getPlayerList().getPlayers().get(0), colony.builder());
+        });
+        server.waitFor(s -> ((BuildingBuilder) serverColony(s, colony).getServerBuildingManager().getBuilding(colony.builder())).hasWorkOrder(), 2000);
+        final int order = server.computeOnServer(s -> ((BuildingBuilder) serverColony(s, colony).getServerBuildingManager().getBuilding(colony.builder())).getWorkOrder().getID());
+        context.waitFor(mc -> buildingView(mc, colony.builder()).getModuleViewByType(BuildingResourcesModuleView.class).getWorkOrderId() == order, 2000);
+
+        // The server only listens to a player who stands at the hut.
+        final BlockPos stand = colony.secondBuilder().offset(0, 0, -2);
+        server.runOnServer(s -> s.getPlayerList().getPlayers().get(0).teleportTo(stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5));
+        context.waitFor(mc -> mc.player.blockPosition().closerThan(colony.secondBuilder(), 4), 200);
+
+        final BOWindow window = open(context, mc -> new WorkOrderModuleWindow(buildingView(mc, colony.secondBuilder()).getModuleViewByType(WorkOrderListModuleView.class)));
+        final String help = context.computeOnClient(mc -> Component.translatable("com.minecolonies.coremod.gui.builder.help").getString());
+        final String stop = context.computeOnClient(mc -> Component.translatable("com.minecolonies.coremod.gui.builder.help.stop").getString());
+        shots.add(screenshot(context, "ui22-help"));
+        assertThat(texts(context, window).contains(help), "No '" + help + "' button. Texts: " + texts(context, window));
+        assertTranslated("Work order list", texts(context, window));
+
+        pressOrderButton(context, window);
+        server.waitFor(s -> serverColony(s, colony).getWorkManager().getWorkOrder(order).getHelpers().contains(colony.secondBuilder()), 200);
+        context.waitFor(mc -> UiTestSupport.buttonText(window, "manage").equals(stop), 2000);
+        shots.add(screenshot(context, "ui22-helping"));
+
+        pressOrderButton(context, window);
+        server.waitFor(s -> !serverColony(s, colony).getWorkManager().getWorkOrder(order).isShared(), 200);
+        context.waitFor(mc -> UiTestSupport.buttonText(window, "manage").equals(help), 2000);
+        closeScreen(context);
+        server.runOnServer(s -> serverColony(s, colony).getWorkManager().removeWorkOrder(order));
+    }
+
+    private static void pressOrderButton(final ClientGameTestContext context, final BOWindow window)
+    {
+        context.runOnClient(mc -> {
+            final com.ldtteam.blockui.controls.Button button = window.findPaneOfTypeByID("manage", com.ldtteam.blockui.controls.Button.class);
+            assertThat(button != null && button.isEnabled(), "The button of the work order is missing or disabled");
+            button.handleClick(1, 1);
+        });
     }
 
     /**

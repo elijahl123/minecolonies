@@ -1408,7 +1408,7 @@ public class ColonyConnectionsRobustnessTests
      * start does ({@code Colony.loadColony} + {@code onWorldLoad}). Hut block entities are pointed at the new colony and buildings, as
      * freshly loaded block entities would look them up. Finally the citizen entities are loaded back from their saved data.
      */
-    private static IColony saveAndReload(final IColony colony, final ServerLevel level)
+    static IColony saveAndReload(final IColony colony, final ServerLevel level)
     {
         final CompoundTag tag = colony.getColonyTag().copy();
         // Citizen entities are saved with their chunk and unloaded, like on a server stop; loaded again after the colony.

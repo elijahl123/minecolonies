@@ -81,6 +81,14 @@ public interface IWorkManager
     void clearWorkForCitizen(@NotNull ICitizenData citizen);
 
     /**
+     * Take a hut off a work order, without removing the order. If the hut had claimed it, the first helping hut takes over.
+     *
+     * @param order   the work order.
+     * @param builder the position of the hut.
+     */
+    void releaseBuilder(@NotNull IServerWorkOrder order, @NotNull BlockPos builder);
+
+    /**
      * Save the Work Manager.
      *
      * @param compound Compound to save to.

@@ -560,3 +560,21 @@ worlds. Since 26.4 the terrain columns structures look at hold `null` for solid 
 **Screenshots:** `ui21-normal-world.png`.
 
 **Time budget:** about 2 minutes, depending on the processor.
+
+---
+
+## UI-22 Help another builder
+
+**Tests:** the *Help* and *Stop helping* buttons in the work order list of a builder's hut.
+
+**What happens**
+1. Orders the removal of the warehouse at the first builder's hut and waits until its builder has started.
+2. Walks the player to the second builder's hut (the server only listens to a player within 5 blocks) and opens its work order list.
+3. Presses *Help*, then *Stop helping*.
+
+**Passes when**
+- The first press makes the second hut a helper on the server and the button changes to *Stop helping*; the second press undoes both.
+
+**Screenshots:** `ui22-help.png`, `ui22-helping.png`.
+
+**Time budget:** about 30 seconds.

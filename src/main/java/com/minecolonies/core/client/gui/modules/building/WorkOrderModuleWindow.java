@@ -7,6 +7,8 @@ import com.ldtteam.blockui.controls.ButtonImage;
 import com.ldtteam.blockui.controls.Text;
 import com.ldtteam.blockui.views.Box;
 import com.ldtteam.blockui.views.ScrollingList;
+import com.minecolonies.api.colony.buildings.views.IBuildingView;
+import com.minecolonies.api.colony.workorders.IBuilderWorkOrder;
 import com.minecolonies.api.colony.workorders.IWorkOrder;
 import com.minecolonies.api.colony.workorders.IWorkOrderView;
 import com.minecolonies.api.util.BlockPosUtil;
@@ -17,6 +19,7 @@ import com.minecolonies.core.colony.buildings.moduleviews.SettingsModuleView;
 import com.minecolonies.core.colony.buildings.moduleviews.WorkOrderListModuleView;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.core.network.messages.server.colony.WorkOrderChangeMessage;
+import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderHelpWorkOrderMessage;
 import com.minecolonies.core.network.messages.server.colony.building.builder.BuilderSelectWorkOrderMessage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -114,18 +117,18 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
     {
         currentWorkOrderId = buildingView.getModuleViewByType(BuildingResourcesModuleView.class).getWorkOrderId();
         final Predicate<IWorkOrderView> shouldShow = wo -> wo.shouldShowIn(buildingView);
-        final Predicate<IWorkOrderView> isClaimedBySelf = wo -> wo.getClaimedBy().equals(buildingView.getPosition());
+        final Predicate<IWorkOrderView> isWorkedOnBySelf = wo -> wo.isWorkedOnBy(buildingView.getPosition());
         final Predicate<IWorkOrderView> isUnclaimed = wo -> wo.getClaimedBy().equals(BlockPos.ZERO);
         final Predicate<IWorkOrderView> isInRange = wo -> wo.canBuildIgnoringDistance(buildingView.getPosition(), buildingView.getBuildingLevel());
 
         Predicate<IWorkOrderView> finalPredicate = shouldShow.and(isInRange);
         if (manualMode)
         {
-            finalPredicate = finalPredicate.and(isClaimedBySelf.or(isUnclaimed));
+            finalPredicate = finalPredicate.and(isWorkedOnBySelf.or(isUnclaimed).or(this::isUnderwayElsewhere));
         }
         else
         {
-            finalPredicate = finalPredicate.and(isClaimedBySelf);
+            finalPredicate = finalPredicate.and(isWorkedOnBySelf.or(this::isUnderwayElsewhere));
         }
 
         workOrders.clear();
@@ -133,6 +136,27 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
                             .filter(finalPredicate)
                             .toList());
         sortWorkOrders();
+    }
+
+    /**
+     * Whether another builder's hut is working on an order right now, so that this hut can help.
+     *
+     * @param order the work order.
+     * @return true if so.
+     */
+    private boolean isUnderwayElsewhere(final IWorkOrderView order)
+    {
+        if (!order.isClaimed() || order.isWorkedOnBy(buildingView.getPosition()))
+        {
+            return false;
+        }
+        final IBuildingView lead = buildingView.getColony().getClientBuildingManager().getBuilding(order.getClaimedBy());
+        if (!(lead instanceof BuildingBuilder.View))
+        {
+            return false;
+        }
+        final BuildingResourcesModuleView resources = lead.getModuleViewByType(BuildingResourcesModuleView.class);
+        return resources != null && resources.getWorkOrderId() == order.getID();
     }
 
     /**
@@ -147,7 +171,8 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
 
     /**
      * Gets the display group of a work order: current, queued for this hut, then available
-     * to be assigned or claimed.
+     * to be assigned or claimed,
+     * then those of other huts that this hut can help with.
      *
      * @param order              the work order.
      * @param currentWorkOrderId the current work order ID.
@@ -163,7 +188,7 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
         {
             return 1;
         }
-        return 2;
+        return order.isClaimed() ? 3 : 2;
     }
 
     /**
@@ -189,14 +214,24 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
         String disabledMessage = "";
 
         Text workOrderTextPanel = rowPane.findPaneOfTypeByID(WORK_ORDER_NAME, Text.class);
+        final Component tooltip = order.isShared()
+                                    ? Component.empty().append(order.getDisplayName()).append("\n").append(Component.translatable("com.minecolonies.coremod.gui.builder.help.count", order.getHelpers().size() + 1))
+                                    : order.getDisplayName();
         PaneBuilders.tooltipBuilder()
-          .append(order.getDisplayName())
+          .append(tooltip)
           .hoverPane(workOrderTextPanel)
           .build();
         workOrderTextPanel.setText(order.getDisplayName());
         rowPane.findPaneOfTypeByID(WORK_ORDER_POS, Text.class)
           .setText(Component.translatableEscape("com.minecolonies.coremod.gui.blocks.distance", BlockPosUtil.getDistance2D(order.getLocation(), buildingView.getPosition())));
 
+        if (order.isClaimed() && !order.getClaimedBy().equals(buildingView.getPosition()))
+        {
+            updateHelpRow(order, rowPane);
+            return;
+        }
+
+        rowPane.findPaneOfTypeByID(WORK_ORDER_SELECT, ButtonImage.class).setEnabled(true);
         if (buildingView.getAllAssignedCitizens().isEmpty())
         {
             disabledMessage = MESSAGE_WARNING_NO_WORKER_ASSIGNED;
@@ -231,6 +266,47 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
     }
 
     /**
+     * Updates the button of an order that another hut has claimed: join as a helper, or stop helping.
+     *
+     * @param order   the work order.
+     * @param rowPane the row.
+     */
+    private void updateHelpRow(final IWorkOrderView order, @NotNull final Pane rowPane)
+    {
+        final ButtonImage button = rowPane.findPaneOfTypeByID(WORK_ORDER_SELECT, ButtonImage.class);
+        String message = "com.minecolonies.coremod.gui.builder.help.tooltip";
+        boolean enabled = true;
+
+        if (order.isWorkedOnBy(buildingView.getPosition()))
+        {
+            button.setText(Component.translatable("com.minecolonies.coremod.gui.builder.help.stop"));
+            message = "com.minecolonies.coremod.gui.builder.help.stop.tooltip";
+        }
+        else
+        {
+            button.setText(Component.translatable("com.minecolonies.coremod.gui.builder.help"));
+            if (buildingView.getAllAssignedCitizens().isEmpty())
+            {
+                message = MESSAGE_WARNING_NO_WORKER_ASSIGNED;
+                enabled = false;
+            }
+            else if (currentWorkOrderId > 0)
+            {
+                message = MESSAGE_WARNING_HELP_BUSY;
+                enabled = false;
+            }
+            else if (order.getHelpers().size() >= IBuilderWorkOrder.MAX_HELPERS)
+            {
+                message = MESSAGE_WARNING_HELP_FULL;
+                enabled = false;
+            }
+        }
+
+        button.setEnabled(enabled);
+        PaneBuilders.tooltipBuilder().hoverPane(button).build().setText(Component.translatable(message));
+    }
+
+    /**
      * On click select the clicked work order.
      *
      * @param button the clicked button.
@@ -244,6 +320,10 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
         {
             view.setClaimedBy(buildingView.getPosition());
             new WorkOrderChangeMessage(buildingView, view.getID(), true, 0).sendToServer();
+        }
+        else if (view.isClaimed())
+        {
+            new BuilderHelpWorkOrderMessage(buildingView, view.getID(), !view.isWorkedOnBy(buildingView.getPosition())).sendToServer();
         }
         else
         {

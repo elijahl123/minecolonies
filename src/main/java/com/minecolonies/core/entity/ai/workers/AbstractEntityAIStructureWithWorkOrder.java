@@ -39,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 
 import static com.ldtteam.structurize.placement.AbstractBlueprintIterator.NULL_POS;
 import static com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState.IDLE;
+import static com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState.LOAD_STRUCTURE;
 import static com.minecolonies.api.util.constant.Constants.STACKSIZE;
 import static com.minecolonies.api.util.constant.StatisticsConstants.*;
 import static com.minecolonies.api.util.constant.TranslationConstants.COM_MINECOLONIES_COREMOD_ENTITY_BUILDER_BUILD_START;
@@ -83,6 +84,21 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
     private BlueprintFrameIterator requestFrameIterator = null;
 
     /**
+     * While helping another hut: whether the materials for our part are listed. The claiming hut's flag is in the work order.
+     */
+    private boolean helperMaterialsRequested = false;
+
+    /**
+     * The split of the structure we work with, see {@link IBuilderWorkOrder#getSplitVersion()}.
+     */
+    private int splitVersion = 0;
+
+    /**
+     * Set when the split changed and our materials have to be listed again.
+     */
+    private boolean splitChanged = false;
+
+    /**
      * Initialize the builder and add all his tasks.
      *
      * @param job the job he has.
@@ -114,6 +130,12 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
     {
         if (loadingBlueprint)
         {
+            return getState();
+        }
+
+        if (building.getWorkOrder() != null && building.getWorkOrder().isBlueprintLoading())
+        {
+            // Somebody else loads it, e.g. another builder of the same project.
             return getState();
         }
 
@@ -160,7 +182,7 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
             return getState();
         }
 
-        if (building.getWorkOrder().isRequested())
+        if (areMaterialsRequested())
         {
             return afterStructureLoading();
         }
@@ -192,9 +214,96 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
 
         final boolean removal = workOrder.getWorkOrderType() == WorkOrderType.REMOVE;
 
+        splitVersion = workOrder.getSplitVersion();
+        splitChanged = false;
+        resetMaterialList();
+        if (workOrder.isShared())
+        {
+            // The stage is the one of the project, our part of it is checked from the start.
+            building.setProgressPos(null, null);
+        }
+
         loadStructure(workOrder, pos, removal);
         workOrder.setCleared(false);
-        workOrder.setRequested(removal);
+        if (building.getWorkOrder() == workOrder)
+        {
+            setMaterialsRequested(removal);
+        }
+    }
+
+    /**
+     * Start listing the materials from the beginning the next time.
+     */
+    private void resetMaterialList()
+    {
+        requestProgress = null;
+        requestState = RequestStage.SOLID_FRAME;
+        requestFrameIterator = null;
+    }
+
+    /**
+     * Whether the materials for our part of the structure are listed.
+     *
+     * @return true if so.
+     */
+    private boolean areMaterialsRequested()
+    {
+        return building.isHelping() ? helperMaterialsRequested : building.getWorkOrder().isRequested();
+    }
+
+    @Override
+    protected void setMaterialsRequested(final boolean requested)
+    {
+        if (building.isHelping())
+        {
+            helperMaterialsRequested = requested;
+        }
+        else
+        {
+            super.setMaterialsRequested(requested);
+        }
+    }
+
+    /**
+     * A builder joined or left the project: our part is a different one now. Drops the old materials list and its requests, and goes through the
+     * current stage again. Finished blocks are skipped.
+     */
+    private void onSplitChanged()
+    {
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
+        splitVersion = workOrder.getSplitVersion();
+        splitChanged = true;
+
+        building.cancelAllRequestsOfCitizenOrBuilding(worker.getCitizenData());
+        building.cancelAllRequestsOfCitizenOrBuilding(null);
+        building.resetNeededResources();
+        building.setResourceTotal(0);
+        building.setProgressPos(null, null);
+        worker.getCitizenData().setStatusPosition(null);
+
+        resetMaterialList();
+        resetStageProgress();
+        recalculated = false;
+        setMaterialsRequested(workOrder.getWorkOrderType() == WorkOrderType.REMOVE);
+        if (workOrder.getStage() != null)
+        {
+            structurePlacer.getB().setStage(workOrder.getStage());
+        }
+    }
+
+    @Override
+    @NotNull
+    protected IAIState startBuilding()
+    {
+        if (splitChanged && building.getWorkOrder() != null)
+        {
+            if (!areMaterialsRequested())
+            {
+                return LOAD_STRUCTURE;
+            }
+            splitChanged = false;
+        }
+        return super.startBuilding();
     }
 
     /**
@@ -202,7 +311,7 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
      */
     private void requestMaterialsState()
     {
-        if (Constants.BUILDER_INF_RESOURECES || building.getWorkOrder().isRequested() || building.getWorkOrder().getWorkOrderType() == WorkOrderType.REMOVE)
+        if (Constants.BUILDER_INF_RESOURECES || areMaterialsRequested() || building.getWorkOrder().getWorkOrderType() == WorkOrderType.REMOVE)
         {
             recalculated = true;
             return;
@@ -211,18 +320,18 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
         final AbstractBuildingStructureBuilder buildingWorker = building;
         if (requestMaterials())
         {
-            building.getWorkOrder().setRequested(true);
+            setMaterialsRequested(true);
         }
         int newQuantity = buildingWorker.getNeededResources().values().stream().mapToInt(ItemStorage::getAmount).sum();
-        if (building.getWorkOrder().getAmountOfResources() == 0 || newQuantity > building.getWorkOrder().getAmountOfResources())
+        if (building.getResourceTotal() == 0 || newQuantity > building.getResourceTotal())
         {
-            building.getWorkOrder().setAmountOfResources(newQuantity);
+            building.setResourceTotal(newQuantity);
         }
     }
     @Override
     protected boolean checkIfNeedsItem()
     {
-        if (building.hasWorkOrder() && building.getNeededResources().isEmpty() && !building.hasCitizenCompletedRequests(worker.getCitizenData()) && !recalculated && (structurePlacer == null || !structurePlacer.getB().hasBluePrint() || !building.getWorkOrder().isRequested()))
+        if (building.hasWorkOrder() && building.getNeededResources().isEmpty() && !building.hasCitizenCompletedRequests(worker.getCitizenData()) && !recalculated && (structurePlacer == null || !structurePlacer.getB().hasBluePrint() || !areMaterialsRequested()))
         {
             return false;
         }
@@ -490,6 +599,11 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
             building.cancelAllRequestsOfCitizenOrBuilding(worker.getCitizenData());
             building.cancelAllRequestsOfCitizenOrBuilding(null);
             building.setProgressPos(null, BuildingProgressStage.CLEAR);
+            return true;
+        }
+        if (structurePlacer != null && !loadingBlueprint && building.getWorkOrder().getSplitVersion() != splitVersion)
+        {
+            onSplitChanged();
             return true;
         }
         return building.getWorkOrder() != null && (!WorldUtil.isBlockLoaded(world, building.getWorkOrder().getLocation()));
