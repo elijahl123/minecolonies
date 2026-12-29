@@ -1,6 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.service;
 
-import com.google.common.collect.ImmutableList;
+import com.minecolonies.core.util.WorkShareUtils;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
@@ -113,6 +113,7 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
             return DECIDE;
         }
 
+        currentPatient = null;
         final BuildingHospital hospital = building;
         for (final AbstractEntityCitizen citizen : WorldUtil.getEntitiesWithinBuilding(world, AbstractEntityCitizen.class, building,
             cit -> cit.getCitizenData() != null && cit.getCitizenData().getCitizenDiseaseHandler().isSick()))
@@ -128,6 +129,11 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
                 hospital.removePatientFile(patient);
                 continue;
             }
+            if (isWithOtherHealer(patient))
+            {
+                continue;
+            }
+
             final EntityCitizen citizen = (EntityCitizen) data.getEntity().get();
             final Disease disease = citizen.getCitizenData().getCitizenDiseaseHandler().getDisease();
 
@@ -159,35 +165,17 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
                         return CURE;
                     }
 
-                    final ImmutableList<IRequest<? extends Stack>> list = building.getOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(Stack.class));
-                    final ImmutableList<IRequest<? extends Stack>> completed = building.getCompletedRequestsOfType(worker.getCitizenData(), TypeToken.of(Stack.class));
                     for (final ItemStorage cure : disease.cureItems())
                     {
                         if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Disease.hasCureItem(cure)))
                         {
                             if (InventoryUtils.getCountFromBuilding(building, Disease.hasCureItem(cure)) >= cure.getAmount())
                             {
+                                this.currentPatient = patient;
                                 needsCurrently = new Tuple<>(Disease.hasCureItem(cure), cure.getAmount());
                                 return GATHERING_REQUIRED_MATERIALS;
                             }
-                            boolean hasCureRequested = false;
-                            for (final IRequest<? extends Stack> request : list)
-                            {
-                                if (Disease.isCureItem(request.getRequest().getStack(), cure))
-                                {
-                                    hasCureRequested = true;
-                                    break;
-                                }
-                            }
-                            for (final IRequest<? extends Stack> request : completed)
-                            {
-                                if (Disease.isCureItem(request.getRequest().getStack(), cure))
-                                {
-                                    hasCureRequested = true;
-                                    break;
-                                }
-                            }
-                            if (!hasCureRequested)
+                            if (!isCureRequested(cure))
                             {
                                 patient.setState(Patient.PatientState.NEW);
                                 break;
@@ -269,32 +257,12 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
             return DECIDE;
         }
 
-        final ImmutableList<IRequest<? extends Stack>> list = building.getOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(Stack.class));
-        final ImmutableList<IRequest<? extends Stack>> completed = building.getCompletedRequestsOfType(worker.getCitizenData(), TypeToken.of(Stack.class));
-
         for (final ItemStorage cure : disease.cureItems())
         {
             if (!InventoryUtils.hasItemInItemHandler(worker.getInventoryCitizen(), Disease.hasCureItem(cure))
                   && InventoryUtils.getCountFromBuilding(building, Disease.hasCureItem(cure)) <= 0)
             {
-                boolean hasRequest = false;
-                for (final IRequest<? extends Stack> request : list)
-                {
-                    if (Disease.isCureItem(request.getRequest().getStack(), cure))
-                    {
-                        hasRequest = true;
-                        break;
-                    }
-                }
-                for (final IRequest<? extends Stack> request : completed)
-                {
-                    if (Disease.isCureItem(request.getRequest().getStack(), cure))
-                    {
-                        hasRequest = true;
-                        break;
-                    }
-                }
-                if (!hasRequest)
+                if (!isCureRequested(cure))
                 {
                     worker.getCitizenData().createRequestAsync(new Stack(cure.getItemStack(), REQUEST_COUNT, 1));
                 }
@@ -534,5 +502,59 @@ public class EntityAIWorkHealer extends AbstractEntityAIInteract<JobHealer, Buil
             StatsUtil.trackStatByName(building, DISEASES_TREATED, disease.name(), 1);
             worker.getCitizenColonyHandler().getColonyOrRegister().getStatisticsManager().increment(NUM_DISEASES_TREATED, worker.getCitizenColonyHandler().getColonyOrRegister().getDay());
         }
+    }
+
+    /**
+     * Check whether a healer of this hospital asked for a cure item already.
+     *
+     * @param cure the item.
+     * @return true if so.
+     */
+    private boolean isCureRequested(final ItemStorage cure)
+    {
+        for (final ICitizenData healer : WorkShareUtils.getColleagues(worker.getCitizenData()))
+        {
+            if (healer == worker.getCitizenData() || healer.isWorking())
+            {
+                for (final IRequest<? extends Stack> request : building.getOpenRequestsOfType(healer.getId(), TypeToken.of(Stack.class)))
+                {
+                    if (Disease.isCureItem(request.getRequest().getStack(), cure))
+                    {
+                        return true;
+                    }
+                }
+                for (final IRequest<? extends Stack> request : building.getCompletedRequestsOfType(healer, TypeToken.of(Stack.class)))
+                {
+                    if (Disease.isCureItem(request.getRequest().getStack(), cure))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Check whether another healer of this hospital is taking care of a patient right now.
+     *
+     * @param patient the patient.
+     * @return true if so.
+     */
+    private boolean isWithOtherHealer(final Patient patient)
+    {
+        for (final ICitizenData colleague : WorkShareUtils.getColleagues(worker.getCitizenData()))
+        {
+            if (colleague != worker.getCitizenData()
+                  && colleague.isWorking()
+                  && colleague.getJob() instanceof JobHealer other
+                  && other.getWorkerAI() instanceof EntityAIWorkHealer otherAI
+                  && otherAI.currentPatient != null
+                  && otherAI.currentPatient.getId() == patient.getId())
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

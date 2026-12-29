@@ -7,6 +7,7 @@ import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
 import com.ldtteam.structurize.placement.handlers.placement.PlacementHandlers;
 import com.ldtteam.structurize.util.BlockInfo;
 import com.ldtteam.structurize.util.BlockUtils;
+import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
@@ -342,11 +343,15 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                         {
                             // With several builders on the project, the one whose part this is needs one block less.
                             final BlockPos localPos = workPos.subtract(workOrder.getLocation()).offset(workOrder.getBlueprint().getPrimaryBlockOffset());
-                            final IBuilding building = colony.getServerBuildingManager()
-                                .getBuilding(workOrder instanceof IBuilderWorkOrder shared ? shared.getBuilderFor(localPos) : workOrder.getClaimedBy());
+                            final ICitizenData builder = workOrder instanceof IBuilderWorkOrder shared
+                                ? colony.getCitizenManager().getCivilian(shared.getWorkerFor(localPos))
+                                : null;
+                            final IBuilding building = builder != null && builder.getWorkBuilding() != null
+                                ? builder.getWorkBuilding()
+                                : colony.getServerBuildingManager().getBuilding(workOrder.getClaimedBy());
                             for (final ItemStack stack : requiredItem)
                             {
-                                building.getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(stack, 1);
+                                building.getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(stack, 1, builder);
                             }
 
                             if (ColonyConstants.rand.nextInt(20) == 0)

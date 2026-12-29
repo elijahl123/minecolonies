@@ -103,9 +103,9 @@ public class EnchanterStationsModule extends AbstractBuildingModule implements I
      * @return the unique pos id of it.
      */
     @Nullable
-    public BlockPos getRandomBuildingToDrainFrom()
+    public BlockPos getRandomBuildingToDrainFrom(final Set<BlockPos> taken)
     {
-        final List<BlockPos> buildings = buildingToGatherFrom.entrySet().stream().filter(k -> !k.getValue()).map(Map.Entry::getKey).collect(Collectors.toList());
+        final List<BlockPos> buildings = buildingToGatherFrom.entrySet().stream().filter(k -> !k.getValue() && !taken.contains(k.getKey())).map(Map.Entry::getKey).collect(Collectors.toList());
         if (buildings.isEmpty())
         {
             return null;

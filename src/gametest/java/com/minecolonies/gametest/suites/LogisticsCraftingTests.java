@@ -258,7 +258,11 @@ public class LogisticsCraftingTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 8000, skyAccess = true)
     public void log03_craftingChain(final GameTestHelper helper)
     {
-        final ColonyFixture fixture = ColonyFixture.create(helper);
+        craftingChain(ColonyFixture.create(helper));
+    }
+
+    static void craftingChain(final ColonyFixture fixture)
+    {
         final Logistics lg = new Logistics(fixture);
         final IBuilding[] huts = new IBuilding[2];
         final ICitizenData[] worker = new ICitizenData[1];

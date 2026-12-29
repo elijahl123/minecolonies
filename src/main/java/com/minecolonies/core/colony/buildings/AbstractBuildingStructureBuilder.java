@@ -23,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -31,6 +32,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import static com.minecolonies.api.util.constant.EquipmentLevelConstants.TOOL_LEVEL_WOOD_OR_GOLD;
 import static com.minecolonies.api.util.constant.NbtTagConstants.*;
@@ -57,19 +59,48 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     private static final String TAG_HELPER_RESOURCE_TOTAL = "helperResourceTotal";
 
     /**
-     * Progress position of the builder.
+     * Tags for the progress of each builder in huts where several builders share a build.
      */
-    private BlockPos progressPos;
+    private static final String TAG_BUILDERS       = "builders";
+    private static final String TAG_BUILDER_ID     = "id";
+    private static final String TAG_RESOURCE_TOTAL = "resourceTotal";
 
     /**
-     * Progress stage of the builder.
+     * How far a builder is with its part of the build.
      */
-    private BuildingProgressStage progressStage;
+    private static final class Progress
+    {
+        /**
+         * Progress position of the builder.
+         */
+        private BlockPos pos;
+
+        /**
+         * Progress stage of the builder.
+         */
+        private BuildingProgressStage stage;
+
+        /**
+         * The progress counter of the builder.
+         */
+        private int counter = 0;
+
+        /**
+         * The amount of resources the builder needs in total for its part.
+         */
+        private int resourceTotal = 0;
+    }
 
     /**
-     * The progress counter of the builder.
+     * The progress by builder, see {@link #progressKey}.
      */
-    private int progressCounter = 0;
+    private final Map<Integer, Progress> progress = new TreeMap<>();
+
+    /**
+     * The work order and its split that the progress belongs to, 0 if not known yet.
+     */
+    private int splitOrder   = 0;
+    private int splitVersion = 0;
 
     /**
      * all the fluids to be removed in fluids_remove.
@@ -82,11 +113,6 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     private int workOrderId;
 
     /**
-     * The amount of resources this hut needs in total for its part, while it helps another hut. The claiming hut's amount is in the work order.
-     */
-    private int helperResourceTotal = 0;
-
-    /**
      * Public constructor of the building, creates an object of the building.
      *
      * @param c the colony.
@@ -95,6 +121,81 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     public AbstractBuildingStructureBuilder(final IColony c, final BlockPos l)
     {
         super(c, l);
+    }
+
+    /**
+     * Whether several builders of this hut can work on its build together. Otherwise there is only one progress and one list of materials.
+     *
+     * @return true if so.
+     */
+    public boolean isBuiltTogether()
+    {
+        return false;
+    }
+
+    /**
+     * The builders of this hut.
+     *
+     * @return a list, those hired first come first.
+     */
+    public List<ICitizenData> getBuilders()
+    {
+        return getFirstModuleOccurance(WorkerBuildingModule.class).getAssignedCitizen();
+    }
+
+    /**
+     * Get the key under which the progress and the materials of a builder are kept.
+     *
+     * @param builder the builder.
+     * @return its id, or 0 in huts where the builders don't share a build.
+     */
+    public int progressKey(@Nullable final ICitizenData builder)
+    {
+        return isBuiltTogether() && builder != null ? builder.getId() : 0;
+    }
+
+    /**
+     * Get the progress of a builder.
+     */
+    private Progress progressOf(@Nullable final ICitizenData builder)
+    {
+        final int key = progressKey(builder);
+        Progress result = progress.get(key);
+        if (result == null)
+        {
+            // Saves from before several builders shared a hut have a single entry without a builder.
+            result = isBuiltTogether() && progress.containsKey(0) ? progress.remove(0) : new Progress();
+            progress.put(key, result);
+        }
+        return result;
+    }
+
+    /**
+     * Called by each builder when the build is split in another way: everything that belongs to the old parts is dropped, once for all builders of
+     * this hut.
+     *
+     * @param workOrder the current work order.
+     */
+    public void updateSplit(@NotNull final IBuilderWorkOrder workOrder)
+    {
+        if (splitOrder == workOrder.getID() && splitVersion != workOrder.getSplitVersion())
+        {
+            cancelAllRequestsOfCitizenOrBuilding(null);
+            resetNeededResources();
+            resetProgress();
+            setHutResourceTotal(0);
+        }
+        splitOrder = workOrder.getID();
+        splitVersion = workOrder.getSplitVersion();
+    }
+
+    /**
+     * Forget the progress of all builders of this hut.
+     */
+    public void resetProgress()
+    {
+        progress.clear();
+        markDirty();
     }
 
     /**
@@ -111,13 +212,25 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     @Override
     public int buildingRequiresCertainAmountOfItem(final ItemStack stack, final List<ItemStorage> localAlreadyKept, final boolean inventory, final JobEntry jobEntry)
     {
+        return buildingRequiresCertainAmountOfItem(stack, localAlreadyKept, inventory, jobEntry, null);
+    }
+
+    /**
+     * Same as {@link #buildingRequiresCertainAmountOfItem(ItemStack, List, boolean, JobEntry)}, for the inventory of a certain builder.
+     *
+     * @param builder the builder.
+     */
+    public int buildingRequiresCertainAmountOfItem(
+      final ItemStack stack, final List<ItemStorage> localAlreadyKept, final boolean inventory, final JobEntry jobEntry, @Nullable final ICitizenData builder)
+    {
         if (inventory)
         {
             final int hashCode = stack.getComponentsPatch().hashCode();
             final String key = stack.getItem().getDescriptionId() + "-" + hashCode;
-            if (getRequiredResources() != null && getRequiredResources().getResourceMap().containsKey(key))
+            final BuilderBucket bucket = getRequiredResources(builder);
+            if (bucket != null && bucket.getResourceMap().containsKey(key))
             {
-                final int qtyToKeep = getRequiredResources().getResourceMap().get(key);
+                final int qtyToKeep = bucket.getResourceMap().get(key);
                 if (localAlreadyKept.contains(new ItemStorage(stack)))
                 {
                     for (final ItemStorage storage : localAlreadyKept)
@@ -222,10 +335,14 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
     {
         super.deserializeNBT(provider, compound);
+        progress.clear();
         if (compound.contains(TAG_PROGRESS_POS))
         {
-            progressPos = BlockPosUtil.read(compound, TAG_PROGRESS_POS);
-            progressStage = BuildingProgressStage.values()[compound.getIntOr(TAG_PROGRESS_STAGE, 0)];
+            readProgress(compound, 0);
+        }
+        for (final Tag builder : compound.getListOrEmpty(TAG_BUILDERS))
+        {
+            readProgress((CompoundTag) builder, ((CompoundTag) builder).getIntOr(TAG_BUILDER_ID, 0));
         }
 
         if (compound.contains(TAG_FLUIDS_REMOVE))
@@ -244,10 +361,34 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
             });
         }
 
-        this.helperResourceTotal = compound.getIntOr(TAG_HELPER_RESOURCE_TOTAL, 0);
+        if (compound.contains(TAG_HELPER_RESOURCE_TOTAL))
+        {
+            progressOf(null).resourceTotal = compound.getIntOr(TAG_HELPER_RESOURCE_TOTAL, 0);
+        }
         if (compound.contains(TAG_WORK_ORDER))
         {
             this.workOrderId = compound.getIntOr(TAG_WORK_ORDER, 0);
+        }
+    }
+
+    private void readProgress(final CompoundTag compound, final int key)
+    {
+        final Progress result = new Progress();
+        if (compound.contains(TAG_PROGRESS_POS))
+        {
+            result.pos = BlockPosUtil.read(compound, TAG_PROGRESS_POS);
+            result.stage = BuildingProgressStage.values()[compound.getIntOr(TAG_PROGRESS_STAGE, 0)];
+        }
+        result.resourceTotal = compound.getIntOr(TAG_RESOURCE_TOTAL, 0);
+        progress.put(key, result);
+    }
+
+    private static void writeProgress(final CompoundTag compound, final Progress progress)
+    {
+        if (progress.pos != null)
+        {
+            BlockPosUtil.write(compound, TAG_PROGRESS_POS, progress.pos);
+            compound.putInt(TAG_PROGRESS_STAGE, progress.stage.ordinal());
         }
     }
 
@@ -255,10 +396,24 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     public CompoundTag serializeNBT(@NotNull final HolderLookup.Provider provider)
     {
         final CompoundTag compound = super.serializeNBT(provider);
-        if (progressPos != null)
+        final ListTag builders = new ListTag();
+        progress.forEach((key, builderProgress) -> {
+            if (key == 0)
+            {
+                writeProgress(compound, builderProgress);
+            }
+            else
+            {
+                final CompoundTag builder = new CompoundTag();
+                builder.putInt(TAG_BUILDER_ID, key);
+                builder.putInt(TAG_RESOURCE_TOTAL, builderProgress.resourceTotal);
+                writeProgress(builder, builderProgress);
+                builders.add(builder);
+            }
+        });
+        if (!builders.isEmpty())
         {
-            BlockPosUtil.write(compound, TAG_PROGRESS_POS, progressPos);
-            compound.putInt(TAG_PROGRESS_STAGE, progressStage.ordinal());
+            compound.put(TAG_BUILDERS, builders);
         }
 
         final ListTag fluidsToRemove = new ListTag();
@@ -275,7 +430,6 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
         if (workOrderId != 0)
         {
             compound.putInt(TAG_WORK_ORDER, workOrderId);
-            compound.putInt(TAG_HELPER_RESOURCE_TOTAL, helperResourceTotal);
         }
 
         return compound;
@@ -291,8 +445,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     {
         super.serializeToView(buf, fullSync);
 
-        final WorkerBuildingModule module = getFirstModuleOccurance(WorkerBuildingModule.class);
-        buf.writeUtf(module.getFirstCitizen() != null ? module.getFirstCitizen().getName() : "");
+        buf.writeUtf(getBuilders().stream().map(ICitizenData::getName).collect(Collectors.joining(", ")));
     }
 
     /**
@@ -306,42 +459,57 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     }
 
     /**
-     * Get the needed resources for the current build.
+     * Get the resources one builder needs for its part of the current build.
      *
-     * @return the bucket.
+     * @param builder the builder.
+     * @return an unmodifiable map.
      */
-    @Nullable
-    public BuilderBucket getRequiredResources()
+    public Map<String, BuildingBuilderResource> getNeededResources(@Nullable final ICitizenData builder)
     {
-        return getModule(BuildingModules.BUILDING_RESOURCES).getRequiredResources();
+        return getModule(BuildingModules.BUILDING_RESOURCES).getNeededResources(builder);
     }
 
     /**
-     * Check if the resources are in the bucket.
+     * Get the batch of resources a builder works with right now.
      *
-     * @param stack the stack to check.
+     * @param builder the builder.
+     * @return the bucket.
+     */
+    @Nullable
+    public BuilderBucket getRequiredResources(@Nullable final ICitizenData builder)
+    {
+        return getModule(BuildingModules.BUILDING_RESOURCES).getRequiredResources(builder);
+    }
+
+    /**
+     * Check if the resources are in the current bucket of a builder.
+     *
+     * @param stack   the stack to check.
+     * @param builder the builder.
      * @return true if so.
      */
-    public boolean hasResourceInBucket(final ItemStack stack)
+    public boolean hasResourceInBucket(final ItemStack stack, @Nullable final ICitizenData builder)
     {
         final int hashCode = stack.getComponentsPatch().hashCode();
         final String key = stack.getItem().getDescriptionId() + "-" + hashCode;
-        return getRequiredResources() != null && getRequiredResources().getResourceMap().containsKey(key);
+        final BuilderBucket bucket = getRequiredResources(builder);
+        return bucket != null && bucket.getResourceMap().containsKey(key);
     }
 
     /**
      * Add a new resource to the needed list.
      *
-     * @param res    the resource.
-     * @param amount the amount.
+     * @param res     the resource.
+     * @param amount  the amount.
+     * @param builder the builder that needs it.
      */
-    public void addNeededResource(@Nullable final ItemStack res, final int amount)
+    public void addNeededResource(@Nullable final ItemStack res, final int amount, @Nullable final ICitizenData builder)
     {
         if (res != null)
         {
             final ItemStack copy = res.copy();
             copy.setCount(1);
-            getModule(BuildingModules.BUILDING_RESOURCES).addNeededResource(copy, amount);
+            getModule(BuildingModules.BUILDING_RESOURCES).addNeededResource(copy, amount, builder);
             this.markDirty();
         }
     }
@@ -349,17 +517,29 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     /**
      * Reduce a resource of the needed list.
      *
-     * @param res    the resource.
-     * @param amount the amount.
+     * @param res     the resource.
+     * @param amount  the amount.
+     * @param builder the builder that needs it.
      */
-    public void reduceNeededResource(final ItemStack res, final int amount)
+    public void reduceNeededResource(final ItemStack res, final int amount, @Nullable final ICitizenData builder)
     {
-        getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(res, amount);
+        getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(res, amount, builder);
         this.markDirty();
     }
 
     /**
-     * Resets the needed resources completely.
+     * Resets the needed resources of one builder completely.
+     *
+     * @param builder the builder.
+     */
+    public void resetNeededResources(@Nullable final ICitizenData builder)
+    {
+        getModule(BuildingModules.BUILDING_RESOURCES).resetNeededResources(builder);
+        this.markDirty();
+    }
+
+    /**
+     * Resets the needed resources of all builders completely.
      */
     public void resetNeededResources()
     {
@@ -379,39 +559,39 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     }
 
     /**
-     * Set the progress position of the builder.
+     * Set the progress position of a builder.
      *
      * @param blockPos the last blockPos.
      * @param stage    the stage to set.
+     * @param builder  the builder.
      */
-    public void setProgressPos(final BlockPos blockPos, final BuildingProgressStage stage)
+    public void setProgressPos(final BlockPos blockPos, final BuildingProgressStage stage, @Nullable final ICitizenData builder)
     {
-        this.progressPos = blockPos;
-        if (this.progressCounter > COUNT_TO_STORE_POS || blockPos == null || stage != progressStage)
+        final Progress current = progressOf(builder);
+        current.pos = blockPos;
+        if (current.counter > COUNT_TO_STORE_POS || blockPos == null || stage != current.stage)
         {
             this.markDirty();
-            this.progressCounter = 0;
+            current.counter = 0;
         }
         else
         {
-            this.progressCounter++;
+            current.counter++;
         }
-        this.progressStage = stage;
+        current.stage = stage;
     }
 
     /**
-     * Getter for the progress position.
+     * Getter for the progress position of a builder.
      *
+     * @param builder the builder.
      * @return the current progress and stage.
      */
     @Nullable
-    public Tuple<BlockPos, BuildingProgressStage> getProgress()
+    public Tuple<BlockPos, BuildingProgressStage> getProgress(@Nullable final ICitizenData builder)
     {
-        if (this.progressPos == null)
-        {
-            return null;
-        }
-        return new Tuple<>(this.progressPos, this.progressStage);
+        final Progress current = progressOf(builder);
+        return current.pos == null ? null : new Tuple<>(current.pos, current.stage);
     }
 
     /**
@@ -462,14 +642,15 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     }
 
     /**
-     * Return the next bucket to work on.
+     * Return the next bucket a builder will work on.
      *
-     * @return the next bucket or a tuple with null inside if non available.
+     * @param builder the builder.
+     * @return the next bucket or null if there is none.
      */
     @Nullable
-    public BuilderBucket getNextBucket()
+    public BuilderBucket getNextBucket(@Nullable final ICitizenData builder)
     {
-        return getFirstModuleOccurance(BuildingResourcesModule.class).getNextBucket();
+        return getFirstModuleOccurance(BuildingResourcesModule.class).getNextBucket(builder);
     }
 
     /**
@@ -496,7 +677,7 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
 
         setWorkOrder(null);
         resetNeededResources();
-        this.setProgressPos(null, null);
+        resetProgress();
         this.cancelAllRequestsOfCitizenOrBuilding(null);
     }
 
@@ -587,24 +768,45 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
         {
             return 0;
         }
-        return isHelping() ? helperResourceTotal : workOrder.getAmountOfResources();
+        return isHelping() ? progress.values().stream().mapToInt(part -> part.resourceTotal).sum() : workOrder.getAmountOfResources();
     }
 
     /**
-     * Set the amount of resources this hut needs in total for its part of the current work order.
+     * Get the amount of resources a builder needs in total for its part of the current work order.
      *
-     * @param total the amount.
+     * @param builder the builder.
+     * @return the amount.
      */
-    public void setResourceTotal(final int total)
+    public int getResourceTotal(@Nullable final ICitizenData builder)
     {
-        if (isHelping())
+        final IBuilderWorkOrder workOrder = getWorkOrder();
+        if (workOrder == null)
         {
-            helperResourceTotal = total;
-            markDirty();
+            return 0;
         }
-        else if (getWorkOrder() != null)
+        // The work order knows it for a builder who works alone.
+        return isHelping() || workOrder.isSplit() ? progressOf(builder).resourceTotal : workOrder.getAmountOfResources();
+    }
+
+    /**
+     * Set the amount of resources a builder needs in total for its part of the current work order.
+     *
+     * @param total   the amount.
+     * @param builder the builder.
+     */
+    public void setResourceTotal(final int total, @Nullable final ICitizenData builder)
+    {
+        progressOf(builder).resourceTotal = total;
+        setHutResourceTotal(progress.values().stream().mapToInt(part -> part.resourceTotal).sum());
+        markDirty();
+    }
+
+    private void setHutResourceTotal(final int total)
+    {
+        final IBuilderWorkOrder workOrder = getWorkOrder();
+        if (workOrder != null && !isHelping())
         {
-            getWorkOrder().setAmountOfResources(total);
+            workOrder.setAmountOfResources(total);
         }
     }
 

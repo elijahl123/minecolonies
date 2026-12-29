@@ -13,6 +13,7 @@ import com.minecolonies.api.colony.workorders.*;
 import com.minecolonies.api.util.*;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.api.util.constant.NbtTagConstants;
+import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.core.colony.workorders.view.*;
 import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
@@ -117,12 +118,17 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     private final List<BlockPos> helpers = new ArrayList<>();
 
     /**
-     * Huts that finished their part of the current stage. Not saved: after a load they check their part again.
+     * Citizens that finished their part of the current stage. Not saved: after a load they check their part again.
      */
-    private final Set<BlockPos> stageDone = new HashSet<>();
+    private final Set<Integer> stageDone = new HashSet<>();
 
     /**
-     * How the structure is split between the huts, null until it is needed.
+     * The citizens working on this order, the one that leads first. Not saved, see {@link #updateWorkers(IColony)}.
+     */
+    private List<Integer> workers = List.of();
+
+    /**
+     * How the structure is split between the workers, null until it is needed.
      */
     @Nullable
     private SharedBuildSplit split = null;
@@ -472,7 +478,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     /**
-     * Forget everything that depends on which huts work on this order.
+     * Forget everything that depends on who works on this order.
      */
     private void onSplitChanged()
     {
@@ -489,37 +495,81 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     @Override
-    @NotNull
-    public final BlockPos getBuilderFor(@NotNull final BlockPos localPos)
+    public final void updateWorkers(@NotNull final IColony colony)
     {
-        if (!isShared() || blueprint == null)
+        final List<Integer> healthy = new ArrayList<>();
+        final List<Integer> all = new ArrayList<>();
+        addWorkers(colony, claimedBy, healthy, all);
+        for (final BlockPos helper : helpers)
         {
-            return claimedBy;
+            addWorkers(colony, helper, healthy, all);
+        }
+
+        // Nobody should wait for somebody in the hospital.
+        final List<Integer> current = healthy.isEmpty() ? all : healthy;
+        if (!current.equals(workers))
+        {
+            workers = List.copyOf(current);
+            onSplitChanged();
+        }
+    }
+
+    private static void addWorkers(final IColony colony, final BlockPos hut, final List<Integer> healthy, final List<Integer> all)
+    {
+        if (colony.getServerBuildingManager().getBuilding(hut) instanceof final AbstractBuildingStructureBuilder building)
+        {
+            for (final ICitizenData citizen : building.getBuilders())
+            {
+                all.add(citizen.getId());
+                if (!citizen.getCitizenDiseaseHandler().isSick())
+                {
+                    healthy.add(citizen.getId());
+                }
+            }
+        }
+    }
+
+    @Override
+    @NotNull
+    public final List<Integer> getWorkers()
+    {
+        return workers;
+    }
+
+    @Override
+    public final int getWorkerFor(@NotNull final BlockPos localPos)
+    {
+        if (workers.isEmpty())
+        {
+            return 0;
+        }
+        if (!isSplit() || blueprint == null)
+        {
+            return workers.getFirst();
         }
         if (split == null || !split.isFor(blueprint))
         {
-            split = new SharedBuildSplit(blueprint, helpers.size() + 1);
+            split = new SharedBuildSplit(blueprint, workers.size());
         }
-        final int part = split.getPart(localPos);
-        return part == 0 ? claimedBy : helpers.get(part - 1);
+        return workers.get(split.getPart(localPos));
     }
 
     @Override
-    public final void setStageDone(@NotNull final BlockPos builder)
+    public final void setStageDone(final int citizenId)
     {
-        stageDone.add(builder);
+        stageDone.add(citizenId);
     }
 
     @Override
-    public final boolean isStageDone(@NotNull final BlockPos builder)
+    public final boolean isStageDone(final int citizenId)
     {
-        return stageDone.contains(builder);
+        return stageDone.contains(citizenId);
     }
 
     @Override
     public final boolean isStageDoneByAll()
     {
-        return stageDone.contains(claimedBy) && stageDone.containsAll(helpers);
+        return stageDone.containsAll(workers);
     }
 
     @Override

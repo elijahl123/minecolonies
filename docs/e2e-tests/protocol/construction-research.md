@@ -117,3 +117,16 @@ Fake players only count as "around" after `ColonyFixture.addOwnerToPlayerLists()
 
 Items put into a hut can settle its open request at once (the rack tells the request system, which assigns the request again). Look the
 request up again before overruling it, otherwise the request manager throws "is not registered".
+
+## Two workers in one hut
+
+Suite `TwoWorkersTests`. Huts with room for one worker hold two at levels 4 and 5, except the mine (one shaft, one work order). Two builders of
+one hut split its project into strips like helpers from other huts do: 7,455 ticks instead of 13,425 for the same building.
+
+`ColonyFixture.withColleagues()` gives every hut in a test a second worker, so the tests of single jobs can be run with two (`two11` to
+`two15`). Running the farming, crafting and citizen suites that way showed what broke with two workers:
+
+- Intermediate products of a crafting chain went into the pockets of the colleague, and the chain hung. The hut's own racks now come first
+  (`AbstractBuilding.getHandlers`), and crafters with colleagues put back what they made after each request.
+- Two healers went to the same patient, and an undertaker without a shovel kept the grave from the one who had it.
+- The builder's material list counted the frame blocks twice, also with a single builder.

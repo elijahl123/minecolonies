@@ -517,7 +517,7 @@ public class JobDeliveryman extends AbstractJob<EntityAIWorkDeliveryman, JobDeli
         {
             return 1;
         }
-        return 1 + (getWorkModule().getAssignedCitizen().get(0).getCitizenSkillHandler().getLevel(((WorkerBuildingModule) getWorkModule()).getSecondarySkill()) / 5);
+        return 1 + (getCitizen().getCitizenSkillHandler().getLevel(((WorkerBuildingModule) getWorkModule()).getSecondarySkill()) / 5);
     }
 
     /**

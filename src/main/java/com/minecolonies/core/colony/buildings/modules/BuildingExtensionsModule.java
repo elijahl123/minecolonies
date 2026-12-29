@@ -1,5 +1,6 @@
 package com.minecolonies.core.colony.buildings.modules;
 
+import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildingextensions.IBuildingExtension;
 import com.minecolonies.api.colony.buildings.modules.AbstractBuildingModule;
@@ -32,6 +33,8 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
      */
     private static final String TAG_ASSIGN_MANUALLY = "assign";
     private static final String TAG_CURRENT_EXTENSION = "currex";
+    private static final String TAG_CURRENT_EXTENSIONS = "currexs";
+    private static final String TAG_CITIZEN = "citizen";
 
     /**
      * A map of building extensions, along with their unix timestamp of when they can next be checked again.
@@ -39,10 +42,15 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
     private final Map<IBuildingExtension.ExtensionId, Integer> checkedExtensions = new Object2IntOpenHashMap<>();
 
     /**
-     * The building extension the citizen is currently working on.
+     * The building extension each worker of the hut is currently working on, by citizen id.
+     */
+    private final Map<Integer, IBuildingExtension.ExtensionId> currentExtensions = new HashMap<>();
+
+    /**
+     * The current building extension of a save from before a hut could have several workers. The first worker who asks continues there.
      */
     @Nullable
-    private IBuildingExtension.ExtensionId currentExtensionId;
+    private IBuildingExtension.ExtensionId unclaimedExtensionId;
 
     /**
      * Building extensions should be assigned manually to the citizen.
@@ -67,7 +75,14 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
         }
         if (compound.contains(TAG_CURRENT_EXTENSION))
         {
-            currentExtensionId = IBuildingExtension.ExtensionId.deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_CURRENT_EXTENSION));
+            unclaimedExtensionId = IBuildingExtension.ExtensionId.deserializeNBT(provider, compound.getCompoundOrEmpty(TAG_CURRENT_EXTENSION));
+        }
+        currentExtensions.clear();
+        final ListTag currentTag = compound.getListOrEmpty(TAG_CURRENT_EXTENSIONS);
+        for (int i = 0; i < currentTag.size(); ++i)
+        {
+            final CompoundTag tag = currentTag.getCompoundOrEmpty(i);
+            currentExtensions.put(tag.getIntOr(TAG_CITIZEN, 0), IBuildingExtension.ExtensionId.deserializeNBT(provider, tag.getCompoundOrEmpty(TAG_CURRENT_EXTENSION)));
         }
     }
 
@@ -85,10 +100,19 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
             listTag.add(listEntry);
         }
         compound.put(TAG_LIST, listTag);
-        if (currentExtensionId != null)
+        if (unclaimedExtensionId != null)
         {
-            compound.put(TAG_CURRENT_EXTENSION, currentExtensionId.serializeNBT(provider));
+            compound.put(TAG_CURRENT_EXTENSION, unclaimedExtensionId.serializeNBT(provider));
         }
+        final ListTag currentTag = new ListTag();
+        for (final Map.Entry<Integer, IBuildingExtension.ExtensionId> entry : currentExtensions.entrySet())
+        {
+            final CompoundTag tag = new CompoundTag();
+            tag.putInt(TAG_CITIZEN, entry.getKey());
+            tag.put(TAG_CURRENT_EXTENSION, entry.getValue().serializeNBT(provider));
+            currentTag.add(tag);
+        }
+        compound.put(TAG_CURRENT_EXTENSIONS, currentTag);
     }
 
     @Override
@@ -113,44 +137,77 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
     public abstract Class<?> getExpectedExtensionType();
 
     /**
-     * Getter of the current building extension.
+     * Getter of the building extension a worker is currently working on.
      *
+     * @param worker the worker.
      * @return a building extension object.
      */
     @Nullable
-    public IBuildingExtension getCurrentExtension()
+    public IBuildingExtension getCurrentExtension(@NotNull final ICitizenData worker)
     {
-        if (currentExtensionId == null)
+        if (unclaimedExtensionId != null)
         {
-            return null;
+            currentExtensions.putIfAbsent(worker.getId(), unclaimedExtensionId);
+            unclaimedExtensionId = null;
         }
-        return building.getColony().getServerBuildingManager().getMatchingBuildingExtension(currentExtensionId);
+
+        final IBuildingExtension.ExtensionId current = currentExtensions.get(worker.getId());
+        return current == null ? null : building.getColony().getServerBuildingManager().getMatchingBuildingExtension(current);
+    }
+
+    /**
+     * Check whether another worker of this hut is working on a building extension.
+     *
+     * @param extension the building extension.
+     * @param worker    the worker who asks.
+     * @return true if somebody else is on it.
+     */
+    private boolean isUsedByOther(@NotNull final IBuildingExtension.ExtensionId extension, @NotNull final ICitizenData worker)
+    {
+        for (final Map.Entry<Integer, IBuildingExtension.ExtensionId> entry : currentExtensions.entrySet())
+        {
+            if (entry.getKey() != worker.getId() && extension.equals(entry.getValue()))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * Retrieves the building extension to work on for the citizen, as long as the current building extension has work, it will keep returning that building extension.
      * Else it will retrieve a random building extension to work on for the citizen.
      * This method will also automatically claim any building extensions that are not in use if the building is on automatic assignment mode.
+     * Two workers of one hut never get the same building extension.
      *
+     * @param worker the worker.
      * @return a building extension to work on.
      */
     @Nullable
-    public IBuildingExtension getBuildingExtensionToWorkOn()
+    public IBuildingExtension getBuildingExtensionToWorkOn(@NotNull final ICitizenData worker)
     {
-        final IBuildingExtension currentExtension = getCurrentExtension();
+        final IBuildingExtension currentExtension = getCurrentExtension(worker);
         if (currentExtension != null)
         {
             return currentExtension;
         }
+
+        // Somebody who left the hut gives their building extension back.
+        currentExtensions.keySet().removeIf(id -> building.getAllAssignedCitizen().stream().noneMatch(citizen -> citizen.getId() == id));
 
         IBuildingExtension.ExtensionId lastUsedExtension = null;
         int lastUsedExtensionDay = building.getColony().getDay();
 
         for (final IBuildingExtension extension : getOwnedExtensions())
         {
+            if (isUsedByOther(extension.getId(), worker))
+            {
+                continue;
+            }
+
             if (!checkedExtensions.containsKey(extension.getId()))
             {
-                currentExtensionId = extension.getId();
+                currentExtensions.put(worker.getId(), extension.getId());
                 return extension;
             }
 
@@ -161,8 +218,13 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
                 lastUsedExtensionDay = lastDay;
             }
         }
-        currentExtensionId = lastUsedExtension;
-        return getCurrentExtension();
+        if (lastUsedExtension == null)
+        {
+            currentExtensions.remove(worker.getId());
+            return null;
+        }
+        currentExtensions.put(worker.getId(), lastUsedExtension);
+        return getCurrentExtension(worker);
     }
 
     /**
@@ -293,21 +355,27 @@ public abstract class BuildingExtensionsModule extends AbstractBuildingModule im
         extension.resetOwningBuilding();
         markDirty();
 
-        if (currentExtensionId == extension.getId())
+        if (extension.getId().equals(unclaimedExtensionId))
         {
-            resetCurrentExtension();
+            unclaimedExtensionId = null;
+        }
+        if (currentExtensions.values().removeIf(extension.getId()::equals))
+        {
+            checkedExtensions.put(extension.getId(), building.getColony().getDay());
         }
     }
 
     /**
-     * Resets the current building extension if the worker indicates this building extension should no longer be worked on.
+     * Resets the current building extension of a worker if they indicate this building extension should no longer be worked on.
+     *
+     * @param worker the worker.
      */
-    public void resetCurrentExtension()
+    public void resetCurrentExtension(@NotNull final ICitizenData worker)
     {
-        if (currentExtensionId != null)
+        final IBuildingExtension.ExtensionId current = currentExtensions.remove(worker.getId());
+        if (current != null)
         {
-            checkedExtensions.put(currentExtensionId, building.getColony().getDay());
+            checkedExtensions.put(current, building.getColony().getDay());
         }
-        currentExtensionId = null;
     }
 }

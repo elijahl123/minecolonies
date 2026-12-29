@@ -1040,7 +1040,7 @@ public class EntityAIStructureMiner extends AbstractEntityAIStructureWithWorkOrd
             building.setWorkOrder(null);
             resetCurrentStructure();
             building.cancelAllRequestsOfCitizenOrBuilding(worker.getCitizenData());
-            building.setProgressPos(null, BuildingProgressStage.CLEAR);
+            building.setProgressPos(null, BuildingProgressStage.CLEAR, worker.getCitizenData());
             return true;
         }
 

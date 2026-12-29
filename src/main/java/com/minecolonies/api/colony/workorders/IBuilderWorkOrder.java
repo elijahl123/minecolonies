@@ -7,6 +7,8 @@ import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.List;
+
 public interface IBuilderWorkOrder extends IServerWorkOrder
 {
     /**
@@ -146,31 +148,57 @@ public interface IBuilderWorkOrder extends IServerWorkOrder
     int getSplitVersion();
 
     /**
-     * Get the hut that has to work on a position of the structure.
+     * Find out again who works on this order: the builders of all huts working on it, apart from those who are sick (unless all are). The structure
+     * is split again if somebody joined or left.
      *
-     * @param localPos the position in the (rotated) blueprint.
-     * @return the position of the hut, the claiming hut if the order is not shared.
+     * @param colony the colony of the order.
+     */
+    void updateWorkers(@NotNull IColony colony);
+
+    /**
+     * The citizens that work on this order as of the last {@link #updateWorkers(IColony)}. The first one leads: it does what can't be split, and
+     * finishes the order.
+     *
+     * @return an unmodifiable list of citizen ids.
      */
     @NotNull
-    BlockPos getBuilderFor(@NotNull BlockPos localPos);
+    List<Integer> getWorkers();
 
     /**
-     * Remember that a hut has finished its part of the current stage. Forgotten when the stage or the split changes.
+     * Whether the structure is split between several builders, of one hut or of several.
      *
-     * @param builder the position of the hut.
-     */
-    void setStageDone(@NotNull BlockPos builder);
-
-    /**
-     * Whether a hut has finished its part of the current stage.
-     *
-     * @param builder the position of the hut.
      * @return true if so.
      */
-    boolean isStageDone(@NotNull BlockPos builder);
+    default boolean isSplit()
+    {
+        return getWorkers().size() > 1;
+    }
 
     /**
-     * Whether every hut working on this order has finished its part of the current stage.
+     * Get the citizen that has to work on a position of the structure.
+     *
+     * @param localPos the position in the (rotated) blueprint.
+     * @return the citizen id, 0 if nobody works on the order.
+     */
+    int getWorkerFor(@NotNull BlockPos localPos);
+
+    /**
+     * Remember that a citizen has finished its part of the current stage. Forgotten when the stage or the split changes.
+     *
+     * @param citizenId the id of the citizen.
+     */
+    void setStageDone(int citizenId);
+
+    /**
+     * Whether a citizen has finished its part of the current stage.
+     *
+     * @param citizenId the id of the citizen.
+     * @return true if so.
+     */
+    boolean isStageDone(int citizenId);
+
+    /**
+     * Whether everybody working on this order has finished their part of the current stage.
      *
      * @return true if so.
      */

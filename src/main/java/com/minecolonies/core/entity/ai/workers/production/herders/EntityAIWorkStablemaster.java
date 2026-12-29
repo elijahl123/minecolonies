@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.production.herders;
 
+import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.IAnimalData;
 import com.minecolonies.api.colony.requestsystem.requestable.StackList;
@@ -270,6 +271,13 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         final int limit = Math.max(0, building.getBuildingLevel() * 2);
 
         // If we're mid-conversion, walk to the horse...
+        if (horseToConvert != null && (!horseToConvert.isAlive() || horseToConvert.isRemoved() || countCurrentMounts() >= limit))
+        {
+            // Another stablemaster of the hut was faster.
+            horseToConvert = null;
+            return DECIDE;
+        }
+
         if (horseToConvert != null && !walkToSafePos(horseToConvert.blockPosition()))
         {
             return HERDER_TRAIN;
@@ -567,6 +575,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
         {
             if (!horseToRetrieve.isAlive() 
                 || horseToRetrieve.isRemoved() 
+                || (horseToRetrieve.getLeashHolder() instanceof AbstractEntityCitizen holder && holder != worker)
                 || (horseToRetrieve instanceof CavalryHorseEntity cav && cav.hasCavalryRider()) 
                 || (horseToRetrieve instanceof CavalryHorseEntity cav && cav.hasReservation()))
             {
@@ -748,6 +757,7 @@ public class EntityAIWorkStablemaster extends AbstractEntityAIHerder<JobStablema
                searchBox,
                horse -> !horse.isRemoved() &&
                     horse.isAlive() &&
+                    !(horse.getLeashHolder() instanceof AbstractEntityCitizen holder && holder != worker) &&
                     !(horse instanceof CavalryHorseEntity cav && cav.hasCavalryRider()) &&
                     !(horse instanceof CavalryHorseEntity cav && cav.isInStable()) &&
                     !(horse instanceof CavalryHorseEntity cav && cav.hasReservation()) &&

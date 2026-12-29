@@ -450,6 +450,13 @@ public class EntityAIWorkLumberjack extends AbstractEntityAICrafting<JobLumberja
         }
         else
         {
+            if (JobLumberjack.getLogsOfOthers(building.getColony(), worker).contains(pathResult.treeLocation))
+            {
+                // Another forester decided for this tree while we were searching.
+                pathResult = null;
+                return getState();
+            }
+
             job.setTree(new Tree(world, pathResult.treeLocation, building.shouldRestrict() ? null : building.getColony()));
 
             // Check if tree creation was successful

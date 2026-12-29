@@ -1,6 +1,7 @@
 package com.minecolonies.core.colony.buildings.modules;
 
 import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.ICommonBuilding;
 import com.minecolonies.api.colony.buildings.modules.IBuildingModule;
 import com.minecolonies.api.colony.buildings.modules.IBuildingModuleView;
@@ -23,6 +24,8 @@ import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Items;
 
+import org.jetbrains.annotations.NotNull;
+
 import static com.minecolonies.api.research.util.ResearchConstants.HUSCARL;
 import static com.minecolonies.api.research.util.ResearchConstants.MARKSMAN;
 import static com.minecolonies.api.util.constant.BuildingConstants.BUILDING_FLOWER_LIST;
@@ -35,6 +38,22 @@ import static com.minecolonies.core.entity.ai.workers.production.agriculture.Ent
 
 public class BuildingModules
 {
+    /**
+     * From this building level on, a hut that has one job has room for a second worker.
+     */
+    public static final int SECOND_WORKER_LEVEL = 4;
+
+    /**
+     * The number of workers of the huts which have one worker at the low levels: one, and two from {@link #SECOND_WORKER_LEVEL} on.
+     *
+     * @param building the hut.
+     * @return the number of workers it has room for.
+     */
+    public static int workersPerHut(@NotNull final IBuilding building)
+    {
+        return building.getBuildingLevel() >= SECOND_WORKER_LEVEL ? 2 : 1;
+    }
+
     /**
      * Global
      */
@@ -110,7 +129,7 @@ public class BuildingModules
      */
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> COMPOSTER_WORK                  =
       new BuildingEntry.ModuleProducer<>("composter_work",
-        () -> new WorkerBuildingModule(ModJobs.composter.get(), Skill.Stamina, Skill.Athletics, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.composter.get(), Skill.Stamina, Skill.Athletics, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> COMPOSTER_SETTINGS              =
       new BuildingEntry.ModuleProducer<>("composter_settings",
@@ -118,7 +137,7 @@ public class BuildingModules
         () -> SettingsModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> FARMER_CRAFT        =
-      new BuildingEntry.ModuleProducer<>("farmer_craft", () -> new CraftingWorkerBuildingModule(ModJobs.farmer.get(), Skill.Stamina, Skill.Athletics, false, b -> 1),
+      new BuildingEntry.ModuleProducer<>("farmer_craft", () -> new CraftingWorkerBuildingModule(ModJobs.farmer.get(), Skill.Stamina, Skill.Athletics, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingFarmer.CraftingModule,CraftingModuleView> FARMER_WORK         =
       new BuildingEntry.ModuleProducer<>("farmer_work", () -> new BuildingFarmer.CraftingModule(ModJobs.farmer.get()), () -> CraftingModuleView::new);
@@ -130,7 +149,7 @@ public class BuildingModules
         .with(AbstractCraftingBuildingModule.RECIPE_MODE, new CrafterRecipeSetting()), () -> SettingsModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> PLANTATION_WORK       =
-      new BuildingEntry.ModuleProducer<>("plantation_work", () -> new CraftingWorkerBuildingModule(ModJobs.planter.get(), Skill.Agility, Skill.Dexterity, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("plantation_work", () -> new CraftingWorkerBuildingModule(ModJobs.planter.get(), Skill.Agility, Skill.Dexterity, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingPlantation.CraftingModule,CraftingModuleView> PLANTATION_CRAFT      =
       new BuildingEntry.ModuleProducer<>("plantation_craft", () -> new BuildingPlantation.CraftingModule(ModJobs.planter.get()), () -> CraftingModuleView::new);
@@ -142,7 +161,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> FLORIST_WORK          =
       new BuildingEntry.ModuleProducer<>("florist_work",
-        () -> new WorkerBuildingModule(ModJobs.florist.get(), Skill.Dexterity, Skill.Agility, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.florist.get(), Skill.Dexterity, Skill.Agility, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<ItemListModule,FloristFlowerListModuleView> FLORIST_ITEMS         =
       new BuildingEntry.ModuleProducer<>("florist_items", () -> new ItemListModule(BUILDING_FLOWER_LIST), () -> FloristFlowerListModuleView::new);
@@ -152,7 +171,7 @@ public class BuildingModules
      */
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> BEEKEEPER_WORK        =
-      new BuildingEntry.ModuleProducer<>("beekeeper_work", () -> new WorkerBuildingModule(ModJobs.beekeeper.get(), Skill.Dexterity, Skill.Adaptability, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("beekeeper_work", () -> new WorkerBuildingModule(ModJobs.beekeeper.get(), Skill.Dexterity, Skill.Adaptability, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> BEEKEEPER_SETTINGS    =
       new BuildingEntry.ModuleProducer<>("beekeeper_settings", () -> new SettingsModule()
@@ -165,7 +184,7 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("beekeeper_herding", BuildingBeekeeper.HerdingModule::new, null);
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> CHICKENHERDER_WORK              =
-      new BuildingEntry.ModuleProducer<>("chickenherder_work", () -> new WorkerBuildingModule(ModJobs.chickenHerder.get(), Skill.Adaptability, Skill.Agility, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("chickenherder_work", () -> new WorkerBuildingModule(ModJobs.chickenHerder.get(), Skill.Adaptability, Skill.Agility, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingChickenHerder.HerdingModule,IBuildingModuleView> CHICKENHERDER_HERDING           =
       new BuildingEntry.ModuleProducer<>("chickenherder_herding", BuildingChickenHerder.HerdingModule::new, null);
@@ -176,7 +195,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> COWHERDER_WORK      =
       new BuildingEntry.ModuleProducer<>("cowherder_work",
-        () -> new WorkerBuildingModule(ModJobs.cowboy.get(), Skill.Athletics, Skill.Stamina, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.cowboy.get(), Skill.Athletics, Skill.Stamina, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> COWHERDER_SETTINGS  =
       new BuildingEntry.ModuleProducer<>("cowherder_settings", () -> new SettingsModule().with(AbstractBuilding.BREEDING, new BoolSetting(true))
@@ -190,7 +209,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> STABLEMASTER_WORK      =
       new BuildingEntry.ModuleProducer<>("stablemaster_work",
-        () -> new WorkerBuildingModule(ModJobs.stablemaster.get(), Skill.Athletics, Skill.Dexterity, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.stablemaster.get(), Skill.Athletics, Skill.Dexterity, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<BuildingStable.HerdingModule,IBuildingModuleView> STABLEMASTER_HERDING   =
@@ -208,11 +227,11 @@ public class BuildingModules
       
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> FISHER_WORK         =
       new BuildingEntry.ModuleProducer<>("fisher_work",
-        () -> new WorkerBuildingModule(ModJobs.fisherman.get(), Skill.Focus, Skill.Agility, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.fisherman.get(), Skill.Focus, Skill.Agility, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule, WorkerBuildingModuleView> RABBITHERDER_WORK     =
-      new BuildingEntry.ModuleProducer<>("rabbitherder_work", () -> new WorkerBuildingModule(ModJobs.rabbitHerder.get(), Skill.Agility, Skill.Athletics, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("rabbitherder_work", () -> new WorkerBuildingModule(ModJobs.rabbitHerder.get(), Skill.Agility, Skill.Athletics, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule, SettingsModuleView>             RABBITHERDER_SETTINGS =
       new BuildingEntry.ModuleProducer<>("rabbitherder_settings", () -> new SettingsModule().with(AbstractBuilding.BREEDING, new BoolSetting(true)), () -> SettingsModuleView::new);
@@ -223,7 +242,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> SHEPERD_WORK          =
       new BuildingEntry.ModuleProducer<>("sheperd_work",
-        () -> new WorkerBuildingModule(ModJobs.shepherd.get(), Skill.Focus, Skill.Strength, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.shepherd.get(), Skill.Focus, Skill.Strength, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> SHEPERD_SETTINGS      =
       new BuildingEntry.ModuleProducer<>("sheperd_settings", () -> new SettingsModule().with(AbstractBuilding.BREEDING, new BoolSetting(true))
@@ -233,7 +252,7 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("sheperd_herding", BuildingShepherd.HerdingModule::new, null);
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule, WorkerBuildingModuleView> SWINEHERDER_WORK     =
-      new BuildingEntry.ModuleProducer<>("swineherder_work", () -> new WorkerBuildingModule(ModJobs.swineHerder.get(), Skill.Strength, Skill.Athletics, true, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("swineherder_work", () -> new WorkerBuildingModule(ModJobs.swineHerder.get(), Skill.Strength, Skill.Athletics, true, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule, SettingsModuleView>             SWINEHERDER_SETTINGS =
       new BuildingEntry.ModuleProducer<>("swineherder_settings", () -> new SettingsModule().with(AbstractBuilding.BREEDING, new BoolSetting(true)), () -> SettingsModuleView::new);
@@ -247,7 +266,7 @@ public class BuildingModules
      */
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> ALCHEMIST_WORK          =
-      new BuildingEntry.ModuleProducer<>("alchemist_work", () -> new CraftingWorkerBuildingModule(ModJobs.alchemist.get(), Skill.Dexterity, Skill.Mana, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("alchemist_work", () -> new CraftingWorkerBuildingModule(ModJobs.alchemist.get(), Skill.Dexterity, Skill.Mana, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingAlchemist.CraftingModule,CraftingModuleView> ALCHEMIST_CRAFT         =
       new BuildingEntry.ModuleProducer<>("alchemist_craft", () -> new BuildingAlchemist.CraftingModule(ModJobs.alchemist.get()), () -> CraftingModuleView::new);
@@ -259,23 +278,23 @@ public class BuildingModules
     public static final BuildingEntry.ModuleProducer<BuildingBaker.SmeltingModule,CraftingModuleView> BAKER_SMELT                     =
       new BuildingEntry.ModuleProducer<>("baker_smelt", () -> new BuildingBaker.SmeltingModule(ModJobs.baker.get()), () -> CraftingModuleView::new);
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> BAKER_WORK                      = new BuildingEntry.ModuleProducer<>(
-      "baker_work", () -> new CraftingWorkerBuildingModule(ModJobs.baker.get(), Skill.Knowledge, Skill.Dexterity, false, (b) -> 1, Skill.Dexterity, Skill.Knowledge),
+      "baker_work", () -> new CraftingWorkerBuildingModule(ModJobs.baker.get(), Skill.Knowledge, Skill.Dexterity, false, BuildingModules::workersPerHut, Skill.Dexterity, Skill.Knowledge),
       () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> BLACKSMITH_WORK                 = new BuildingEntry.ModuleProducer<>(
-      "blacksmith_work", () -> new CraftingWorkerBuildingModule(ModJobs.blacksmith.get(), Skill.Strength, Skill.Focus, false, (b) -> 1, Skill.Strength, Skill.Focus),
+      "blacksmith_work", () -> new CraftingWorkerBuildingModule(ModJobs.blacksmith.get(), Skill.Strength, Skill.Focus, false, BuildingModules::workersPerHut, Skill.Strength, Skill.Focus),
       () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingBlacksmith.CraftingModule,CraftingModuleView> BLACKSMITH_CRAFT                =
       new BuildingEntry.ModuleProducer<>("blacksmith_craft", () -> new BuildingBlacksmith.CraftingModule(ModJobs.blacksmith.get()), () -> CraftingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> CONCRETEMIXER_WORK    =
-      new BuildingEntry.ModuleProducer<>("concretemixer_work", () -> new CraftingWorkerBuildingModule(ModJobs.concreteMixer.get(), Skill.Stamina, Skill.Dexterity, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("concretemixer_work", () -> new CraftingWorkerBuildingModule(ModJobs.concreteMixer.get(), Skill.Stamina, Skill.Dexterity, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingConcreteMixer.CraftingModule,CraftingModuleView> CONCRETEMIXER_CRAFT   =
       new BuildingEntry.ModuleProducer<>("concretemixer_craft", () -> new BuildingConcreteMixer.CraftingModule(ModJobs.concreteMixer.get()), () -> CraftingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> CRUSHER_WORK        =
-      new BuildingEntry.ModuleProducer<>("crusher_work", () -> new CraftingWorkerBuildingModule(ModJobs.crusher.get(), Skill.Stamina, Skill.Strength, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("crusher_work", () -> new CraftingWorkerBuildingModule(ModJobs.crusher.get(), Skill.Stamina, Skill.Strength, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingCrusher.CraftingModule,CraftingModuleView> CRUSHER_CRAFT       =
       new BuildingEntry.ModuleProducer<>("crusher_craft", () -> new BuildingCrusher.CraftingModule(ModJobs.crusher.get()), () -> CraftingModuleView::new);
@@ -289,7 +308,7 @@ public class BuildingModules
         Skill.Creativity,
         Skill.Dexterity,
         false,
-        (b) -> 1,
+        BuildingModules::workersPerHut,
         Skill.Dexterity,
         Skill.Creativity), () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingDyer.CraftingModule,CraftingModuleView> DYER_CRAFT            =
@@ -302,7 +321,7 @@ public class BuildingModules
         Skill.Dexterity,
         Skill.Creativity,
         true,
-        (b) -> 1,
+        BuildingModules::workersPerHut,
         Skill.Creativity,
         Skill.Dexterity), () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingFletcher.CraftingModule,CraftingModuleView> FLETCHER_CRAFT        =
@@ -316,7 +335,7 @@ public class BuildingModules
         Skill.Creativity,
         Skill.Focus,
         false,
-        (b) -> 1,
+        BuildingModules::workersPerHut,
         Skill.Focus,
         Skill.Creativity), () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingGlassblower.CraftingModule,CraftingModuleView> GLASSBLOWER_CRAFT     =
@@ -328,7 +347,7 @@ public class BuildingModules
         () -> () -> new DOCraftingModuleView(BuildingGlassblower.DOCraftingModule::getStaticIngredientValidator));
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> MECHANIC_WORK         =
-      new BuildingEntry.ModuleProducer<>("mechanic_work", () -> new CraftingWorkerBuildingModule(ModJobs.mechanic.get(), Skill.Knowledge, Skill.Agility, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("mechanic_work", () -> new CraftingWorkerBuildingModule(ModJobs.mechanic.get(), Skill.Knowledge, Skill.Agility, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingMechanic.CraftingModule,CraftingModuleView> MECHANIC_CRAFT        =
       new BuildingEntry.ModuleProducer<>("mechanic_craft", () -> new BuildingMechanic.CraftingModule(ModJobs.mechanic.get()), () -> CraftingModuleView::new);
@@ -337,7 +356,7 @@ public class BuildingModules
         () -> () -> new DOCraftingModuleView(BuildingMechanic.DOCraftingModule::getStaticIngredientValidator));
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> SAWMILL_WORK          =
-      new BuildingEntry.ModuleProducer<>("sawmill_work", () -> new CraftingWorkerBuildingModule(ModJobs.sawmill.get(), Skill.Knowledge, Skill.Dexterity, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("sawmill_work", () -> new CraftingWorkerBuildingModule(ModJobs.sawmill.get(), Skill.Knowledge, Skill.Dexterity, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingSawmill.CraftingModule,CraftingModuleView> SAWMILL_CRAFT         =
       new BuildingEntry.ModuleProducer<>("sawmill_craft", () -> new BuildingSawmill.CraftingModule(ModJobs.sawmill.get()), () -> CraftingModuleView::new);
@@ -346,13 +365,13 @@ public class BuildingModules
         () -> () -> new DOCraftingModuleView(BuildingSawmill.DOCraftingModule::getStaticIngredientValidator));
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> SIFTER_WORK           =
-      new BuildingEntry.ModuleProducer<>("sifter_work", () -> new CraftingWorkerBuildingModule(ModJobs.sifter.get(), Skill.Focus, Skill.Strength, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("sifter_work", () -> new CraftingWorkerBuildingModule(ModJobs.sifter.get(), Skill.Focus, Skill.Strength, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingSifter.CraftingModule,CraftingModuleView> SIFTER_CRAFT          =
       new BuildingEntry.ModuleProducer<>("sifter_craft", () -> new BuildingSifter.CraftingModule(ModJobs.sifter.get()), () -> CraftingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> SMELTER_WORK          =
-      new BuildingEntry.ModuleProducer<>("smelter_work", () -> new CraftingWorkerBuildingModule(ModJobs.smelter.get(), Skill.Athletics, Skill.Strength, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("smelter_work", () -> new CraftingWorkerBuildingModule(ModJobs.smelter.get(), Skill.Athletics, Skill.Strength, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingSmeltery.SmeltingModule,CraftingModuleView> SMELTER_SMELTING      =
       new BuildingEntry.ModuleProducer<>("smelter_smelting", () -> new BuildingSmeltery.SmeltingModule(ModJobs.smelter.get()), () -> CraftingModuleView::new);
@@ -362,7 +381,7 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("smelter_settings", () -> new SettingsModule().with(BuildingSmeltery.MIN, new IntSetting(0)), () -> SettingsModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> STONEMASON_WORK       =
-      new BuildingEntry.ModuleProducer<>("stonemason_work", () -> new CraftingWorkerBuildingModule(ModJobs.stoneMason.get(), Skill.Creativity, Skill.Dexterity, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("stonemason_work", () -> new CraftingWorkerBuildingModule(ModJobs.stoneMason.get(), Skill.Creativity, Skill.Dexterity, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingStonemason.CraftingModule,CraftingModuleView> STONEMASON_CRAFT      =
       new BuildingEntry.ModuleProducer<>("stonemason_craft", () -> new BuildingStonemason.CraftingModule(ModJobs.stoneMason.get()), () -> CraftingModuleView::new);
@@ -375,7 +394,7 @@ public class BuildingModules
         Skill.Athletics,
         Skill.Dexterity,
         false,
-        (b) -> 1,
+        BuildingModules::workersPerHut,
         Skill.Dexterity,
         Skill.Athletics), () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingStoneSmeltery.SmeltingModule,CraftingModuleView> STONESMELTER_SMELTING =
@@ -386,7 +405,7 @@ public class BuildingModules
      */
 
     public static final BuildingEntry.ModuleProducer<DeliverymanAssignmentModule,WorkerBuildingModuleView> COURIER_WORK        =
-      new BuildingEntry.ModuleProducer<>("courier_work", () -> new DeliverymanAssignmentModule(ModJobs.delivery.get(), Skill.Agility, Skill.Adaptability, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("courier_work", () -> new DeliverymanAssignmentModule(ModJobs.delivery.get(), Skill.Agility, Skill.Adaptability, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CourierAssignmentModule,CourierAssignmentModuleView> WAREHOUSE_COURIERS    =
@@ -411,7 +430,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> TEACHER_WORK          =
       new BuildingEntry.ModuleProducer<>("teacher_work",
-        () -> new WorkerBuildingModule(ModJobs.teacher.get(), Skill.Knowledge, Skill.Mana, true, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.teacher.get(), Skill.Knowledge, Skill.Mana, true, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> UNIVERSITY_WORK       =
@@ -426,7 +445,7 @@ public class BuildingModules
      */
 
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> BUILDER_WORK                    =
-      new BuildingEntry.ModuleProducer<>("builder_work", () -> new WorkerBuildingModule(ModJobs.builder.get(), Skill.Adaptability, Skill.Athletics, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("builder_work", () -> new WorkerBuildingModule(ModJobs.builder.get(), Skill.Adaptability, Skill.Athletics, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> BUILDER_SETTINGS                =
       new BuildingEntry.ModuleProducer<>("builder_settings", () -> new SettingsModule()
@@ -444,14 +463,14 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("buildingresources", BuildingResourcesModule::new, () -> BuildingResourcesModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<NoPrivateCrafterWorkerModule,WorkerBuildingModuleView> COOK_WORK           =
-      new BuildingEntry.ModuleProducer<>("cook_craft", () -> new NoPrivateCrafterWorkerModule(ModJobs.cook.get(), Skill.Adaptability, Skill.Knowledge, true, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("cook_craft", () -> new NoPrivateCrafterWorkerModule(ModJobs.cook.get(), Skill.Adaptability, Skill.Knowledge, true, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> CHEF_WORK           =
       new BuildingEntry.ModuleProducer<>("chef_work", () -> new CraftingWorkerBuildingModule(ModJobs.chef.get(),
         Skill.Creativity,
         Skill.Knowledge,
         false,
-        (b) -> 1,
+        BuildingModules::workersPerHut,
         Skill.Knowledge,
         Skill.Creativity), () -> WorkerBuildingModuleView::new);
 
@@ -464,7 +483,7 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("forester_craft", () -> new BuildingLumberjack.CraftingModule(ModJobs.lumberjack.get()), () -> CraftingModuleView::new);
     public static final BuildingEntry.ModuleProducer<LumberjackAssignmentModule,WorkerBuildingModuleView> FORESTER_WORK         =
       new BuildingEntry.ModuleProducer<>("forester_work",
-        () -> new LumberjackAssignmentModule(ModJobs.lumberjack.get(), Skill.Strength, Skill.Focus, false, (b) -> 1, Skill.Focus, Skill.Strength),
+        () -> new LumberjackAssignmentModule(ModJobs.lumberjack.get(), Skill.Strength, Skill.Focus, false, BuildingModules::workersPerHut, Skill.Focus, Skill.Strength),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> FORESTER_SETTINGS =
       new BuildingEntry.ModuleProducer<>("forester_settings", () -> new SettingsModule()
@@ -479,7 +498,7 @@ public class BuildingModules
 
     public static final BuildingEntry.ModuleProducer<HospitalAssignmentModule,WorkerBuildingModuleView> HEALER_WORK           =
       new BuildingEntry.ModuleProducer<>("healer_work",
-        () -> new HospitalAssignmentModule(ModJobs.healer.get(), Skill.Mana, Skill.Knowledge, true, (b) -> 1),
+        () -> new HospitalAssignmentModule(ModJobs.healer.get(), Skill.Mana, Skill.Knowledge, true, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<HomeBuildingModule, IBuildingModuleView>        HOME   =
@@ -568,18 +587,18 @@ public class BuildingModules
       
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> KNIGHT_TOWER_WORK =
         new BuildingEntry.ModuleProducer<>("knight_tower_work",
-            () -> new GuardBuildingModule(ModGuardTypes.knight.get(), true, (b) -> 1),
+            () -> new GuardBuildingModule(ModGuardTypes.knight.get(), true, BuildingModules::workersPerHut),
             () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> RANGER_TOWER_WORK =
         new BuildingEntry.ModuleProducer<>("ranger_tower_work",
-            () -> new GuardBuildingModule(ModGuardTypes.ranger.get(), true, (b) -> 1),
+            () -> new GuardBuildingModule(ModGuardTypes.ranger.get(), true, BuildingModules::workersPerHut),
             () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> DRUID_TOWER_WORK  =
-        new BuildingEntry.ModuleProducer<>("druid_tower_work", () -> new GuardBuildingModule(ModGuardTypes.druid.get(), true, (b) -> 1), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("druid_tower_work", () -> new GuardBuildingModule(ModGuardTypes.druid.get(), true, BuildingModules::workersPerHut), () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> MARKSMAN_TOWER_WORK =
-        new BuildingEntry.ModuleProducer<>("marksman_tower_work", () -> new GuardBuildingModule(ModGuardTypes.marksman.get(), true, (b) -> 1, MARKSMAN), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("marksman_tower_work", () -> new GuardBuildingModule(ModGuardTypes.marksman.get(), true, BuildingModules::workersPerHut, MARKSMAN), () -> CombinedHiringLimitModuleView::new);
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> HUSCARL_TOWER_WORK =
-        new BuildingEntry.ModuleProducer<>("huscarl_tower_work", () -> new GuardBuildingModule(ModGuardTypes.huscarl.get(), true, (b) -> 1, HUSCARL), () -> CombinedHiringLimitModuleView::new);
+        new BuildingEntry.ModuleProducer<>("huscarl_tower_work", () -> new GuardBuildingModule(ModGuardTypes.huscarl.get(), true, BuildingModules::workersPerHut, HUSCARL), () -> CombinedHiringLimitModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<GuardBuildingModule,CombinedHiringLimitModuleView> KNIGHT_GATE_WORK = new BuildingEntry.ModuleProducer<>(
         "knight_gate_work", () -> new GuardBuildingModule(ModGuardTypes.knight.get(), true, (b) -> 2),
@@ -608,7 +627,7 @@ public class BuildingModules
      */
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> ENCHANTER_WORK        =
-      new BuildingEntry.ModuleProducer<>("enchanter_work", () -> new CraftingWorkerBuildingModule(ModJobs.enchanter.get(), Skill.Mana, Skill.Knowledge, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("enchanter_work", () -> new CraftingWorkerBuildingModule(ModJobs.enchanter.get(), Skill.Mana, Skill.Knowledge, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingEnchanter.CraftingModule,CraftingModuleView> ENCHANTER_CRAFT       =
       new BuildingEntry.ModuleProducer<>("enchanter_craft", () -> new BuildingEnchanter.CraftingModule(ModJobs.enchanter.get()), () -> CraftingModuleView::new);
@@ -619,11 +638,11 @@ public class BuildingModules
       new BuildingEntry.ModuleProducer<>("graveyard", GraveyardManagementModule::new, () -> GraveyardManagementModuleView::new);
     public static final BuildingEntry.ModuleProducer<WorkerBuildingModule,WorkerBuildingModuleView> GRAVEYARD_WORK          =
       new BuildingEntry.ModuleProducer<>("graveyard_work",
-        () -> new WorkerBuildingModule(ModJobs.undertaker.get(), Skill.Strength, Skill.Mana, false, (b) -> 1),
+        () -> new WorkerBuildingModule(ModJobs.undertaker.get(), Skill.Strength, Skill.Mana, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
 
     public static final BuildingEntry.ModuleProducer<CraftingWorkerBuildingModule,WorkerBuildingModuleView> NETHERWORKER_WORK       =
-      new BuildingEntry.ModuleProducer<>("netherworker_work", () -> new CraftingWorkerBuildingModule(ModJobs.netherworker.get(), Skill.Adaptability, Skill.Strength, false, (b) -> 1),
+      new BuildingEntry.ModuleProducer<>("netherworker_work", () -> new CraftingWorkerBuildingModule(ModJobs.netherworker.get(), Skill.Adaptability, Skill.Strength, false, BuildingModules::workersPerHut),
         () -> WorkerBuildingModuleView::new);
     public static final BuildingEntry.ModuleProducer<BuildingNetherWorker.CraftingModule,CraftingModuleView> NETHERWORKER_CRAFT      =
       new BuildingEntry.ModuleProducer<>("netherworker_craft", () -> new BuildingNetherWorker.CraftingModule(ModJobs.netherworker.get()), () -> CraftingModuleView::new);

@@ -95,13 +95,12 @@ public class BuildingBaker extends AbstractBuilding
             return false;
         }
 
-        final ICitizenData citizenData = getModule(BAKER_WORK).getFirstCitizen();
-        if (citizenData != null)
+        for (final ICitizenData citizenData : getModule(BAKER_WORK).getAssignedCitizen())
         {
             final IRequest<? extends IRequestable> currentTask = ((AbstractJobCrafter<?, ?>) citizenData.getJob()).getCurrentTask();
             if (currentTask == null)
             {
-                return super.canEat(stack);
+                continue;
             }
             final IRequestable request = currentTask.getRequest();
             if (request instanceof AbstractCrafting craftingRequest)

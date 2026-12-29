@@ -63,7 +63,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
      */
     private IAIState placePowder()
     {
-        final BlockPos posToPlace = building.getBlockToPlace();
+        final BlockPos posToPlace = building.getBlockToPlace(worker.getCitizenData());
         if (posToPlace == null)
         {
             return START_WORKING;
@@ -103,7 +103,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
      */
     private IAIState harvestConcrete()
     {
-        final BlockPos posToMine = building.getBlockToMine();
+        final BlockPos posToMine = building.getBlockToMine(worker.getCitizenData());
         if (posToMine == null)
         {
             this.resetActionsDone();
@@ -124,7 +124,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
             {
                 currentRequest.addDelivery(new ItemStack(blockToMine.getBlock(), 1));
                 job.setCraftCounter(job.getCraftCounter() + 1);
-                if (job.getCraftCounter() >= job.getMaxCraftingCount() && building.getBlockToMine() == null)
+                if (job.getCraftCounter() >= job.getMaxCraftingCount() && building.getBlockToMine(worker.getCitizenData()) == null)
                 {
                     return finalizeCraftingTask();
                 }
@@ -160,7 +160,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
     @Override
     protected int getExtendedCount(final ItemStack primaryOutput)
     {
-        return building.outputBlockCountInWorld(primaryOutput);
+        return building.outputBlockCountInWorld(primaryOutput, worker.getCitizenData());
     }
 
     @Override
@@ -192,7 +192,7 @@ public class EntityAIConcreteMixer extends AbstractEntityAICrafting<JobConcreteM
      */
     private IAIState performMixingWork()
     {
-        final BlockPos blockToMine = building.getBlockToMine();
+        final BlockPos blockToMine = building.getBlockToMine(worker.getCitizenData());
         if (blockToMine != null)
         {
             return CONCRETE_MIXER_HARVESTING;

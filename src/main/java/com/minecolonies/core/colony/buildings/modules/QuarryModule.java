@@ -129,7 +129,7 @@ public class QuarryModule extends AbstractAssignedCitizenModule implements IAssi
         final @Nullable IBuilding building = citizen.getWorkBuilding();
         if (building instanceof BuildingMiner)
         {
-            ((BuildingMiner) building).setProgressPos(null, null);
+            ((BuildingMiner) building).resetProgress();
         }
     }
 

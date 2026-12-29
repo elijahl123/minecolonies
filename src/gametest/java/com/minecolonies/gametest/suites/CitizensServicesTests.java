@@ -725,7 +725,11 @@ public class CitizensServicesTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 6000, skyAccess = true)
     public void cit08_diseaseAndCure(final GameTestHelper helper)
     {
-        final ColonyFixture fixture = ColonyFixture.create(helper);
+        diseaseAndCure(ColonyFixture.create(helper));
+    }
+
+    static void diseaseAndCure(final ColonyFixture fixture)
+    {
         final BuildingHospital[] hospital = new BuildingHospital[1];
         final ICitizenData[] patient = new ICitizenData[1];
         final ICitizenData[] healer = new ICitizenData[1];
@@ -750,12 +754,22 @@ public class CitizensServicesTests
           .awaitUntil("patient is cured", 3000, () -> !patient[0].getCitizenDiseaseHandler().isSick(),
             () -> "disease " + patient[0].getCitizenDiseaseHandler().getDisease() + ", " + ColonyFixture.describe(patient[0]) + ", inventory carrots "
                     + count(patient[0], Items.CARROT) + "\n  healer " + ColonyFixture.describe(healer[0]))
-          .check("one carrot and one potato were used up", () -> totalCount(fixture, hospital[0], Items.CARROT, healer[0], patient[0]) == 15
-                                                                && totalCount(fixture, hospital[0], Items.POTATO, healer[0], patient[0]) == 15,
-            () -> "carrots " + totalCount(fixture, hospital[0], Items.CARROT, healer[0], patient[0]) + ", potatoes " + totalCount(fixture, hospital[0], Items.POTATO, healer[0], patient[0]))
+          .check("one carrot and one potato were used up", () -> totalCount(fixture, hospital[0], Items.CARROT, people(hospital[0], patient[0])) == 15
+                                                                && totalCount(fixture, hospital[0], Items.POTATO, people(hospital[0], patient[0])) == 15,
+            () -> "carrots " + totalCount(fixture, hospital[0], Items.CARROT, people(hospital[0], patient[0])) + ", potatoes " + totalCount(fixture, hospital[0], Items.POTATO, people(hospital[0], patient[0])))
           .awaitUntil("patient returns to normal life", 600, () -> !patient[0].isAsleep() && !"SICK".equals(aiState(patient[0])),
             () -> ColonyFixture.describe(patient[0]))
           .succeed();
+    }
+
+    /**
+     * @return the patient and all healers of the hospital.
+     */
+    private static ICitizenData[] people(final BuildingHospital hospital, final ICitizenData patient)
+    {
+        final List<ICitizenData> people = new ArrayList<>(hospital.getAllAssignedCitizen());
+        people.add(patient);
+        return people.toArray(new ICitizenData[0]);
     }
 
     /**
@@ -1299,7 +1313,11 @@ public class CitizensServicesTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 15000, skyAccess = true)
     public void srv06_revival(final GameTestHelper helper)
     {
-        final ColonyFixture fixture = ColonyFixture.create(helper);
+        revival(ColonyFixture.create(helper));
+    }
+
+    static void revival(final ColonyFixture fixture)
+    {
         final IBuilding[] graveyard = new IBuilding[1];
         final ICitizenData[] undertaker = new ICitizenData[1];
         final ICitizenData[] victim = new ICitizenData[1];
@@ -1437,7 +1455,7 @@ public class CitizensServicesTests
      * Infects the citizen. {@code CitizenDiseaseHandler.setDisease} refuses while the colony has no more than {@code initialCitizenAmount}
      * (4) citizens, so the disease field is set directly.
      */
-    private static void infect(final ICitizenData citizen, final String diseaseId)
+    static void infect(final ICitizenData citizen, final String diseaseId)
     {
         final Disease disease = DiseasesListener.getDisease(Identifier.parse(diseaseId));
         if (disease == null)

@@ -909,6 +909,17 @@ public class Tree
     }
 
     /**
+     * All logs of the tree which aren't cut yet.
+     *
+     * @return the positions.
+     */
+    @NotNull
+    public List<BlockPos> getLogs()
+    {
+        return new ArrayList<>(woodBlocks);
+    }
+
+    /**
      * All stump positions of a tree (A tree may have been planted with different saplings).
      *
      * @return an Arraylist of the positions.

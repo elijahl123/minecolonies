@@ -30,6 +30,7 @@ import com.minecolonies.api.research.ILocalResearch;
 import com.minecolonies.api.research.ILocalResearchTree;
 import com.minecolonies.api.research.IResearchEffect;
 import com.minecolonies.api.research.util.ResearchState;
+import com.minecolonies.core.colony.buildings.modules.WorkerBuildingModule;
 import com.minecolonies.core.colony.buildings.AbstractBuildingContainer;
 import com.minecolonies.core.colony.buildings.modules.LivingBuildingModule;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
@@ -144,6 +145,12 @@ public final class ColonyFixture
     public static final String DEFAULT_PACK = "Minecolonies Original";
 
     private final GameTestHelper helper;
+
+    /**
+     * See {@link #withColleagues()}.
+     */
+    private boolean colleagues = false;
+
     private final GameTestInfo   info;
     private final ServerLevel    level;
     private final FakePlayer     owner;
@@ -753,6 +760,16 @@ public final class ColonyFixture
     // ------------------------------------------------------------------------------------------------------------------------------------
 
     /**
+     * From now on every hut that has room for two workers at level 4 becomes a level 4 hut as soon as somebody is hired there, and gets a second
+     * worker with the same skills. The spawn methods still return the first one.
+     */
+    public ColonyFixture withColleagues()
+    {
+        colleagues = true;
+        return this;
+    }
+
+    /**
      * Spawns a citizen with every skill at {@code skillLevel}, hired into {@code work} (may be null) and living in {@code home} (may be
      * null). Spawns near the work building, else near the home, else near the town hall.
      */
@@ -831,6 +848,16 @@ public final class ColonyFixture
             spawnPos = colony.getCenter();
         }
         colony.getCitizenManager().spawnOrCreateCivilian(citizen, level, List.of(spawnPos), true);
+
+        if (colleagues && work != null)
+        {
+            work.setBuildingLevel(Math.max(4, work.getBuildingLevel()));
+            final WorkerBuildingModule module = work.getFirstModuleOccurance(WorkerBuildingModule.class);
+            if (module != null && module.getModuleMax() == 2 && module.getAssignedCitizen().size() == 1)
+            {
+                spawnCitizen(colony, skills, work, null, spawnAt);
+            }
+        }
         return citizen;
     }
 

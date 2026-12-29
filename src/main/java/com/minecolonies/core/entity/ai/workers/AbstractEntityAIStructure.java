@@ -235,13 +235,13 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         final List<Tuple<Predicate<ItemStack>, Integer>> neededItemsList = new ArrayList<>();
 
-        final BuilderBucket neededRessourcesMap = building.getRequiredResources();
+        final BuilderBucket neededRessourcesMap = building.getRequiredResources(worker.getCitizenData());
         final BuildingResourcesModule module = building.getFirstModuleOccurance(BuildingResourcesModule.class);
         if (neededRessourcesMap != null)
         {
             for (final Map.Entry<String, Integer> entry : neededRessourcesMap.getResourceMap().entrySet())
             {
-                final BuildingBuilderResource res = module.getResourceFromIdentifier(entry.getKey());
+                final BuildingBuilderResource res = module.getResourceFromIdentifier(entry.getKey(), worker.getCitizenData());
                 if (res != null)
                 {
                     int amount = entry.getValue();
@@ -252,8 +252,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         if (neededItemsList.size() <= pickUpCount || InventoryUtils.openSlotCount(worker.getInventoryCitizen()) <= MIN_OPEN_SLOTS)
         {
-            building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
-            building.checkOrRequestBucket(building.getNextBucket(), worker.getCitizenData());
+            building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
+            building.checkOrRequestBucket(building.getNextBucket(worker.getCitizenData()), worker.getCitizenData());
             pickUpCount = 0;
             return START_WORKING;
         }
@@ -421,7 +421,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                 break;
             case CLEAR_WATER:
                 //water, a whole layer at once: one builder does it for all
-                result = building.isHelping()
+                result = !isLeading()
                            ? new StructurePhasePlacementResult(BlockPos.ZERO, new BlockPlacementResult(BlockPos.ZERO, BlockPlacementResult.Result.FINISHED))
                            : placer.clearWaterStep(world, progress);
                 break;
@@ -473,20 +473,20 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             Log.getLogger().error("Failed placement at: " + result.getBlockResult().getWorldPos().toShortString());
         }
 
-        final boolean firstIteration = building.getProgress() == null;
+        final boolean firstIteration = building.getProgress(worker.getCitizenData()) == null;
         if (result.getBlockResult().getResult() == BlockPlacementResult.Result.FINISHED)
         {
             frameIterator = null;
-            if (building.getWorkOrder().isShared())
+            if (isSplit())
             {
                 // The next stage starts once all builders are done with this one, see checkSharedStage.
-                building.getWorkOrder().setStageDone(building.getID());
+                building.getWorkOrder().setStageDone(worker.getCitizenData().getId());
                 gotoPos = null;
                 blockToMine = null;
                 this.storeProgressPos(NULL_POS, currentStage);
                 if (firstIteration)
                 {
-                    building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+                    building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
                 }
                 return getState();
             }
@@ -494,14 +494,14 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             building.nextStage();
             if (!goToNextStage(result))
             {
-                building.setProgressPos(null, null);
+                building.setProgressPos(null, null, worker.getCitizenData());
                 worker.getCitizenData().setStatusPosition(null);
                 return COMPLETE_BUILD;
             }
             this.storeProgressPos(NULL_POS, structurePlacer.getB().getStage());
             if (currentStage == CLEAR)
             {
-                building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+                building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
             }
         }
         else if (result.getBlockResult().getResult() == BlockPlacementResult.Result.LIMIT_REACHED)
@@ -525,7 +525,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
 
         if (firstIteration)
         {
-            building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+            building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
         }
 
         if (result.getBlockResult().getResult() == BlockPlacementResult.Result.MISSING_ITEMS)
@@ -566,8 +566,43 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      */
     protected boolean isOtherBuildersPart(final BlockPos localPos)
     {
+        return isSplit() && building.getWorkOrder().getWorkerFor(localPos) != worker.getCitizenData().getId();
+    }
+
+    /**
+     * Whether other builders, of this hut or of another one, work on the same structure.
+     *
+     * @return true if so.
+     */
+    protected boolean isSplit()
+    {
         final IBuilderWorkOrder workOrder = building.getWorkOrder();
-        return workOrder != null && workOrder.isShared() && !workOrder.getBuilderFor(localPos).equals(building.getID());
+        return workOrder != null && building.isBuiltTogether() && workOrder.isSplit();
+    }
+
+    /**
+     * Whether this builder does the things that can't be split, and finishes the structure.
+     *
+     * @return true if so, also for a builder who works alone.
+     */
+    protected boolean isLeading()
+    {
+        return !isSplit() || building.getWorkOrder().getWorkers().getFirst() == worker.getCitizenData().getId();
+    }
+
+    /**
+     * Whether this builder is the first one of its hut, who does what is needed only once for each hut.
+     *
+     * @return true if so, also for a builder who works alone.
+     */
+    protected boolean isFirstOfHut()
+    {
+        if (!isSplit())
+        {
+            return true;
+        }
+        final List<Integer> workers = building.getWorkOrder().getWorkers();
+        return building.getBuilders().stream().map(ICitizenData::getId).filter(workers::contains).findFirst().orElse(0) == worker.getCitizenData().getId();
     }
 
     /**
@@ -579,7 +614,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     private IAIState checkSharedStage()
     {
         final IBuilderWorkOrder workOrder = building.getWorkOrder();
-        if (!workOrder.isShared())
+        if (!isSplit())
         {
             return null;
         }
@@ -592,7 +627,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             return getState();
         }
 
-        if (!workOrder.isStageDone(building.getID()))
+        if (!workOrder.isStageDone(worker.getCitizenData().getId()))
         {
             return null;
         }
@@ -609,14 +644,14 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             return getState();
         }
 
-        if (building.isHelping())
+        if (!isLeading())
         {
-            // The builder that claimed the order finishes it, that also releases the helpers.
+            // The first builder finishes the order, that also releases the others.
             return getState();
         }
 
         building.nextStage();
-        building.setProgressPos(null, null);
+        building.setProgressPos(null, null, worker.getCitizenData());
         worker.getCitizenData().setStatusPosition(null);
         return COMPLETE_BUILD;
     }
@@ -629,13 +664,16 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     private void startSharedStage(final BuildingProgressStage stage)
     {
         final boolean wasClearing = structurePlacer.getB().getStage() == CLEAR;
-        building.nextStage();
+        if (isFirstOfHut())
+        {
+            building.nextStage();
+        }
         structurePlacer.getB().setStage(stage);
         resetStageProgress();
         storeProgressPos(NULL_POS, stage);
         if (wasClearing)
         {
-            building.checkOrRequestBucket(building.getRequiredResources(), worker.getCitizenData());
+            building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
         }
     }
 
@@ -896,7 +934,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                 structure = new BuildingStructureHandler<>(world,
                     workOrder,
                     this, new BuildingProgressStage[] {REMOVE_WATER, REMOVE});
-                building.setTotalStages(2);
+                setTotalStages(2);
             }
             else if ((colonyBuilding != null && (colonyBuilding.getBuildingLevel() > 0 || colonyBuilding.hasParent())) ||
                        (entity instanceof TileEntityDecorationController && Utils.getBlueprintLevel(((TileEntityDecorationController) entity).getBlueprintPath()) != -1))
@@ -904,14 +942,14 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                 structure = new BuildingStructureHandler<>(world,
                     workOrder,
                     this, new BuildingProgressStage[] {BUILD_SOLID, WEAK_SOLID, CLEAR_WATER, CLEAR_NON_SOLIDS, DECORATE, SPAWN});
-                building.setTotalStages(5);
+                setTotalStages(5);
             }
             else
             {
                 structure = new BuildingStructureHandler<>(world,
                     workOrder,
                     this, new BuildingProgressStage[] {CLEAR, BUILD_FRAME, BUILD_SOLID, WEAK_SOLID, CLEAR_WATER, CLEAR_NON_SOLIDS, DECORATE, SPAWN});
-                building.setTotalStages(6);
+                setTotalStages(6);
             }
 
             setStructurePlacer(structure);
@@ -922,6 +960,14 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             }
             this.loadingBlueprint = false;
         }));
+    }
+
+    private void setTotalStages(final int total)
+    {
+        if (isFirstOfHut())
+        {
+            building.setTotalStages(total);
+        }
     }
 
     /**
@@ -967,7 +1013,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         for (final ItemStorage stack : requestedMap.keySet())
         {
             if (!InventoryUtils.hasItemInItemHandler(placer.getInventory(), stack1 -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack.getItemStack(), stack1))
-                  && !placer.building.hasResourceInBucket(stack.getItemStack()))
+                  && !placer.building.hasResourceInBucket(stack.getItemStack(), placer.getWorker().getCitizenData()))
             {
                 return RECALC;
             }
@@ -1241,7 +1287,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     {
         workFrom = null;
         structurePlacer = null;
-        building.setProgressPos(null, null);
+        building.setProgressPos(null, null, worker.getCitizenData());
         worker.getCitizenData().setStatusPosition(null);
         frameIterator = null;
     }

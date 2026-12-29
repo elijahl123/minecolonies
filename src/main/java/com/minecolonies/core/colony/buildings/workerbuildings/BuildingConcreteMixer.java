@@ -1,5 +1,7 @@
 package com.minecolonies.core.colony.buildings.workerbuildings;
 
+import com.minecolonies.api.colony.ICitizenData;
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.jobs.registry.JobEntry;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
@@ -167,11 +169,11 @@ public class BuildingConcreteMixer extends AbstractBuilding
      * @return the open position if so.
      */
     @Nullable
-    public BlockPos getBlockToMine()
+    public BlockPos getBlockToMine(@NotNull final ICitizenData worker)
     {
         for (int i = 1; i <= WATER_DEPTH_SUPPORT; i++)
         {
-            for (final BlockPos pos : waterPos.getOrDefault(i, Collections.emptyList()))
+            for (final BlockPos pos : WorkShareUtils.ownShare(waterPos.getOrDefault(i, Collections.emptyList()), worker))
             {
                 final BlockState state = colony.getWorld().getBlockState(pos);
                 if (!state.isAir() && !state.is(Blocks.WATER))
@@ -190,11 +192,11 @@ public class BuildingConcreteMixer extends AbstractBuilding
      * @return the open position if so.
      */
     @Nullable
-    public BlockPos getBlockToPlace()
+    public BlockPos getBlockToPlace(@NotNull final ICitizenData worker)
     {
         for (int i = 1; i <= WATER_DEPTH_SUPPORT; i++)
         {
-            for (final BlockPos pos : waterPos.getOrDefault(i, Collections.emptyList()))
+            for (final BlockPos pos : WorkShareUtils.ownShare(waterPos.getOrDefault(i, Collections.emptyList()), worker))
             {
                 final BlockState state = colony.getWorld().getBlockState(pos);
                 if (state.is(Blocks.WATER))
@@ -213,14 +215,14 @@ public class BuildingConcreteMixer extends AbstractBuilding
      * @param primaryOutput the block to check for.
      * @return the total count.
      */
-    public int outputBlockCountInWorld(final ItemStack primaryOutput)
+    public int outputBlockCountInWorld(final ItemStack primaryOutput, @NotNull final ICitizenData worker)
     {
         int count = 0;
         if (primaryOutput.getItem() instanceof BlockItem)
         {
             for (int i = 1; i <= WATER_DEPTH_SUPPORT; i++)
             {
-                for (final BlockPos pos : waterPos.getOrDefault(i, Collections.emptyList()))
+                for (final BlockPos pos : WorkShareUtils.ownShare(waterPos.getOrDefault(i, Collections.emptyList()), worker))
                 {
                     if (((BlockItem) primaryOutput.getItem()).getBlock() == colony.getWorld().getBlockState(pos).getBlock())
                     {

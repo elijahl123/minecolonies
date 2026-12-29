@@ -1,6 +1,7 @@
 package com.minecolonies.core.colony.buildings.workerbuildings;
 
 import com.ldtteam.blockui.views.BOWindow;
+import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildingextensions.IBuildingExtension;
@@ -31,6 +32,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
@@ -85,21 +87,21 @@ public class BuildingFarmer extends AbstractBuilding
     private static final int MAX_BUILDING_LEVEL = 5;
 
     /**
-     * The offset to work at relative to the scarecrow.
+     * Tags to store the progress of each farmer.
      */
-    @Nullable
-    private BlockPos workingOffset;
+    private static final String TAG_FIELD_PROGRESS = "fieldprogress";
+    private static final String TAG_FARMER_ID      = "farmer";
 
     /**
-     * The previous position which has been worked at.
+     * How far each farmer is on their field, by citizen id.
      */
-    @Nullable
-    private BlockPos prevPos;
+    private final Map<Integer, FieldProgress> fieldProgress = new HashMap<>();
 
     /**
-     * The current index within the current field
+     * The progress of a save from before a farm could have several farmers. The first farmer who asks continues there.
      */
-    private int cell = -1;
+    @Nullable
+    private FieldProgress unclaimedProgress;
 
     /**
      * Public constructor which instantiates the building.
@@ -188,74 +190,44 @@ public class BuildingFarmer extends AbstractBuilding
     }
 
     /**
-     * Get the offset to work at relative to the scarecrow.
-     * @return the blockpos.
+     * Get how far a farmer is on their field.
+     *
+     * @param farmer the farmer.
+     * @return the progress, which the farmer updates while working.
      */
-    public BlockPos getWorkingOffset()
+    @NotNull
+    public FieldProgress getFieldProgress(@NotNull final ICitizenData farmer)
     {
-        return workingOffset;
-    }
+        final FieldProgress progress = fieldProgress.get(farmer.getId());
+        if (progress != null)
+        {
+            return progress;
+        }
 
-    /**
-     * Set the current index within the current field
-     * @param i the value to set.
-     * @return current value.
-     */
-    public int setCell(final int i)
-    {
-        cell = i;
-        return cell;
-    }
-
-    /**
-     * Get the current index within the current field
-     * @return current value.
-     */
-    public int getCell()
-    {
-        return cell;
-    }
-
-    /**
-     * Set the previous position which has been worked at.
-     * @param position to set.
-     */
-    public void setPrevPos(final BlockPos position)
-    {
-        this.prevPos = position;
-    }
-
-    /**
-     * Set the offset to work at relative to the scarecrow.
-     * @param blockPos the pos to set.
-     */
-    public void setWorkingOffset(final BlockPos blockPos)
-    {
-        this.workingOffset = blockPos;
-    }
-
-    /**
-     * Get the previous position which has been worked at.
-     * @return current prev pos.
-     */
-    public BlockPos getPrevPos()
-    {
-        return prevPos;
+        fieldProgress.keySet().removeIf(id -> getAllAssignedCitizen().stream().noneMatch(citizen -> citizen.getId() == id));
+        final FieldProgress newProgress = unclaimedProgress == null ? new FieldProgress() : unclaimedProgress;
+        unclaimedProgress = null;
+        fieldProgress.put(farmer.getId(), newProgress);
+        return newProgress;
     }
 
     @Override
     public CompoundTag serializeNBT(final HolderLookup.Provider provider)
     {
         final CompoundTag compoundTag = super.serializeNBT(provider);
-        compoundTag.putInt(TAG_CELL, this.cell);
-        if (workingOffset != null)
+        if (unclaimedProgress != null)
         {
-            BlockPosUtil.write(compoundTag, TAG_WORKING_OFFSET, workingOffset);
+            unclaimedProgress.write(compoundTag);
         }
-        if (prevPos != null)
+        final ListTag progressTag = new ListTag();
+        for (final Map.Entry<Integer, FieldProgress> entry : fieldProgress.entrySet())
         {
-            BlockPosUtil.write(compoundTag, TAG_PREV_POS, prevPos);
+            final CompoundTag tag = new CompoundTag();
+            tag.putInt(TAG_FARMER_ID, entry.getKey());
+            entry.getValue().write(tag);
+            progressTag.add(tag);
         }
+        compoundTag.put(TAG_FIELD_PROGRESS, progressTag);
         return compoundTag;
     }
 
@@ -263,17 +235,128 @@ public class BuildingFarmer extends AbstractBuilding
     public void deserializeNBT(final HolderLookup.Provider provider, final CompoundTag compound)
     {
         super.deserializeNBT(provider, compound);
-        if (compound.contains(TAG_CELL))
+        unclaimedProgress = compound.contains(TAG_CELL) ? FieldProgress.read(compound) : null;
+        fieldProgress.clear();
+        final ListTag progressTag = compound.getListOrEmpty(TAG_FIELD_PROGRESS);
+        for (int i = 0; i < progressTag.size(); i++)
         {
-            this.cell = compound.getIntOr(TAG_CELL, 0);
+            final CompoundTag tag = progressTag.getCompoundOrEmpty(i);
+            fieldProgress.put(tag.getIntOr(TAG_FARMER_ID, 0), FieldProgress.read(tag));
         }
-        if (compound.contains(TAG_WORKING_OFFSET))
+    }
+
+    /**
+     * How far a farmer is on their field.
+     */
+    public static final class FieldProgress
+    {
+        /**
+         * The offset to work at relative to the scarecrow.
+         */
+        @Nullable
+        private BlockPos workingOffset;
+
+        /**
+         * The previous position which has been worked at.
+         */
+        @Nullable
+        private BlockPos prevPos;
+
+        /**
+         * The current index within the current field
+         */
+        private int cell = -1;
+
+        /**
+         * Get the offset to work at relative to the scarecrow.
+         *
+         * @return the blockpos.
+         */
+        @Nullable
+        public BlockPos getWorkingOffset()
         {
-            this.workingOffset = BlockPosUtil.read(compound, TAG_WORKING_OFFSET);
+            return workingOffset;
         }
-        if (compound.contains(TAG_PREV_POS))
+
+        /**
+         * Set the offset to work at relative to the scarecrow.
+         *
+         * @param blockPos the pos to set.
+         */
+        public void setWorkingOffset(@Nullable final BlockPos blockPos)
         {
-            this.prevPos = BlockPosUtil.read(compound, TAG_PREV_POS);
+            this.workingOffset = blockPos;
+        }
+
+        /**
+         * Set the current index within the current field
+         *
+         * @param i the value to set.
+         * @return current value.
+         */
+        public int setCell(final int i)
+        {
+            cell = i;
+            return cell;
+        }
+
+        /**
+         * Get the current index within the current field
+         *
+         * @return current value.
+         */
+        public int getCell()
+        {
+            return cell;
+        }
+
+        /**
+         * Set the previous position which has been worked at.
+         *
+         * @param position to set.
+         */
+        public void setPrevPos(@Nullable final BlockPos position)
+        {
+            this.prevPos = position;
+        }
+
+        /**
+         * Get the previous position which has been worked at.
+         *
+         * @return current prev pos.
+         */
+        @Nullable
+        public BlockPos getPrevPos()
+        {
+            return prevPos;
+        }
+
+        private void write(final CompoundTag compound)
+        {
+            compound.putInt(TAG_CELL, cell);
+            if (workingOffset != null)
+            {
+                BlockPosUtil.write(compound, TAG_WORKING_OFFSET, workingOffset);
+            }
+            if (prevPos != null)
+            {
+                BlockPosUtil.write(compound, TAG_PREV_POS, prevPos);
+            }
+        }
+
+        private static FieldProgress read(final CompoundTag compound)
+        {
+            final FieldProgress progress = new FieldProgress();
+            progress.cell = compound.getIntOr(TAG_CELL, -1);
+            if (compound.contains(TAG_WORKING_OFFSET))
+            {
+                progress.workingOffset = BlockPosUtil.read(compound, TAG_WORKING_OFFSET);
+            }
+            if (compound.contains(TAG_PREV_POS))
+            {
+                progress.prevPos = BlockPosUtil.read(compound, TAG_PREV_POS);
+            }
+            return progress;
         }
     }
 

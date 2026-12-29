@@ -147,8 +147,8 @@ public class SharedConstructionTests
             final StringBuilder text = new StringBuilder("stage " + order.getStage() + ", claimed by " + order.getClaimedBy() + ", helpers " + order.getHelpers());
             for (int i = 0; i < huts.length; i++)
             {
-                text.append("\n  hut ").append(i).append(": placed ").append(placed(i)).append(", stage done ").append(order.isStageDone(huts[i].getID()))
-                  .append(", progress ").append(huts[i].getProgress() == null ? "-" : huts[i].getProgress().getA() + " " + huts[i].getProgress().getB())
+                text.append("\n  hut ").append(i).append(": placed ").append(placed(i)).append(", stage done ").append(order.isStageDone(builders[i] == null ? 0 : builders[i].getId()))
+                  .append(", progress ").append(huts[i].getProgress(builders[i]) == null ? "-" : huts[i].getProgress(builders[i]).getA() + " " + huts[i].getProgress(builders[i]).getB())
                   .append(", ").append(ConstructionSupport.describeBuilder(huts[i], builders[i]));
             }
             return text.toString();

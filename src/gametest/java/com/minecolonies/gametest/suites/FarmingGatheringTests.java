@@ -108,20 +108,19 @@ public class FarmingGatheringTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 8000, skyAccess = true)
     public void frm01_farmerTillsOtherSoils(final GameTestHelper helper)
     {
-        farmerFieldCycle(helper, new Block[] {Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT, Blocks.PODZOL, Blocks.MYCELIUM}, false);
+        farmerFieldCycle(helper, ColonyFixture.create(helper), new Block[] {Blocks.COARSE_DIRT, Blocks.ROOTED_DIRT, Blocks.PODZOL, Blocks.MYCELIUM}, false);
     }
 
     private static void farmerFieldCycle(final GameTestHelper helper, final Block ground, final boolean fullCycle)
     {
-        farmerFieldCycle(helper, new Block[] {ground}, fullCycle);
+        farmerFieldCycle(helper, ColonyFixture.create(helper), new Block[] {ground}, fullCycle);
     }
 
     /**
      * @param grounds the field's soil; cell i gets {@code grounds[i % grounds.length]}.
      */
-    private static void farmerFieldCycle(final GameTestHelper helper, final Block[] grounds, final boolean fullCycle)
+    static void farmerFieldCycle(final GameTestHelper helper, final ColonyFixture fixture, final Block[] grounds, final boolean fullCycle)
     {
-        final ColonyFixture fixture = ColonyFixture.create(helper);
         final IBuilding[] hut = new IBuilding[1];
         final ICitizenData[] worker = new ICitizenData[1];
         final FarmField[] field = new FarmField[1];
@@ -169,7 +168,7 @@ public class FarmingGatheringTests
             () -> "field owner " + field[0].getBuildingId())
           .awaitUntil("every field cell is tilled and planted with wheat", 8000,
             () -> days.pump() && cells.stream().allMatch(c -> isFarmland(helper, c) && helper.getBlockState(c.above()).is(Blocks.WHEAT)),
-            () -> describeField(helper, cells) + ", field stage " + field[0].getFieldStage() + ", offset " + ((com.minecolonies.core.colony.buildings.workerbuildings.BuildingFarmer) hut[0]).getWorkingOffset() + " / " + describeWork(hut[0], worker[0]));
+            () -> describeField(helper, cells) + ", field stage " + field[0].getFieldStage() + ", offset " + ((com.minecolonies.core.colony.buildings.workerbuildings.BuildingFarmer) hut[0]).getFieldProgress(worker[0]).getWorkingOffset() + " / " + describeWork(hut[0], worker[0]));
         if (!fullCycle)
         {
             flow.succeed();
@@ -184,7 +183,7 @@ public class FarmingGatheringTests
           .awaitUntil("every crop is harvested and replanted", 16000,
             () -> days.pump() && cells.stream().allMatch(c -> isFarmland(helper, c) && helper.getBlockState(c.above()).is(Blocks.WHEAT)
                                                  && !((CropBlock) Blocks.WHEAT).isMaxAge(helper.getBlockState(c.above()))),
-            () -> describeField(helper, cells) + ", field stage " + field[0].getFieldStage() + ", offset " + ((com.minecolonies.core.colony.buildings.workerbuildings.BuildingFarmer) hut[0]).getWorkingOffset() + " / " + describeWork(hut[0], worker[0]))
+            () -> describeField(helper, cells) + ", field stage " + field[0].getFieldStage() + ", offset " + ((com.minecolonies.core.colony.buildings.workerbuildings.BuildingFarmer) hut[0]).getFieldProgress(worker[0]).getWorkingOffset() + " / " + describeWork(hut[0], worker[0]))
           .awaitUntil("harvested wheat reaches the farm", 3000,
             () -> fixture.countItems(hut[0], s -> s.is(Items.WHEAT)) >= cells.size(),
             () -> "wheat in farm " + fixture.countItems(hut[0], s -> s.is(Items.WHEAT)) + ", in farmer " + countInCitizen(worker[0], s -> s.is(Items.WHEAT))
@@ -230,10 +229,10 @@ public class FarmingGatheringTests
                 }
                 return true;
             }
-            final boolean working = worker[0] != null && worker[0].getEntity()
-              .map(e -> e instanceof com.minecolonies.core.entity.citizen.EntityCitizen c
+            final boolean working = worker[0] != null && worker[0].getWorkBuilding() != null && worker[0].getWorkBuilding().getAllAssignedCitizen().stream()
+              .anyMatch(citizen -> citizen.getEntity().map(e -> e instanceof com.minecolonies.core.entity.citizen.EntityCitizen c
                           && (c.getCitizenAI().getState() == com.minecolonies.api.entity.ai.statemachine.states.CitizenAIState.WORK || c.getCitizenAI().getState() == com.minecolonies.api.entity.ai.statemachine.states.CitizenAIState.WORKING))
-              .orElse(false);
+              .orElse(false));
             idleTicks = working ? 0 : idleTicks + 1;
             if (idleTicks >= 100)
             {
@@ -296,7 +295,7 @@ public class FarmingGatheringTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 45000, skyAccess = true)
     public void frm02_planterSugarCane(final GameTestHelper helper)
     {
-        plantationField(helper, "sugar", Blocks.SUGAR_CANE, Items.SUGAR_CANE, 3, null);
+        plantationField(ColonyFixture.create(helper), "sugar", Blocks.SUGAR_CANE, Items.SUGAR_CANE, 3, null);
     }
 
     /**
@@ -305,7 +304,7 @@ public class FarmingGatheringTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 45000, skyAccess = true)
     public void frm02_planterCactus(final GameTestHelper helper)
     {
-        plantationField(helper, "cactus", Blocks.CACTUS, Items.CACTUS, 3, null);
+        plantationField(ColonyFixture.create(helper), "cactus", Blocks.CACTUS, Items.CACTUS, 3, null);
     }
 
     /**
@@ -315,7 +314,7 @@ public class FarmingGatheringTests
     @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 45000, skyAccess = true)
     public void frm02_planterBamboo(final GameTestHelper helper)
     {
-        plantationField(helper, "bamboo", Blocks.BAMBOO, Items.BAMBOO, 8, net.minecraft.resources.Identifier.parse("minecolonies:technology/junglemaster"));
+        plantationField(ColonyFixture.create(helper), "bamboo", Blocks.BAMBOO, Items.BAMBOO, 8, net.minecraft.resources.Identifier.parse("minecolonies:technology/junglemaster"));
     }
 
     /**
@@ -324,10 +323,9 @@ public class FarmingGatheringTests
      * empty. The planter cuts the grown plants above their base block (the base stays), replants the empty positions from the hut's stock,
      * and the harvest goes to the plantation.
      */
-    private static void plantationField(
-      final GameTestHelper helper, final String fieldName, final Block plant, final Item item, final int height, final net.minecraft.resources.Identifier research)
+    static void plantationField(
+      final ColonyFixture fixture, final String fieldName, final Block plant, final Item item, final int height, final net.minecraft.resources.Identifier research)
     {
-        final ColonyFixture fixture = ColonyFixture.create(helper);
         final IBuilding[] hut = new IBuilding[1];
         final ICitizenData[] worker = new ICitizenData[1];
         final com.minecolonies.core.colony.buildingextensions.PlantationField[] field = new com.minecolonies.core.colony.buildingextensions.PlantationField[1];
@@ -2100,7 +2098,7 @@ public class FarmingGatheringTests
                 sb.append(" [").append(i).append(": ").append(remaining(i)).append('/').append(layers.get(i).size()).append(" left]");
             }
             sb.append(", work order ").append(mine.getWorkOrder() == null ? "-" : mine.getWorkOrder().getStructurePath());
-            sb.append(", progress ").append(mine.getProgress() == null ? "-" : mine.getProgress().toString());
+            sb.append(", progress ").append(mine.getProgress(null) == null ? "-" : mine.getProgress(null).toString());
             sb.append(", quarry stone/cobble ").append(dugInQuarry()).append(", owner gave ").append(owner.given);
             sb.append(" / ").append(describeWork(mine, worker));
             return sb.toString();

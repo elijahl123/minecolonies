@@ -370,7 +370,7 @@ public class EntityAIQuarrier extends AbstractEntityAIStructureWithWorkOrder<Job
         if (requestProgress == null)
         {
             final AbstractBuildingStructureBuilder buildingWorker = building;
-            buildingWorker.resetNeededResources();
+            buildingWorker.resetNeededResources(worker.getCitizenData());
             requestProgress = NULL_POS;
             requestLayer = structurePlacer.getB().getBluePrint().getSizeY() - 1;
             requestState = RequestStage.SOLID;
@@ -402,7 +402,7 @@ public class EntityAIQuarrier extends AbstractEntityAIStructureWithWorkOrder<Job
 
                 for (final ItemStack stack : result.getBlockResult().getRequiredItems())
                 {
-                    building.addNeededResource(stack, stack.getCount());
+                    building.addNeededResource(stack, stack.getCount(), worker.getCitizenData());
                 }
 
 
@@ -441,7 +441,7 @@ public class EntityAIQuarrier extends AbstractEntityAIStructureWithWorkOrder<Job
 
                 for (final ItemStack stack : result.getBlockResult().getRequiredItems())
                 {
-                    building.addNeededResource(stack, stack.getCount());
+                    building.addNeededResource(stack, stack.getCount(), worker.getCitizenData());
                 }
 
                 if (result.getBlockResult().getResult() == BlockPlacementResult.Result.FINISHED)
@@ -487,7 +487,7 @@ public class EntityAIQuarrier extends AbstractEntityAIStructureWithWorkOrder<Job
                 building.setWorkOrder(null);
             }
             blockToMine = null;
-            building.setProgressPos(null, null);
+            building.setProgressPos(null, null, worker.getCitizenData());
             worker.getCitizenData().setStatusPosition(null);
             return true;
         }

@@ -24,6 +24,7 @@ import com.minecolonies.core.entity.ai.workers.AbstractEntityAIInteract;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.other.SittingEntity;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import com.minecolonies.core.network.messages.client.BlockParticleEffectMessage;
 import com.minecolonies.core.network.messages.client.LocalizedParticleEffectMessage;
@@ -148,6 +149,11 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
 
 
     /**
+     * Set after giving up on a task: a colleague may get it next, and needs the ingredients we picked up.
+     */
+    private boolean returnItems = false;
+
+    /**
      * Initialize the crafter job and add all his tasks.
      *
      * @param job the job he has.
@@ -177,6 +183,18 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
 
     protected IAIState idle()
     {
+        if (returnItems)
+        {
+            returnItems = false;
+            if (WorkShareUtils.getColleagues(worker.getCitizenData()).size() > 1)
+            {
+                currentRequest = null;
+                currentRecipeStorage = null;
+                resetValues();
+                return INVENTORY_FULL;
+            }
+        }
+
         if ((idlePos != null && !walkToSafePos(idlePos)) || !worker.getNavigation().isDone())
         {
             return NO_CHANGE;
@@ -332,6 +350,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         if (module == null)
         {
             job.finishRequest(false);
+            returnItems = true;
             incrementActionsDone(getActionRewardForCraftingSuccess());
             return START_WORKING;
         }
@@ -339,6 +358,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
         if (currentRecipeStorage == null)
         {
             job.finishRequest(false);
+            returnItems = true;
             incrementActionsDone(getActionRewardForCraftingSuccess());
             return START_WORKING;
         }
@@ -356,6 +376,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             {
                 currentRecipeStorage = null;
                 job.finishRequest(false);
+                returnItems = true;
                 incrementActionsDone(getActionRewardForCraftingSuccess());
                 return START_WORKING;
             }
@@ -403,6 +424,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             {
                 currentRecipeStorage = null;
                 job.finishRequest(false);
+                returnItems = true;
                 incrementActionsDone(getActionRewardForCraftingSuccess());
                 return START_WORKING;
             }
@@ -584,6 +606,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             currentRequest = null;
             incrementActionsDone(getActionRewardForCraftingSuccess());
             job.finishRequest(false);
+            returnItems = true;
             resetValues();
             return START_WORKING;
         }
@@ -622,6 +645,7 @@ public abstract class AbstractEntityAICrafting<J extends AbstractJobCrafter<?, J
             // tool broke, abort crafting
             currentRequest = null;
             job.finishRequest(false);
+            returnItems = true;
             incrementActionsDoneAndDecSaturation();
             resetValues();
             return START_WORKING;
