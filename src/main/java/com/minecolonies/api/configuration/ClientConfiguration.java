@@ -18,6 +18,7 @@ public class ClientConfiguration extends AbstractConfiguration
     public final BooleanValue colonyteamborders;
     public final BooleanValue holidayFeatures;
     public final BooleanValue showdyetooltips;
+    public final BooleanValue colonypanel;
 
     /**
      * Builds client configuration.
@@ -36,6 +37,7 @@ public class ClientConfiguration extends AbstractConfiguration
         colonyteamborders = defineBoolean("colonyteamborders", true);
         holidayFeatures = defineBoolean("holidayfeatures", true);
         showdyetooltips = defineBoolean("showdyetooltips", true);
+        colonypanel = defineBoolean("colonypanel", true);
 
         swapToCategory("pathfinding");
 

@@ -42,7 +42,20 @@ public class WorkOrderChangeMessage extends AbstractColonyServerMessage
      */
     public WorkOrderChangeMessage(@NotNull final IBuildingView building, final int workOrderId, final boolean removeWorkOrder, final int priority)
     {
-        super(TYPE, building.getColony());
+        this(building.getColony(), workOrderId, removeWorkOrder, priority);
+    }
+
+    /**
+     * Change the priority of a work order or remove it.
+     *
+     * @param colony          the colony of the work order.
+     * @param workOrderId     the workOrderId.
+     * @param removeWorkOrder remove the workOrder?
+     * @param priority        the new priority.
+     */
+    public WorkOrderChangeMessage(@NotNull final IColony colony, final int workOrderId, final boolean removeWorkOrder, final int priority)
+    {
+        super(TYPE, colony);
         this.workOrderId = workOrderId;
         this.removeWorkOrder = removeWorkOrder;
         this.priority = priority;

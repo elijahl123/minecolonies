@@ -73,8 +73,8 @@ public class BOScreen extends Screen
 
         width = window.getWidth();
         height = window.getHeight();
-        x = Math.floor((guiWidth - width * renderScale) / 2.0d);
-        y = Math.floor((guiHeight - height * renderScale) / 2.0d);
+        x = window.getScreenX(guiWidth - width * renderScale, renderScale);
+        y = window.getScreenY(guiHeight - height * renderScale, renderScale);
 
         // counter vanilla projection
         final Projection vanillaProjection = new Projection();

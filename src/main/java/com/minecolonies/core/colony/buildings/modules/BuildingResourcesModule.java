@@ -182,6 +182,17 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
     }
 
     /**
+     * The batches of materials the builder still needs, the current one first. Unlike {@link #getRequiredResources()} this also has them
+     * while the site is being cleared.
+     *
+     * @return an unmodifiable view.
+     */
+    public Collection<BuilderBucket> getBuckets()
+    {
+        return Collections.unmodifiableCollection(buckets);
+    }
+
+    /**
      * Get the resource from the identifier.
      *
      * @param res the resource to get.

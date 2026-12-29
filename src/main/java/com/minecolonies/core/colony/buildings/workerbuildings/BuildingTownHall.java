@@ -85,6 +85,11 @@ public class BuildingTownHall extends AbstractBuilding implements ITownHall
     public static final ISettingKey<BoolSetting> CONSTRUCTION_TAPE = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "tape"));
 
     /**
+     * Creative supply setting: builders get their materials out of nothing while a creative mode player is around.
+     */
+    public static final ISettingKey<BoolSetting> CREATIVE_SUPPLY = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(MOD_ID, "creativesupply"));
+
+    /**
      * Instantiates the building.
      *
      * @param c the colony.

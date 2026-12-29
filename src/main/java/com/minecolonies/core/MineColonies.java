@@ -33,6 +33,7 @@ import com.minecolonies.core.blocks.BlockPlantationField;
 import com.minecolonies.core.blocks.huts.BlockHutGateHouse;
 import com.minecolonies.core.blocks.huts.BlockHutMiner;
 import com.minecolonies.core.blocks.huts.BlockHutSchool;
+import com.minecolonies.core.client.gui.panel.ColonyPanelHud;
 import com.minecolonies.core.colony.crafting.CustomRecipeManagerMessage;
 import com.minecolonies.core.colony.requestsystem.init.RequestSystemInitializer;
 import com.minecolonies.core.colony.requestsystem.init.StandardFactoryControllerInitializer;
@@ -157,6 +158,7 @@ public class MineColonies
         if (dist.isClient())
         {
             forgeBus.register(ClientEventHandler.class);
+            forgeBus.register(ColonyPanelHud.class);
             forgeBus.register(DataPackSyncEventHandler.ClientEvents.class);
             modBus.register(ClientRegistryHandler.class);
 
@@ -409,6 +411,8 @@ public class MineColonies
         AdjustSkillCitizenMessage.TYPE.register(registry);
         BuilderSelectWorkOrderMessage.TYPE.register(registry);
         BuilderHelpWorkOrderMessage.TYPE.register(registry);
+        SupplyBuildersMessage.TYPE.register(registry);
+        FulfillRequestMessage.TYPE.register(registry);
         TriggerSettingMessage.TYPE.register(registry);
         AssignFilterableEntityMessage.TYPE.register(registry);
         BuildPickUpMessage.TYPE.register(registry);

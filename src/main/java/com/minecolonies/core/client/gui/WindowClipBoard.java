@@ -1,25 +1,14 @@
 package com.minecolonies.core.client.gui;
 
-import com.google.common.collect.ImmutableList;
-import com.google.common.reflect.TypeToken;
 import com.ldtteam.blockui.Color;
 import com.ldtteam.blockui.controls.Button;
-import com.minecolonies.api.colony.ICitizenDataView;
 import com.minecolonies.api.colony.IColonyView;
-import com.minecolonies.api.colony.requestsystem.manager.IRequestManager;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
-import com.minecolonies.api.colony.requestsystem.requestable.MinimumStack;
-import com.minecolonies.api.colony.requestsystem.resolver.player.IPlayerRequestResolver;
-import com.minecolonies.api.colony.requestsystem.resolver.retrying.IRetryingRequestResolver;
-import com.minecolonies.api.colony.requestsystem.token.IToken;
-import com.minecolonies.api.util.Log;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.client.gui.modules.RequestTreeWindowModule;
+import com.minecolonies.core.client.gui.panel.ColonyRequests;
 import com.minecolonies.core.items.ItemClipboard;
 import com.minecolonies.core.network.messages.server.ItemSettingMessage;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.resources.Identifier;
 
 import java.util.*;
@@ -112,70 +101,7 @@ public class WindowClipBoard extends AbstractWindowSkeleton
         @Override
         protected Collection<IRequest<?>> getOpenRequests()
         {
-            final boolean showImportant = this.showImportant.get();
-            final IRequestManager requestManager = colony.getRequestManager();
-            final List<IRequest<?>> requests = new ArrayList<>();
-
-            final List<IToken<?>> asyncRequest = new ArrayList<>();
-            for (final ICitizenDataView view : this.colony.getCitizens().values())
-            {
-                if (view.getJobView() != null)
-                {
-                    asyncRequest.addAll(view.getJobView().getAsyncRequests());
-                }
-            }
-
-            try
-            {
-                final IPlayerRequestResolver resolver = requestManager.getPlayerResolver();
-                final IRetryingRequestResolver retryingRequestResolver = requestManager.getRetryingRequestResolver();
-
-                final Set<IToken<?>> requestTokens = new HashSet<>();
-                requestTokens.addAll(resolver.getAllAssignedRequests());
-                requestTokens.addAll(retryingRequestResolver.getAllAssignedRequests());
-
-                for (final IToken<?> token : requestTokens)
-                {
-                    IRequest<?> request = requestManager.getRequestForToken(token);
-                    while (request != null && request.hasParent())
-                    {
-                        request = requestManager.getRequestForToken(request.getParent());
-                    }
-
-                    if (request == null)
-                    {
-                        continue;
-                    }
-
-                    if (!showImportant && request.getType().equals(TypeToken.of(MinimumStack.class)))
-                    {
-                        continue;
-                    }
-
-                    if (!requests.contains(request))
-                    {
-                        requests.add(request);
-                    }
-                }
-
-                if (!showImportant)
-                {
-                    requests.removeIf(req -> asyncRequest.contains(req.getId()));
-                }
-
-                final BlockPos playerPos = Minecraft.getInstance().player.blockPosition();
-                requests.sort(Comparator.comparing((IRequest<?> request) -> request.getRequester()
-                    .getLocation()
-                    .getInDimensionLocation()
-                    .distSqr(new Vec3i(playerPos.getX(), playerPos.getY(), playerPos.getZ()))).thenComparingInt((IRequest<?> request) -> request.getId().hashCode()));
-            }
-            catch (Exception e)
-            {
-                Log.getLogger().warn("Exception trying to retrieve requests:", e);
-                requestManager.reset();
-                return ImmutableList.of();
-            }
-            return ImmutableList.copyOf(requests);
+            return ColonyRequests.waiting(colony, showImportant.get());
         }
 
         private record Options(
