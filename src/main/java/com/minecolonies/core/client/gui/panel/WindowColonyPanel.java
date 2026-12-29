@@ -33,7 +33,7 @@ import static com.minecolonies.api.util.constant.WindowConstants.OFF;
 import static com.minecolonies.api.util.constant.WindowConstants.ON;
 
 /**
- * The colony at a glance and at hand, at the top left of the screen: what goes on, the builders and their materials, the projects, the requests,
+ * The colony at a glance and at hand, at the top left of the screen: what goes on, what to build next, the builders and their materials, the projects, the requests,
  * the citizens and the settings. Everything in here works from anywhere in the colony.
  */
 public class WindowColonyPanel extends AbstractWindowSkeleton
@@ -65,6 +65,7 @@ public class WindowColonyPanel extends AbstractWindowSkeleton
     public enum Tab
     {
         OVERVIEW,
+        ADVICE,
         BUILDERS,
         PROJECTS,
         REQUESTS,
@@ -129,6 +130,7 @@ public class WindowColonyPanel extends AbstractWindowSkeleton
             PaneBuilders.tooltipBuilder().append(title).hoverPane(findPaneByID("open" + tab.id())).build();
         }
 
+        registerModule(AdvicePage::new, colony);
         registerModule(BuildersPage::new, colony);
         registerModule(ProjectsPage::new, colony);
         registerModule(RequestsPage::new, colony);

@@ -124,7 +124,7 @@ public class CreativeSupplyTests
     /**
      * Sends a message the way the network does: written to a buffer, read again, and run for the player.
      */
-    private static <T extends AbstractColonyServerMessage> void send(final T message, final PlayMessageType<?> type, final ServerPlayer player)
+    static <T extends AbstractColonyServerMessage> void send(final T message, final PlayMessageType<?> type, final ServerPlayer player)
     {
         try
         {

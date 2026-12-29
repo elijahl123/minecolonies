@@ -22,6 +22,7 @@ For whoever writes the tests designed in this folder. Read [framework.md](framew
 | `ConstructionResearchTests` | construction.md, research.md | `construction_research_tests` |
 | `SharedConstructionTests` | construction.md (several builders on one project) | `shared_construction_tests` |
 | `CreativeSupplyTests` | protocol/construction-research.md (creative supply) | `creative_supply_tests` |
+| `ColonyAdvisorTests` | protocol/construction-research.md (what to build next) | `colony_advisor_tests` |
 | `CitizensServicesTests` | citizens.md, services.md | `citizens_services_tests` |
 | `LogisticsCraftingTests` | logistics.md, jobs-crafting.md | `logistics_crafting_tests` |
 | `FarmingGatheringTests` | jobs-farming.md, jobs-gathering.md | `farming_gathering_tests` |
