@@ -172,6 +172,30 @@ public class BOWindow extends View
     }
 
     /**
+     * Where the left edge of the window goes. MineColonies addition: windows are centered unless they override this.
+     *
+     * @param freeSpace   width of the screen that the window doesn't need, in pixels. Negative if the window is wider than the screen.
+     * @param renderScale pixels per unit of the window.
+     * @return distance to the left edge of the screen, in pixels.
+     */
+    public double getScreenX(final double freeSpace, final double renderScale)
+    {
+        return Math.floor(freeSpace / 2.0d);
+    }
+
+    /**
+     * Where the top edge of the window goes, see {@link #getScreenX(double, double)}.
+     *
+     * @param freeSpace   height of the screen that the window doesn't need, in pixels. Negative if the window is higher than the screen.
+     * @param renderScale pixels per unit of the window.
+     * @return distance to the top edge of the screen, in pixels.
+     */
+    public double getScreenY(final double freeSpace, final double renderScale)
+    {
+        return Math.floor(freeSpace / 2.0d);
+    }
+
+    /**
      * @return xml defining this window, or
      * @see
      */

@@ -892,6 +892,121 @@ public final class TranslationConstants
 
     //</editor-fold>
 
+    //<editor-fold desc="Colony panel">
+
+    @NonNls
+    public static final String PANEL_TAB                      = "com.minecolonies.core.panel.tab.";
+    @NonNls
+    public static final String PANEL_STAT                     = "com.minecolonies.core.panel.stat.";
+    @NonNls
+    public static final String PANEL_OF                       = "com.minecolonies.core.panel.of";
+    @NonNls
+    public static final String PANEL_RAID                     = "com.minecolonies.core.panel.raid.yes";
+    @NonNls
+    public static final String PANEL_PEACE                    = "com.minecolonies.core.panel.raid.no";
+    @NonNls
+    public static final String PANEL_NO_COLONY                = "com.minecolonies.core.panel.nocolony";
+    @NonNls
+    public static final String PANEL_CREATIVE_ONLY            = "com.minecolonies.core.panel.creativeonly";
+    @NonNls
+    public static final String PANEL_HUD_RAID                 = "com.minecolonies.core.panel.hud.raid";
+    @NonNls
+    public static final String PANEL_HUD_CITIZENS             = "com.minecolonies.core.panel.hud.citizens";
+    @NonNls
+    public static final String PANEL_HUD_HAPPINESS            = "com.minecolonies.core.panel.hud.happiness";
+    @NonNls
+    public static final String PANEL_HUD_BUILDERS             = "com.minecolonies.core.panel.hud.builders";
+    @NonNls
+    public static final String PANEL_HUD_MORE_PROJECTS        = "com.minecolonies.core.panel.hud.moreprojects";
+    @NonNls
+    public static final String PANEL_HUD_REQUESTS             = "com.minecolonies.core.panel.hud.requests";
+    @NonNls
+    public static final String PANEL_HUD_ATTENTION            = "com.minecolonies.core.panel.hud.attention";
+    @NonNls
+    public static final String PANEL_HUD_HINT                 = "com.minecolonies.core.panel.hud.hint";
+    @NonNls
+    public static final String PANEL_SUPPLY_TOOLTIP           = "com.minecolonies.core.panel.supply.tooltip";
+    @NonNls
+    public static final String PANEL_SUPPLY_ALL_TOOLTIP       = "com.minecolonies.core.panel.supplyall.tooltip";
+    @NonNls
+    public static final String PANEL_AUTO_SUPPLY_TOOLTIP      = "com.minecolonies.core.panel.autosupply.tooltip";
+    @NonNls
+    public static final String PANEL_PAUSED                   = "com.minecolonies.core.panel.autosupply.paused";
+    @NonNls
+    public static final String PANEL_AUTO_SUPPLY               = "com.minecolonies.core.panel.autosupply";
+    @NonNls
+    public static final String PANEL_PAUSED_TOOLTIP           = "com.minecolonies.core.panel.autosupply.paused.tooltip";
+    @NonNls
+    public static final String PANEL_NO_BUILDER               = "com.minecolonies.core.panel.nobuilder";
+    @NonNls
+    public static final String PANEL_SUPPLIED                 = "com.minecolonies.core.panel.supplied";
+    @NonNls
+    public static final String PANEL_SUPPLIED_PARTLY          = "com.minecolonies.core.panel.suppliedpartly";
+    @NonNls
+    public static final String PANEL_NOT_HIRED                = "com.minecolonies.core.panel.nothired";
+    @NonNls
+    public static final String PANEL_LEVEL                    = "com.minecolonies.core.panel.level";
+    @NonNls
+    public static final String PANEL_NO_PROJECT               = "com.minecolonies.core.panel.noproject";
+    @NonNls
+    public static final String PANEL_HELPS_WITH               = "com.minecolonies.core.panel.helpswith";
+    @NonNls
+    public static final String PANEL_PROGRESS                 = "com.minecolonies.core.panel.progress";
+    @NonNls
+    public static final String PANEL_MODE_AUTO                = "com.minecolonies.core.panel.mode.auto";
+    @NonNls
+    public static final String PANEL_MODE_AUTO_TOOLTIP        = "com.minecolonies.core.panel.mode.auto.tooltip";
+    @NonNls
+    public static final String PANEL_MODE_MANUAL              = "com.minecolonies.core.panel.mode.manual";
+    @NonNls
+    public static final String PANEL_MODE_MANUAL_TOOLTIP      = "com.minecolonies.core.panel.mode.manual.tooltip";
+    @NonNls
+    public static final String PANEL_HELPS                    = "com.minecolonies.core.panel.help.on";
+    @NonNls
+    public static final String PANEL_HELPS_TOOLTIP            = "com.minecolonies.core.panel.help.on.tooltip";
+    @NonNls
+    public static final String PANEL_ALONE                    = "com.minecolonies.core.panel.help.off";
+    @NonNls
+    public static final String PANEL_ALONE_TOOLTIP            = "com.minecolonies.core.panel.help.off.tooltip";
+    @NonNls
+    public static final String PANEL_HELP_NOT_MANUAL          = "com.minecolonies.core.panel.help.manual";
+    @NonNls
+    public static final String PANEL_BUILT_BY                 = "com.minecolonies.core.panel.builtby";
+    @NonNls
+    public static final String PANEL_ASSIGNED_TO              = "com.minecolonies.core.panel.assignedto";
+    @NonNls
+    public static final String PANEL_UNCLAIMED                = "com.minecolonies.core.panel.unclaimed";
+    @NonNls
+    public static final String PANEL_REMOVE_TOOLTIP           = "com.minecolonies.core.panel.remove.tooltip";
+    @NonNls
+    public static final String PANEL_REQUESTS_WAITING         = "com.minecolonies.core.panel.requests.waiting";
+    @NonNls
+    public static final String PANEL_REQUESTS_WAITING_TOOLTIP = "com.minecolonies.core.panel.requests.waiting.tooltip";
+    @NonNls
+    public static final String PANEL_REQUESTS_ALL             = "com.minecolonies.core.panel.requests.all";
+    @NonNls
+    public static final String PANEL_REQUESTS_ALL_TOOLTIP     = "com.minecolonies.core.panel.requests.all.tooltip";
+    @NonNls
+    public static final String PANEL_NO_REQUESTS              = "com.minecolonies.core.panel.requests.none";
+    @NonNls
+    public static final String PANEL_GIVE_ALL_TOOLTIP         = "com.minecolonies.core.panel.giveall.tooltip";
+    @NonNls
+    public static final String PANEL_REQUESTS_DONE            = "com.minecolonies.core.panel.requests.done";
+    @NonNls
+    public static final String PANEL_REQUEST_NOT_OPEN         = "com.minecolonies.core.panel.request.notopen";
+    @NonNls
+    public static final String PANEL_REQUEST_NO_ITEMS         = "com.minecolonies.core.panel.request.noitems";
+    @NonNls
+    public static final String PANEL_REQUEST_FULL             = "com.minecolonies.core.panel.request.full";
+    @NonNls
+    public static final String PANEL_CHILD                    = "com.minecolonies.core.panel.child";
+    @NonNls
+    public static final String PANEL_CITIZEN_STATE            = "com.minecolonies.core.panel.citizenstate";
+    @NonNls
+    public static final String PANEL_CITIZEN_STATE_TOOLTIP    = "com.minecolonies.core.panel.citizenstate.tooltip";
+
+    //</editor-fold>
+
     private TranslationConstants()
     {
         // empty default

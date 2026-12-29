@@ -23,14 +23,36 @@ public class WindowTownHallNameEntry extends BOWindow implements ButtonHandler
     private final IColonyView colony;
 
     /**
+     * What to do once the player is done.
+     */
+    private final Runnable onDone;
+
+    /**
      * Constructor for a town hall rename entry window.
      *
      * @param c {@link ColonyView}
      */
     public WindowTownHallNameEntry(final IColonyView c)
     {
+        this(c, () -> {
+            if (c.getClientBuildingManager().getTownHall() != null)
+            {
+                c.getClientBuildingManager().getTownHall().openGui(false);
+            }
+        });
+    }
+
+    /**
+     * Constructor for a town hall rename entry window.
+     *
+     * @param c      {@link ColonyView}
+     * @param onDone where to go from here.
+     */
+    public WindowTownHallNameEntry(final IColonyView c, final Runnable onDone)
+    {
         super(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "gui/townhall/windowtownhallnameentry.xml"));
         this.colony = c;
+        this.onDone = onDone;
     }
 
     @Override
@@ -55,9 +77,6 @@ public class WindowTownHallNameEntry extends BOWindow implements ButtonHandler
             return;
         }
 
-        if (colony.getClientBuildingManager().getTownHall() != null)
-        {
-            colony.getClientBuildingManager().getTownHall().openGui(false);
-        }
+        onDone.run();
     }
 }

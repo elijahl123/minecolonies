@@ -171,13 +171,14 @@ public class UiClientGameTest implements FabricClientGameTest
                 runCase("UI-11", "Child citizen proportions", true, shots -> childCitizen(context, server, colony, shots));
                 runCase("UI-20", "Banner picker", true, shots -> PortRenderingUiTests.bannerPicker(context, colony, shots));
                 runCase("UI-19", "Rack and crafting teaching windows", true, shots -> PortRenderingUiTests.containers(context, server, colony, shots));
+                runCase("UI-23", "Colony panel", true, shots -> ColonyPanelUiTests.panel(context, server, colony, shots));
                 // Last: takes the warehouse down.
                 runCase("UI-22", "Help another builder", true, shots -> helpBuilder(context, server, colony, shots));
             }
             else
             {
                 final String reason = "UI colony setup did not finish: " + (UiBridge.setupError != null ? UiBridge.setupError : server.computeOnServer(s -> run.report()));
-                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11", "UI-19", "UI-20", "UI-22"))
+                for (final String id : List.of("UI-01", "UI-02", "UI-03", "UI-04", "UI-05", "UI-06", "UI-07", "UI-11", "UI-19", "UI-20", "UI-22", "UI-23"))
                 {
                     if (E2EMode.uiTestSelected(id))
                     {

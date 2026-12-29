@@ -16,6 +16,7 @@
       "com.minecolonies.gametest.suites.ColonyConnectionsRobustnessTests",
       "com.minecolonies.gametest.suites.ConstructionResearchTests",
       "com.minecolonies.gametest.suites.SharedConstructionTests",
+      "com.minecolonies.gametest.suites.CreativeSupplyTests",
       "com.minecolonies.gametest.suites.CitizensServicesTests",
       "com.minecolonies.gametest.suites.LogisticsCraftingTests",
       "com.minecolonies.gametest.suites.FarmingGatheringTests",

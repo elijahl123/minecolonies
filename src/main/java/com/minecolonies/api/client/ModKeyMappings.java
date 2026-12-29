@@ -22,11 +22,18 @@ public class ModKeyMappings
             InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), CATEGORY.get()));
 
     /**
+     * Open the colony panel
+     */
+    public static final Lazy<KeyMapping> OPEN_COLONY_PANEL = Lazy.of(() -> new KeyMapping("key.minecolonies.colony_panel",
+            InputConstants.Type.KEYBOARD, InputConstants.KEY_K, CATEGORY.get()));
+
+    /**
      * Register key mappings
      */
     public static void register(@NotNull final RegisterKeyMappingsEvent event)
     {
         event.register(TOGGLE_GOGGLES.get());
+        event.register(OPEN_COLONY_PANEL.get());
     }
 
     /**

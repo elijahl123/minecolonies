@@ -580,3 +580,28 @@ worlds. Since 26.4 the terrain columns structures look at hold `null` for solid 
 **Screenshots:** `ui22-help.png`, `ui22-helping.png`, `ui22-setting.png`.
 
 **Time budget:** about 30 seconds.
+
+---
+
+## UI-23 Colony panel
+
+**Tests:** the summary at the top left of the screen, and the colony panel behind the *Open Colony Panel* key (K). Code:
+`client/ColonyPanelUiTests`.
+
+**What happens**
+1. Stands at the town hall, far from both builder's huts, and orders an upgrade of each hut.
+2. Presses K and clicks through the six tabs with the simulated mouse.
+3. Supplies one builder, switches the automatic supply on and off, and looks at the same tab in survival mode.
+4. Moves a project down, gives all requests, opens a citizen and comes back with Escape, switches a setting and the summary.
+5. Presses K to close the panel, and again to open it.
+
+**Passes when**
+- The summary and the overview name the colony, and the panel is at the top left corner.
+- Each button has its effect on the server.
+- The supply buttons are disabled in survival mode.
+- The panel opens again with the tab it was closed with.
+- No tab shows an untranslated key.
+
+**Screenshots:** `ui23-*.png`, one per tab and state.
+
+**Time budget:** about 30 seconds.

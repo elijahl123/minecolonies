@@ -415,6 +415,7 @@ public class Colony implements IColony
         colonyStateMachine.addTransition(new TickingTransition<>(ACTIVE, this::updateWayPoints, () -> ACTIVE, CHECK_WAYPOINT_EVERY));
         colonyStateMachine.addTransition(new TickingTransition<>(ACTIVE, this::worldTickSlow, () -> ACTIVE, MAX_TICKRATE));
         colonyStateMachine.addTransition(new TickingTransition<>(ACTIVE, this::tickWorkManager, () -> ACTIVE, 20));
+        colonyStateMachine.addTransition(new TickingTransition<>(ACTIVE, this::tickCreativeSupply, () -> ACTIVE, TICKS_SECOND * 2));
         colonyStateMachine.addTransition(new TickingTransition<>(UNLOADED, this::worldTickUnloaded, () -> UNLOADED, MAX_TICKRATE));
     }
 
@@ -525,6 +526,17 @@ public class Colony implements IColony
     private boolean tickWorkManager()
     {
         workManager.onColonyTick(this);
+        return false;
+    }
+
+    /**
+     * Give builders their materials if a creative mode player asked for that.
+     *
+     * @return false, to stay in the current state.
+     */
+    private boolean tickCreativeSupply()
+    {
+        CreativeSupply.tick(this);
         return false;
     }
 

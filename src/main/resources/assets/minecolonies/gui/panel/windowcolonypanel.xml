@@ -1,0 +1,133 @@
+<window xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/ldtteam/BlockUI/version/main/src/main/resources/assets/blockui/gui/block_ui.xsd"
+    size="218 240" type="VANILLA">
+    <!-- The tabs stick out from behind the paper, WindowColonyPanel moves the open one. -->
+    <button id="openoverview" size="32 26" pos="178 14" source="minecolonies:textures/gui/modules/tab_right_side1.png"/>
+    <button id="iconoverview" size="20 20" pos="189 17" source="minecolonies:textures/gui/modules/info.png"/>
+    <button id="openbuilders" size="32 26" pos="178 42" source="minecolonies:textures/gui/modules/tab_right_side2.png"/>
+    <button id="iconbuilders" size="20 20" pos="189 45" source="minecolonies:textures/gui/modules/domum.png"/>
+    <button id="openprojects" size="32 26" pos="178 70" source="minecolonies:textures/gui/modules/tab_right_side3.png"/>
+    <button id="iconprojects" size="20 20" pos="189 73" source="minecolonies:textures/gui/modules/map.png"/>
+    <button id="openrequests" size="32 26" pos="178 98" source="minecolonies:textures/gui/modules/tab_right_side4.png"/>
+    <button id="iconrequests" size="20 20" pos="189 101" source="minecolonies:textures/gui/modules/requests.png"/>
+    <button id="opencitizens" size="32 26" pos="178 126" source="minecolonies:textures/gui/modules/tab_right_side1.png"/>
+    <button id="iconcitizens" size="20 20" pos="189 129" source="minecolonies:textures/gui/modules/family.png"/>
+    <button id="opensettings" size="32 26" pos="178 154" source="minecolonies:textures/gui/modules/tab_right_side2.png"/>
+    <button id="iconsettings" size="20 20" pos="189 157" source="minecolonies:textures/gui/modules/settings.png"/>
+    <image source="minecolonies:textures/gui/builderhut/builder_paper.png" size="192 240"/>
+
+    <switch id="tabs" size="186 240">
+        <view id="overview" size="100% 100%">
+            <text id="colonyname" size="136 11" pos="24 12" color="black" textalign="MIDDLE"/>
+            <button id="rename" size="15 15" pos="161 9" source="minecolonies:textures/gui/builderhut/edit.png"/>
+            <list id="stats" size="164 144" pos="17 28">
+                <view size="100% 12">
+                    <text id="label" size="112 11" pos="2 0" color="black"/>
+                    <text id="value" size="66 11" pos="86 0" textalign="TOP_RIGHT" color="black"/>
+                </view>
+            </list>
+            <text size="164 11" pos="17 176" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.attention)"/>
+            <list id="attention" size="164 40" pos="17 189" emptytext="$(com.minecolonies.core.panel.attention.none)" emptycolor="gray">
+                <view size="100% 18">
+                    <text id="name" size="106 11" pos="2 4" color="black"/>
+                    <button id="talk" size="44 16" pos="110 1" label="$(com.minecolonies.core.panel.talk)" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_quite_small.png"/>
+                </view>
+            </list>
+        </view>
+
+        <view id="builders" size="100% 100%">
+            <text size="164 11" pos="17 12" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.tab.builders)"/>
+            <button id="supplyall" size="64 17" pos="17 26" label="$(com.minecolonies.core.panel.supplyall)" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_small.png" disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"/>
+            <text id="autosupplylabel" size="66 11" pos="82 30" color="black" textalign="TOP_RIGHT" label="$(com.minecolonies.core.panel.autosupply)"/>
+            <button id="autosupply" size="29 16" pos="149 26" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png" disabled="minecolonies:textures/gui/builderhut/builder_button_very_small_disabled.png"/>
+            <list id="builderlist" size="164 180" pos="17 48" emptytext="$(com.minecolonies.core.panel.nobuilder)" emptycolor="gray">
+                <box size="100% 56" linewidth="1">
+                    <text id="worker" size="112 11" pos="4 4" color="black"/>
+                    <text id="level" size="40 11" pos="112 4" textalign="TOP_RIGHT" color="gray"/>
+                    <text id="project" size="148 11" pos="4 15" color="black"/>
+                    <text id="progress" size="148 11" pos="4 26" color="black"/>
+                    <button id="supply" size="44 16" pos="4 37" label="$(com.minecolonies.core.panel.supply)" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_quite_small.png" disabled="minecolonies:textures/gui/builderhut/builder_button_quite_small_disabled.png"/>
+                    <button id="mode" size="44 16" pos="54 37" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_quite_small.png"/>
+                    <button id="help" size="44 16" pos="104 37" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_quite_small.png" disabled="minecolonies:textures/gui/builderhut/builder_button_quite_small_disabled.png"/>
+                </box>
+            </list>
+        </view>
+
+        <view id="projects" size="100% 100%">
+            <text size="164 11" pos="17 12" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.tab.projects)"/>
+            <list id="projectlist" size="164 200" pos="17 28" emptytext="$(com.minecolonies.core.panel.noprojects)" emptycolor="gray">
+                <box size="100% 32" linewidth="1">
+                    <button id="sooner" label="↥" pos="1 1" size="14 15" textcolor="black" source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+                    <button id="later" label="↧" pos="1 16" size="14 15" textcolor="black" source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+                    <text id="name" size="134 11" pos="18 4" color="black"/>
+                    <text id="state" size="120 11" pos="18 18" color="gray"/>
+                    <button id="remove" label="X" pos="140 15" size="14 15" textcolor="red" source="minecolonies:textures/gui/builderhut/builder_button_mini.png"/>
+                </box>
+            </list>
+        </view>
+
+        <view id="requests" size="100% 100%">
+            <text size="164 11" pos="17 12" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.tab.requests)"/>
+            <button id="requestfilter" size="64 17" pos="17 26" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_small.png"/>
+            <button id="giveall" size="64 17" pos="110 26" label="$(com.minecolonies.core.panel.giveall)" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_small.png" disabled="minecolonies:textures/gui/builderhut/builder_button_small_disabled.png"/>
+            <view id="requestpage" size="164 180" pos="17 48"/>
+        </view>
+
+        <view id="citizens" size="100% 100%">
+            <text size="164 11" pos="17 12" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.tab.citizens)"/>
+            <list id="citizenlist" size="164 200" pos="17 28">
+                <box size="100% 40" linewidth="1">
+                    <text id="name" size="110 11" pos="4 4" color="black"/>
+                    <text id="job" size="110 11" pos="4 15" color="gray"/>
+                    <text id="health" size="148 11" pos="4 26" color="black"/>
+                    <image id="status" size="16 16" pos="116 4" source="minecraft:textures/misc/shadow.png" visible="false"/>
+                    <button id="citizen" size="16 16" pos="136 4" source="minecolonies:textures/gui/citizen/detail_button.png"/>
+                </box>
+            </list>
+        </view>
+
+        <view id="settings" size="100% 100%">
+            <text size="164 11" pos="17 12" color="black" textalign="MIDDLE" label="$(com.minecolonies.core.panel.tab.settings)"/>
+            <view id="setmovein" size="164 18" pos="17 32" tooltip="$(com.minecolonies.coremod.gui.townhall.movein.tooltip)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.gui.townhall.movein)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <view id="setjob" size="164 18" pos="17 54" tooltip="$(com.minecolonies.coremod.gui.townhall.jobhiring.tooltip)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.gui.townhall.jobhiring)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <view id="sethousing" size="164 18" pos="17 76" tooltip="$(com.minecolonies.coremod.gui.townhall.housing.tooltip)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.gui.townhall.housing)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <view id="setentermessages" size="164 18" pos="17 98" tooltip="$(com.minecolonies.coremod.gui.townhall.entermsgs.tooltip)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.gui.townhall.entermsgs)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <view id="settape" size="164 18" pos="17 120" tooltip="$(com.minecolonies.coremod.gui.townhall.tape.tooltip)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.gui.townhall.tape)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <view id="setcreativesupply" size="164 18" pos="17 142" tooltip="$(com.minecolonies.coremod.setting.tooltip.minecolonies:creativesupply)">
+                <text size="134 11" pos="0 4" color="black" label="$(com.minecolonies.coremod.setting.minecolonies:creativesupply)"/>
+                <button id="trigger" size="29 16" pos="132 1" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+            </view>
+            <text size="134 11" pos="17 176" color="black" label="$(com.minecolonies.core.panel.summary)"/>
+            <button id="summary" size="29 16" pos="149 173" textcolor="black"
+                    source="minecolonies:textures/gui/builderhut/builder_button_very_small.png"/>
+        </view>
+    </switch>
+</window>
