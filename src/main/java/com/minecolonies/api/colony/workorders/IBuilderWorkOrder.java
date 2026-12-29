@@ -117,4 +117,69 @@ public interface IBuilderWorkOrder extends IServerWorkOrder
      * @param stage
      */
     void setStage(BuildingProgressStage stage);
+
+    /**
+     * The most huts that can help with one work order, next to the hut that claimed it.
+     */
+    int MAX_HELPERS = 3;
+
+    /**
+     * Add a hut that helps with this order. The structure is split again between all huts working on it.
+     *
+     * @param builder the position of the helping hut.
+     */
+    void addHelper(@NotNull BlockPos builder);
+
+    /**
+     * Take a hut off this order. If it was the hut that claimed the order, the first helper takes over the claim, or the order is unclaimed if
+     * there is no helper. The structure is split again between the huts that are left.
+     *
+     * @param builder the position of the hut.
+     */
+    void removeBuilder(@NotNull BlockPos builder);
+
+    /**
+     * Changes each time the structure is split differently. Not saved.
+     *
+     * @return the current version.
+     */
+    int getSplitVersion();
+
+    /**
+     * Get the hut that has to work on a position of the structure.
+     *
+     * @param localPos the position in the (rotated) blueprint.
+     * @return the position of the hut, the claiming hut if the order is not shared.
+     */
+    @NotNull
+    BlockPos getBuilderFor(@NotNull BlockPos localPos);
+
+    /**
+     * Remember that a hut has finished its part of the current stage. Forgotten when the stage or the split changes.
+     *
+     * @param builder the position of the hut.
+     */
+    void setStageDone(@NotNull BlockPos builder);
+
+    /**
+     * Whether a hut has finished its part of the current stage.
+     *
+     * @param builder the position of the hut.
+     * @return true if so.
+     */
+    boolean isStageDone(@NotNull BlockPos builder);
+
+    /**
+     * Whether every hut working on this order has finished its part of the current stage.
+     *
+     * @return true if so.
+     */
+    boolean isStageDoneByAll();
+
+    /**
+     * Whether the blueprint is being loaded right now.
+     *
+     * @return true if so.
+     */
+    boolean isBlueprintLoading();
 }

@@ -99,11 +99,8 @@ public class WorkManager implements IWorkManager
         {
             if (workOrder.isClaimed())
             {
-                final IBuilding building = colony.getServerBuildingManager().getBuilding(workOrder.getClaimedBy());
-                if (building instanceof AbstractBuildingStructureBuilder abstractBuildingStructureBuilder)
-                {
-                    abstractBuildingStructureBuilder.onWorkOrderCancellation(workOrder);
-                }
+                cancelInBuilding(workOrder, workOrder.getClaimedBy());
+                workOrder.getHelpers().forEach(helper -> cancelInBuilding(workOrder, helper));
             }
 
             dirty = true;
@@ -114,6 +111,56 @@ public class WorkManager implements IWorkManager
                 builderWorkOrder.onRemoved(colony);
             }
             colony.markDirty();
+        }
+    }
+
+    /**
+     * Make a hut drop a work order.
+     *
+     * @param workOrder the order.
+     * @param builder   the position of the hut.
+     */
+    private void cancelInBuilding(final IWorkOrder workOrder, final BlockPos builder)
+    {
+        if (colony.getServerBuildingManager().getBuilding(builder) instanceof AbstractBuildingStructureBuilder abstractBuildingStructureBuilder)
+        {
+            abstractBuildingStructureBuilder.onWorkOrderCancellation(workOrder);
+        }
+    }
+
+    @Override
+    public void releaseBuilder(@NotNull final IServerWorkOrder order, @NotNull final BlockPos builder)
+    {
+        if (order instanceof IBuilderWorkOrder builderWorkOrder && order.isWorkedOnBy(builder))
+        {
+            cancelInBuilding(order, builder);
+            builderWorkOrder.removeBuilder(builder);
+            dirty = true;
+        }
+    }
+
+    /**
+     * Take huts off a shared order that are gone or have no builder anymore, so that the others don't wait for them.
+     *
+     * @param order the order to check.
+     */
+    private void releaseMissingBuilders(@NotNull final IServerWorkOrder order)
+    {
+        if (!order.isShared())
+        {
+            return;
+        }
+
+        final List<BlockPos> builders = new ArrayList<>(order.getHelpers());
+        // Last: when it is released, the first helper that is still there takes over.
+        builders.add(order.getClaimedBy());
+        for (final BlockPos builder : builders)
+        {
+            final IBuilding building = colony.getServerBuildingManager().getBuilding(builder);
+            if (order.isShared() && (building == null || building.getModule(WorkerBuildingModule.class).getFirstCitizen() == null))
+            {
+                releaseBuilder(order, builder);
+            }
         }
     }
 
@@ -207,9 +254,13 @@ public class WorkManager implements IWorkManager
         dirty = true;
         if (citizen.getWorkBuilding() != null)
         {
-            for (final IWorkOrder workOrder : workOrders.values())
+            for (final IServerWorkOrder workOrder : workOrders.values())
             {
-                if (citizen.getWorkBuilding().getPosition().equals(workOrder.getClaimedBy()))
+                if (workOrder.isShared())
+                {
+                    releaseBuilder(workOrder, citizen.getWorkBuilding().getPosition());
+                }
+                else if (citizen.getWorkBuilding().getPosition().equals(workOrder.getClaimedBy()))
                 {
                     workOrder.setClaimedBy(null);
                 }
@@ -266,7 +317,7 @@ public class WorkManager implements IWorkManager
                 //  If this Work Order is claimed, and the Citizen who claimed it no longer exists
                 //  then clear the Claimed status
                 //  This is just a failsafe cleanup; this should not happen under normal circumstances
-                if (o.isClaimed() && colony.getServerBuildingManager().getBuilding(o.getClaimedBy()) == null)
+                if (o.isClaimed() && !o.isShared() && colony.getServerBuildingManager().getBuilding(o.getClaimedBy()) == null)
                 {
                     o.setClaimedBy(null);
                 }
@@ -406,6 +457,8 @@ public class WorkManager implements IWorkManager
                 order.resetChange();
             }
 
+            releaseMissingBuilders(order);
+
             if (order.isClaimed()
                 && colony.getServerBuildingManager().getBuilding(order.getClaimedBy()) == null)
             {
@@ -456,6 +509,11 @@ public class WorkManager implements IWorkManager
                     {
                         abstractBuildingStructureBuilder.setWorkOrder(order);
                         order.setClaimedBy(building.getID());
+                        return;
+                    }
+                    if (order.isWorkedOnBy(building.getPosition()))
+                    {
+                        abstractBuildingStructureBuilder.setWorkOrder(order);
                         return;
                     }
                     continue;

@@ -14,6 +14,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -37,6 +39,11 @@ public abstract class AbstractWorkOrderView implements IWorkOrderView
      * Claimed by building id pos.
      */
     private BlockPos claimedBy;
+
+    /**
+     * Huts helping the claiming hut.
+     */
+    private List<BlockPos> helpers = List.of();
 
     /**
      * Its description.
@@ -139,6 +146,13 @@ public abstract class AbstractWorkOrderView implements IWorkOrderView
     public void setClaimedBy(final BlockPos position)
     {
         this.claimedBy = position;
+    }
+
+    @Override
+    @NotNull
+    public List<BlockPos> getHelpers()
+    {
+        return helpers;
     }
 
     @Override
@@ -274,6 +288,13 @@ public abstract class AbstractWorkOrderView implements IWorkOrderView
         id = buf.readInt();
         priority = buf.readInt();
         claimedBy = buf.readBlockPos();
+        final int helperCount = buf.readInt();
+        final List<BlockPos> readHelpers = new ArrayList<>();
+        for (int i = 0; i < helperCount; i++)
+        {
+            readHelpers.add(buf.readBlockPos());
+        }
+        helpers = List.copyOf(readHelpers);
         packName = buf.readUtf(32767);
         structurePath = buf.readUtf(32767);
         translationKey = buf.readUtf(32767);

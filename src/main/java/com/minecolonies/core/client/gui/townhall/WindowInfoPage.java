@@ -233,6 +233,11 @@ public class WindowInfoPage extends AbstractWindowTownHall
                     }
                 }
 
+                if (workOrder.isShared())
+                {
+                    claimingCitizen += " +" + workOrder.getHelpers().size();
+                }
+
                 Text workOrderTextPanel = rowPane.findPaneOfTypeByID(WORK_LABEL, Text.class);
                 PaneBuilders.tooltipBuilder().append(workOrder.getDisplayName()).hoverPane(workOrderTextPanel).build();
                 workOrderTextPanel.setText(Component.literal(workOrder.getDisplayName().getString().replace("\n", ": ")));

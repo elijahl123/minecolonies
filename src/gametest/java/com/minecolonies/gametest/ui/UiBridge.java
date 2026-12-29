@@ -20,7 +20,7 @@ public final class UiBridge
     public static final Identifier RESEARCH_BRANCH = Identifier.parse("minecolonies:civilian");
 
     public record Colony(int colonyId, BlockPos townHall, BlockPos builder, BlockPos warehouse, BlockPos university, BlockPos postBox, int workerId,
-                         int secondId)
+                         int secondId, BlockPos secondBuilder)
     {
     }
 

@@ -116,6 +116,15 @@ public final class UiTestSupport
     }
 
     /**
+     * @return the text on the button with this id, or an empty string.
+     */
+    public static String buttonText(final BOWindow window, final String id)
+    {
+        final com.ldtteam.blockui.controls.Button button = window.findPaneOfTypeByID(id, com.ldtteam.blockui.controls.Button.class);
+        return button == null || button.getText() == null ? "" : button.getText().getString();
+    }
+
+    /**
      * @return the text of the pane with this id (all lines joined), or null if there is no such text pane.
      */
     @Nullable

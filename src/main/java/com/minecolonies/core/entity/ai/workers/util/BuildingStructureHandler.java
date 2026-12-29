@@ -32,6 +32,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
@@ -143,6 +144,28 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
     public boolean nextStage()
     {
         return ++this.stage < stages.length;
+    }
+
+    /**
+     * Get the stage after the current one.
+     *
+     * @return the next stage, or null if this is the last one.
+     */
+    @Nullable
+    public BuildingProgressStage getNextStage()
+    {
+        return this.stage + 1 < stages.length ? stages[this.stage + 1] : null;
+    }
+
+    /**
+     * Whether a stage is part of this construction.
+     *
+     * @param stage the stage.
+     * @return true if so.
+     */
+    public boolean hasStage(final BuildingProgressStage stage)
+    {
+        return Arrays.asList(stages).contains(stage);
     }
 
     /**

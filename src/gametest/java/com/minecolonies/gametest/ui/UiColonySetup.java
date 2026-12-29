@@ -36,6 +36,7 @@ public class UiColonySetup
     public static final BlockPos BUILDER_POS    = new BlockPos(12, ColonyFixture.GROUND_Y, 12);
     public static final BlockPos WAREHOUSE_POS  = new BlockPos(52, ColonyFixture.GROUND_Y, 12);
     public static final BlockPos UNIVERSITY_POS = new BlockPos(12, ColonyFixture.GROUND_Y, 52);
+    public static final BlockPos SECOND_BUILDER_POS = new BlockPos(52, ColonyFixture.GROUND_Y, 52);
     public static final BlockPos POSTBOX_POS    = new BlockPos(44, ColonyFixture.GROUND_Y, 44);
 
     /**
@@ -70,10 +71,12 @@ public class UiColonySetup
                   final IBuilding builder = fixture.placeBuilding(ModBuildings.builder.get(), 1, BUILDER_POS);
                   final IBuilding warehouse = fixture.placeBuilding(ModBuildings.wareHouse.get(), 1, WAREHOUSE_POS);
                   final IBuilding university = fixture.placeBuilding(ModBuildings.university.get(), 1, UNIVERSITY_POS);
+                  final IBuilding secondBuilder = fixture.placeBuilding(ModBuildings.builder.get(), 1, SECOND_BUILDER_POS);
                   final BlockPos postBox = placePostBox(fixture);
 
                   final ICitizenData worker = fixture.spawnCitizen(workerSkills(), builder, null, null);
                   final ICitizenData second = fixture.spawnCitizen(10, null, null);
+                  fixture.spawnCitizen(10, secondBuilder, null);
                   fixture.startResearch(UiBridge.STARTED_RESEARCH, 0);
 
                   // The real player of the game window becomes an officer, so the colony sends him its data and he may open every window.
@@ -83,7 +86,8 @@ public class UiColonySetup
                   }
 
                   UiBridge.colony = new UiBridge.Colony(colony.getID(), colony.getCenter(), builder.getPosition(), warehouse.getPosition(),
-                    university.getPosition(), postBox, worker.getId(), second.getId());
+                    university.getPosition(), postBox, worker.getId(), second.getId(),
+                    secondBuilder.getPosition());
               }
               catch (final RuntimeException e)
               {

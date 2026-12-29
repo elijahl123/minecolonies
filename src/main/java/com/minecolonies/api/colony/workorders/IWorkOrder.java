@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.function.Consumer;
 
 public interface IWorkOrder
@@ -136,6 +137,35 @@ public interface IWorkOrder
      * @param builder the building position.
      */
     void setClaimedBy(BlockPos builder);
+
+    /**
+     * Get the builder's huts that help the claiming hut with this work order.
+     *
+     * @return the positions of the helping huts, in the order they joined. Not modifiable.
+     */
+    @NotNull
+    List<BlockPos> getHelpers();
+
+    /**
+     * Whether a hut works on this order, as the hut that claimed it or as a helper.
+     *
+     * @param builder the position of the hut.
+     * @return true if so.
+     */
+    default boolean isWorkedOnBy(final BlockPos builder)
+    {
+        return isClaimed() && (getClaimedBy().equals(builder) || getHelpers().contains(builder));
+    }
+
+    /**
+     * Whether more than one hut works on this order.
+     *
+     * @return true if so.
+     */
+    default boolean isShared()
+    {
+        return isClaimed() && !getHelpers().isEmpty();
+    }
 
     /**
      * Get the name of the work order, provides the custom name or the work order name when no custom name is given

@@ -30,8 +30,13 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -68,6 +73,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     private static final String TAG_IS_CLEARED          = "cleared";
     private static final String TAG_IS_REQUESTED        = "requested";
     private static final String TAG_BB = "bb";
+    private static final String TAG_HELPERS             = "helpers";
 
     /**
      * Bimap of workOrder from string to class.
@@ -104,6 +110,27 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
      * Which building has claimed this work order.
      */
     private BlockPos claimedBy = BlockPos.ZERO;
+
+    /**
+     * Huts helping the claiming hut.
+     */
+    private final List<BlockPos> helpers = new ArrayList<>();
+
+    /**
+     * Huts that finished their part of the current stage. Not saved: after a load they check their part again.
+     */
+    private final Set<BlockPos> stageDone = new HashSet<>();
+
+    /**
+     * How the structure is split between the huts, null until it is needed.
+     */
+    @Nullable
+    private SharedBuildSplit split = null;
+
+    /**
+     * Counts up each time the split changes.
+     */
+    private int splitVersion = 0;
 
     /**
      * The structurize schematic name.
@@ -413,6 +440,95 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     @Override
+    @NotNull
+    public final List<BlockPos> getHelpers()
+    {
+        return Collections.unmodifiableList(helpers);
+    }
+
+    @Override
+    public final void addHelper(@NotNull final BlockPos builder)
+    {
+        if (!isClaimed() || isWorkedOnBy(builder))
+        {
+            return;
+        }
+        helpers.add(builder);
+        onSplitChanged();
+    }
+
+    @Override
+    public final void removeBuilder(@NotNull final BlockPos builder)
+    {
+        if (helpers.remove(builder))
+        {
+            onSplitChanged();
+        }
+        else if (isClaimed() && claimedBy.equals(builder))
+        {
+            claimedBy = helpers.isEmpty() ? BlockPos.ZERO : helpers.remove(0);
+            onSplitChanged();
+        }
+    }
+
+    /**
+     * Forget everything that depends on which huts work on this order.
+     */
+    private void onSplitChanged()
+    {
+        changed = true;
+        splitVersion++;
+        split = null;
+        stageDone.clear();
+    }
+
+    @Override
+    public final int getSplitVersion()
+    {
+        return splitVersion;
+    }
+
+    @Override
+    @NotNull
+    public final BlockPos getBuilderFor(@NotNull final BlockPos localPos)
+    {
+        if (!isShared() || blueprint == null)
+        {
+            return claimedBy;
+        }
+        if (split == null || !split.isFor(blueprint))
+        {
+            split = new SharedBuildSplit(blueprint, helpers.size() + 1);
+        }
+        final int part = split.getPart(localPos);
+        return part == 0 ? claimedBy : helpers.get(part - 1);
+    }
+
+    @Override
+    public final void setStageDone(@NotNull final BlockPos builder)
+    {
+        stageDone.add(builder);
+    }
+
+    @Override
+    public final boolean isStageDone(@NotNull final BlockPos builder)
+    {
+        return stageDone.contains(builder);
+    }
+
+    @Override
+    public final boolean isStageDoneByAll()
+    {
+        return stageDone.contains(claimedBy) && stageDone.containsAll(helpers);
+    }
+
+    @Override
+    public final boolean isBlueprintLoading()
+    {
+        return blueprint == null && future != null && !future.isDone();
+    }
+
+    @Override
     public final String getStructurePath()
     {
         return path;
@@ -664,6 +780,11 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             claimedBy = BlockPosUtil.read(compound, TAG_CLAIMED_BY_BUILDING);
         }
+        helpers.clear();
+        for (final long helper : compound.getLongArray(TAG_HELPERS).orElse(new long[0]))
+        {
+            helpers.add(BlockPos.of(helper));
+        }
         packName = compound.getStringOr(TAG_STRUCTURE_PACK, "");
         path = compound.getStringOr(TAG_STRUCTURE_PATH, "");
         translationKey = compound.getStringOr(TAG_TRANSLATION_KEY, "");
@@ -701,6 +822,10 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         compound.putString(TAG_TYPE, getMappingName());
         compound.putInt(TAG_ID, id);
         BlockPosUtil.write(compound, TAG_CLAIMED_BY_BUILDING, claimedBy);
+        if (!helpers.isEmpty())
+        {
+            compound.putLongArray(TAG_HELPERS, helpers.stream().mapToLong(BlockPos::asLong).toArray());
+        }
         compound.putString(TAG_STRUCTURE_PACK, packName);
         compound.putString(TAG_STRUCTURE_PATH, path);
         compound.putString(TAG_TRANSLATION_KEY, translationKey);
@@ -740,6 +865,8 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         buf.writeInt(id);
         buf.writeInt(priority);
         buf.writeBlockPos(claimedBy);
+        buf.writeInt(helpers.size());
+        helpers.forEach(buf::writeBlockPos);
         buf.writeUtf(packName);
         buf.writeUtf(path);
         buf.writeUtf(translationKey);
@@ -906,6 +1033,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             changed = true;
             this.stage = stage;
+            stageDone.clear();
         }
     }
 }

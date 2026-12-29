@@ -837,6 +837,12 @@ public final class TranslationConstants
     @NonNls
     public static final String MESSAGE_WARNING_NOTFORBUILDER = "tile.blockhut.notforbuilder";
     @NonNls
+    public static final String MESSAGE_WARNING_HELP_NOT_STARTED = "com.minecolonies.coremod.gui.builder.help.notstarted";
+    @NonNls
+    public static final String MESSAGE_WARNING_HELP_BUSY = "com.minecolonies.coremod.gui.builder.help.busy";
+    @NonNls
+    public static final String MESSAGE_WARNING_HELP_FULL = "com.minecolonies.coremod.gui.builder.help.full";
+    @NonNls
     public static final String MESSAGE_WARNING_CANNOTBUILD = "tile.blockhut.cannotbuild";
     //</editor-fold>
 

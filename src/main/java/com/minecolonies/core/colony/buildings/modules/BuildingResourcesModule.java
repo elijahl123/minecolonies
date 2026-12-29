@@ -94,7 +94,8 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
             if (workOrder != null)
             {
                 buf.writeInt(workOrder.getID());
-                buf.writeDouble(workOrder.getAmountOfResources() == 0 ? 0 : qty / workOrder.getAmountOfResources());
+                final int total = ((AbstractBuildingStructureBuilder) building).getResourceTotal();
+                buf.writeDouble(total == 0 ? 0 : qty / total);
                 buf.writeInt(totalStages);
                 buf.writeInt(currentStage);
                 return;

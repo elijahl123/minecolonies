@@ -60,6 +60,22 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
     PathResult gotoPath = null;
 
     /**
+     * Ticks without getting further, after which the builder works from where they are if that is close enough.
+     */
+    private static final int BLOCKED_TICKS = 100;
+
+    /**
+     * Distance to the working position that is close enough, the same that counts as arrived at the end of a path.
+     */
+    private static final int CLOSE_ENOUGH = 4;
+
+    /**
+     * Where the builder was last seen while walking to the working position, and since when.
+     */
+    private BlockPos lastWalkPos  = BlockPos.ZERO;
+    private long     lastWalkTime = 0;
+
+    /**
      * Initialize the builder and add all his tasks.
      *
      * @param job the job he has.
@@ -243,7 +259,7 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
             return false;
         }
 
-        if (!walkToSafePos(workFrom))
+        if (!walkToSafePos(workFrom) && !isBlockedCloseToWorkFrom())
         {
             // Something might have changed, new wall and we can't reach the position anymore. Reset workfrom if stuck.
             if (worker.getNavigation() instanceof MinecoloniesAdvancedPathNavigate pathNavigate && pathNavigate.isStuck())
@@ -267,6 +283,24 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
 
         prevBlockPosition = currentBlock;
         return true;
+    }
+
+    /**
+     * Whether something blocks the last steps to the working position. The stuck handling of the navigation leaves entities alone that are that
+     * close to their goal, so the builder would try to get there forever.
+     *
+     * @return true if the builder doesn't get further, but is close enough to work.
+     */
+    private boolean isBlockedCloseToWorkFrom()
+    {
+        final BlockPos pos = worker.blockPosition();
+        if (pos.getX() != lastWalkPos.getX() || pos.getZ() != lastWalkPos.getZ())
+        {
+            lastWalkPos = pos;
+            lastWalkTime = world.getGameTime();
+            return false;
+        }
+        return world.getGameTime() - lastWalkTime > BLOCKED_TICKS && BlockPosUtil.dist(pos, workFrom) <= CLOSE_ENOUGH;
     }
 
     @Override

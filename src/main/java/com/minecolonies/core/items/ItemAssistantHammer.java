@@ -15,6 +15,7 @@ import com.minecolonies.api.colony.buildings.ModBuildings;
 import com.minecolonies.api.colony.buildings.views.IBuildingView;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.colony.permissions.Action;
+import com.minecolonies.api.colony.workorders.IBuilderWorkOrder;
 import com.minecolonies.api.colony.workorders.IWorkOrder;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
@@ -339,7 +340,10 @@ public class ItemAssistantHammer extends AbstractItemMinecolonies
                         }
                         else
                         {
-                            final IBuilding building = colony.getServerBuildingManager().getBuilding(workOrder.getClaimedBy());
+                            // With several builders on the project, the one whose part this is needs one block less.
+                            final BlockPos localPos = workPos.subtract(workOrder.getLocation()).offset(workOrder.getBlueprint().getPrimaryBlockOffset());
+                            final IBuilding building = colony.getServerBuildingManager()
+                                .getBuilding(workOrder instanceof IBuilderWorkOrder shared ? shared.getBuilderFor(localPos) : workOrder.getClaimedBy());
                             for (final ItemStack stack : requiredItem)
                             {
                                 building.getModule(BuildingModules.BUILDING_RESOURCES).reduceNeededResource(stack, 1);
