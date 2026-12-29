@@ -1,6 +1,8 @@
 package com.minecolonies.gametest.client;
 
+import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.blockui.views.View;
 import com.ldtteam.structurize.client.gui.WindowExtendedBuildTool;
 import com.ldtteam.structurize.component.CapturedBlock;
 import com.ldtteam.structurize.util.ScanToolData;
@@ -24,7 +26,9 @@ import com.minecolonies.core.client.gui.modules.building.UniversityModuleWindow;
 import com.minecolonies.core.client.gui.townhall.WindowMainPage;
 import com.minecolonies.core.client.gui.townhall.WindowStatsPage;
 import com.minecolonies.core.colony.buildings.moduleviews.UniversityResearchModuleView;
+import com.minecolonies.core.client.gui.modules.building.SettingsModuleWindow;
 import com.minecolonies.core.client.gui.modules.building.WorkOrderModuleWindow;
+import com.minecolonies.core.colony.buildings.moduleviews.SettingsModuleView;
 import com.minecolonies.core.colony.buildings.moduleviews.BuildingResourcesModuleView;
 import com.minecolonies.core.colony.buildings.moduleviews.WorkOrderListModuleView;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
@@ -357,7 +361,44 @@ public class UiClientGameTest implements FabricClientGameTest
         server.waitFor(s -> !serverColony(s, colony).getWorkManager().getWorkOrder(order).isShared(), 200);
         context.waitFor(mc -> UiTestSupport.buttonText(window, "manage").equals(help), 2000);
         closeScreen(context);
+
+        // The setting that lets the hut help by itself. The setup switched it off.
+        final BOWindow settings = open(context, mc -> new SettingsModuleWindow(buildingView(mc, colony.secondBuilder()).getModuleViewByType(SettingsModuleView.class)));
+        final String label = context.computeOnClient(mc -> Component.translatable("com.minecolonies.coremod.setting.minecolonies:helpbuilders").getString());
+        assertThat(texts(context, settings).contains(label), "No '" + label + "' setting. Texts: " + texts(context, settings));
+        context.runOnClient(mc -> {
+            final View row = settingRow(settings, label);
+            assertThat(row != null, "No row for the setting '" + label + "'");
+            row.findPaneOfTypeByID("trigger", com.ldtteam.blockui.controls.Button.class).handleClick(1, 1);
+        });
+        server.waitFor(s -> ((BuildingBuilder) serverColony(s, colony).getServerBuildingManager().getBuilding(colony.secondBuilder())).mayHelpByItself(), 200);
+        context.waitTicks(20);
+        shots.add(screenshot(context, "ui22-setting"));
+        closeScreen(context);
         server.runOnServer(s -> serverColony(s, colony).getWorkManager().removeWorkOrder(order));
+    }
+
+    /**
+     * @return the innermost view that holds the description of a setting, or null.
+     */
+    private static View settingRow(final View view, final String label)
+    {
+        for (final Pane child : view.getChildren())
+        {
+            if (child instanceof com.ldtteam.blockui.controls.Text text && "desc".equals(text.getID()) && label.equals(text.getTextAsString()))
+            {
+                return view;
+            }
+            if (child instanceof View childView)
+            {
+                final View row = settingRow(childView, label);
+                if (row != null)
+                {
+                    return row;
+                }
+            }
+        }
+        return null;
     }
 
     private static void pressOrderButton(final ClientGameTestContext context, final BOWindow window)

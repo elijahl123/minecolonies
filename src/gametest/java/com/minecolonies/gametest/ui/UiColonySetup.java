@@ -6,6 +6,7 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.ModBuildings;
 import com.minecolonies.api.entity.citizen.Skill;
+import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.gametest.framework.ColonyFixture;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
@@ -72,6 +73,8 @@ public class UiColonySetup
                   final IBuilding warehouse = fixture.placeBuilding(ModBuildings.wareHouse.get(), 1, WAREHOUSE_POS);
                   final IBuilding university = fixture.placeBuilding(ModBuildings.university.get(), 1, UNIVERSITY_POS);
                   final IBuilding secondBuilder = fixture.placeBuilding(ModBuildings.builder.get(), 1, SECOND_BUILDER_POS);
+                  // UI-22 presses the Help button itself.
+                  secondBuilder.getSetting(BuildingBuilder.HELP_BUILDERS).trigger();
                   final BlockPos postBox = placePostBox(fixture);
 
                   final ICitizenData worker = fixture.spawnCitizen(workerSkills(), builder, null, null);

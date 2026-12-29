@@ -571,10 +571,12 @@ worlds. Since 26.4 the terrain columns structures look at hold `null` for solid 
 1. Orders the removal of the warehouse at the first builder's hut and waits until its builder has started.
 2. Walks the player to the second builder's hut (the server only listens to a player within 5 blocks) and opens its work order list.
 3. Presses *Help*, then *Stop helping*.
+4. Opens the hut's settings and switches *Help Other Builders* on (the setup switched it off, so the hut doesn't join by itself first).
 
 **Passes when**
 - The first press makes the second hut a helper on the server and the button changes to *Stop helping*; the second press undoes both.
+- The setting is on on the server.
 
-**Screenshots:** `ui22-help.png`, `ui22-helping.png`.
+**Screenshots:** `ui22-help.png`, `ui22-helping.png`, `ui22-setting.png`.
 
 **Time budget:** about 30 seconds.

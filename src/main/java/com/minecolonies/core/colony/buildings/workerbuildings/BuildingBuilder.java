@@ -14,6 +14,7 @@ import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.client.gui.huts.WindowHutBuilderModule;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
+import com.minecolonies.core.colony.buildings.modules.settings.BoolSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.BuilderModeSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
 import com.minecolonies.core.colony.buildings.modules.settings.StringSetting;
@@ -27,6 +28,9 @@ import com.minecolonies.api.util.Tuple;
 import net.minecraft.world.item.ItemStack;
 
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Comparator;
+import java.util.List;
 
 import static com.minecolonies.api.util.constant.EquipmentLevelConstants.TOOL_LEVEL_WOOD_OR_GOLD;
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_PURGED_MOBS;
@@ -44,6 +48,11 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     public static final ISettingKey<BuilderModeSetting> BUILDING_MODE = new SettingKey<>(BuilderModeSetting.class, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "buildmode"));
 
     /**
+     * Settings key: whether the builder joins other builders by itself when it has no project.
+     */
+    public static final ISettingKey<BoolSetting> HELP_BUILDERS = new SettingKey<>(BoolSetting.class, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "helpbuilders"));
+
+    /**
      * Both setting options.
      */
     public static final String MANUAL_SETTING = "com.minecolonies.core.builder.setting.manual";
@@ -53,6 +62,22 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
      * The job description.
      */
     private static final String BUILDER = "builder";
+
+    /**
+     * NBT tags.
+     */
+    private static final String TAG_HELPS_BY_ITSELF = "helpsbyitself";
+    private static final String TAG_LEFT_ORDER      = "leftorder";
+
+    /**
+     * Whether the hut joined the project it helps with by itself. The player's own choice is never undone.
+     */
+    private boolean helpsByItself = false;
+
+    /**
+     * The id of the last project the player took this hut off: it doesn't join that one again by itself. 0 if none.
+     */
+    private int leftOrder = 0;
 
     /**
      * Check if the builder purged mobs already at this day.
@@ -99,6 +124,8 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     {
         super.deserializeNBT(provider, compound);
         this.purgedMobsToday = compound.getBooleanOr(TAG_PURGED_MOBS, false);
+        this.helpsByItself = compound.getBooleanOr(TAG_HELPS_BY_ITSELF, false);
+        this.leftOrder = compound.getIntOr(TAG_LEFT_ORDER, 0);
     }
 
     @Override
@@ -106,6 +133,8 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     {
         final CompoundTag compound = super.serializeNBT(provider);
         compound.putBoolean(TAG_PURGED_MOBS, this.purgedMobsToday);
+        compound.putBoolean(TAG_HELPS_BY_ITSELF, this.helpsByItself);
+        compound.putInt(TAG_LEFT_ORDER, this.leftOrder);
         return compound;
     }
 
@@ -201,8 +230,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         }
 
         if (!(getColony().getWorkManager().getWorkOrder(orderId) instanceof IBuilderWorkOrder wo)
-              || !(getColony().getServerBuildingManager().getBuilding(wo.getClaimedBy()) instanceof BuildingBuilder lead)
-              || lead.getWorkOrder() != wo)
+              || !isUnderway(wo))
         {
             MessageUtils.format(MESSAGE_WARNING_HELP_NOT_STARTED).sendTo(serverPlayer);
             return;
@@ -213,7 +241,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
             return;
         }
 
-        if (hasWorkOrder())
+        if (hasWorkOrder() && !isHelping())
         {
             MessageUtils.format(MESSAGE_WARNING_HELP_BUSY).sendTo(serverPlayer);
             return;
@@ -231,6 +259,34 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
             return;
         }
 
+        if (isHelping())
+        {
+            getColony().getWorkManager().releaseBuilder(getWorkOrder(), getID());
+        }
+        join(wo, false);
+    }
+
+    /**
+     * Whether a builder is working on a project right now.
+     *
+     * @param order the project.
+     * @return true if so.
+     */
+    private boolean isUnderway(final IBuilderWorkOrder order)
+    {
+        return getColony().getServerBuildingManager().getBuilding(order.getClaimedBy()) instanceof BuildingBuilder lead && lead.getWorkOrder() == order;
+    }
+
+    /**
+     * Start to help with a project.
+     *
+     * @param wo       the project.
+     * @param byItself if the hut decided this and not the player.
+     */
+    private void join(final IBuilderWorkOrder wo, final boolean byItself)
+    {
+        helpsByItself = byItself;
+        leftOrder = 0;
         wo.addHelper(getID());
         setWorkOrder(wo);
         setResourceTotal(0);
@@ -249,9 +305,51 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         final IServerWorkOrder wo = getColony().getWorkManager().getWorkOrder(orderId);
         if (wo != null && wo.getHelpers().contains(getID()))
         {
+            leftOrder = orderId;
             getColony().getWorkManager().releaseBuilder(wo, getID());
             markDirty();
         }
+    }
+
+    /**
+     * Whether the hut helps with a project because it had nothing else to do. It leaves as soon as there is a project of its own.
+     *
+     * @return true if so.
+     */
+    public boolean isHelpingByItself()
+    {
+        return helpsByItself && isHelping();
+    }
+
+    /**
+     * Whether the hut may help other huts by itself: the setting is on, the player doesn't pick the projects, and the builder is well.
+     *
+     * @return true if so.
+     */
+    public boolean mayHelpByItself()
+    {
+        final ICitizenData citizen = getModule(BuildingModules.BUILDER_WORK).getFirstCitizen();
+        return citizen != null && !citizen.getCitizenDiseaseHandler().isSick() && !getManualMode() && getSetting(HELP_BUILDERS).getValue();
+    }
+
+    /**
+     * If the hut has nothing to do, join the project underway that has the fewest helpers.
+     *
+     * @param orders the work orders of the colony, most important first.
+     */
+    public void helpByItself(final List<IServerWorkOrder> orders)
+    {
+        // Without its entity (unloaded chunk) the builder can't work, and the others would wait for it.
+        if (hasWorkOrder() || !mayHelpByItself() || getModule(BuildingModules.BUILDER_WORK).getFirstCitizen().getEntity().isEmpty())
+        {
+            return;
+        }
+
+        orders.stream()
+          .filter(order -> order.getID() != leftOrder && order.getHelpers().size() < IBuilderWorkOrder.MAX_HELPERS && order.canBuild(this))
+          .filter(order -> order instanceof IBuilderWorkOrder builderOrder && isUnderway(builderOrder))
+          .min(Comparator.comparingInt(order -> order.getHelpers().size()))
+          .ifPresent(order -> join((IBuilderWorkOrder) order, true));
     }
 
     @Override
