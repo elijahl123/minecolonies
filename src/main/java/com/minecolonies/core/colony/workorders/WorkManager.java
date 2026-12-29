@@ -17,6 +17,7 @@ import com.minecolonies.core.colony.Colony;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.buildings.modules.WorkerBuildingModule;
 import com.minecolonies.core.colony.buildings.modules.settings.StringSetting;
+import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.core.util.AdvancementUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -468,6 +469,8 @@ public class WorkManager implements IWorkManager
             orderedWorkOrders.add(order);
         }
 
+        releaseUnwillingHelpers();
+
         // Sort first by group, then by priority.
         orderedWorkOrders.sort(
             Comparator.comparing(IServerWorkOrder::isClaimed)
@@ -478,7 +481,54 @@ public class WorkManager implements IWorkManager
         for (final IServerWorkOrder order : orderedWorkOrders)
         {
             tryAssignWorkOrder(order, order::canBuild);
+            if (freeHelperFor(order))
+            {
+                tryAssignWorkOrder(order, order::canBuild);
+            }
         }
+
+        // Whoever is still without a project helps with one.
+        for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
+        {
+            if (building instanceof BuildingBuilder builder)
+            {
+                builder.helpByItself(orderedWorkOrders);
+            }
+        }
+    }
+
+    /**
+     * Huts that help by themselves leave when that was switched off, or when their builder is sick and would hold up the others.
+     */
+    private void releaseUnwillingHelpers()
+    {
+        for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
+        {
+            if (building instanceof BuildingBuilder builder && builder.isHelpingByItself() && !builder.mayHelpByItself())
+            {
+                releaseBuilder(builder.getWorkOrder(), builder.getID());
+            }
+        }
+    }
+
+    /**
+     * If nobody works on an order, take a hut that only helps by itself off its project, so that it can do this order.
+     *
+     * @param order the order.
+     * @return true if a hut is free for the order now.
+     */
+    private boolean freeHelperFor(final IServerWorkOrder order)
+    {
+        for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
+        {
+            if (building instanceof BuildingBuilder builder && builder.isHelpingByItself()
+                  && (order.isClaimed() ? order.getClaimedBy().equals(builder.getID()) : order.canBuild(builder)))
+            {
+                releaseBuilder(builder.getWorkOrder(), builder.getID());
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

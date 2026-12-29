@@ -31,6 +31,11 @@ public class SharedConstructionTests
     private static final BlockPos   SITE = new BlockPos(52, ColonyFixture.GROUND_Y, 52);
 
     /**
+     * Ticks in which the colony hands out work at least once.
+     */
+    private static final int IDLE = 1100;
+
+    /**
      * What each test works with. The first hut claims the project, the others help.
      */
     private static final class Site
@@ -40,6 +45,7 @@ public class SharedConstructionTests
         private final ICitizenData[]    builders;
         private IColony           colony;
         private IBuilding         target;
+        private IBuilding         secondTarget;
         private Blueprint         blueprint;
         private IBuilderWorkOrder order;
         private long              start;
@@ -75,6 +81,18 @@ public class SharedConstructionTests
             builders[0] = fixture.spawnCitizen(40, huts[0], null);
             order = (IBuilderWorkOrder) fixture.addWorkOrder(WorkOrderType.BUILD, target);
             start = fixture.level().getGameTime();
+        }
+
+        /**
+         * Another residence to build.
+         */
+        private IBuilderWorkOrder addSecondProject()
+        {
+            if (secondTarget == null)
+            {
+                secondTarget = ConstructionSupport.placeHutForConstruction(fixture, ModBuildings.home.get(), HUTS[2]);
+            }
+            return (IBuilderWorkOrder) fixture.addWorkOrder(WorkOrderType.BUILD, secondTarget);
         }
 
         private void hireHelpers()
@@ -304,6 +322,96 @@ public class SharedConstructionTests
           .check("both huts are free", () -> !site.huts[0].hasWorkOrder() && !site.huts[1].hasWorkOrder() && needed(site.huts).isEmpty()
                                                && ConstructionSupport.openStackRequests(site.huts[0]).isEmpty() && ConstructionSupport.openStackRequests(site.huts[1]).isEmpty(),
             site::describe)
+          .succeed();
+    }
+
+    /**
+     * Two builders with nothing to do join by themselves and the building gets done.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 42000, skyAccess = true)
+    public void shared08_idleBuildersJoin(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 3);
+        site.finish(site.fixture.flow()
+            .run("set up", () -> {
+                site.setUp(true);
+                site.hireHelpers();
+            })
+            .awaitUntil("all three work on it", 1000, () -> site.order.getHelpers().size() == 2, site::describe))
+          .check("everybody placed blocks", () -> site.placed(0) > 0 && site.placed(1) > 0 && site.placed(2) > 0, site::describe)
+          .succeed();
+    }
+
+    /**
+     * When idle builders join and leave by themselves: not when switched off, in manual mode or after the player took them off; they leave when
+     * it is switched off. A helper the player sent stays.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 12000, skyAccess = true)
+    public void shared09_idleBuildersSetting(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 2);
+        site.fixture.flow()
+          .run("set up, switched off", () -> {
+              site.setUp(false);
+              site.huts[1].getSetting(BuildingBuilder.HELP_BUILDERS).trigger();
+          })
+          .awaitUntil("claimed", 1000, () -> site.huts[0].hasWorkOrder(), site::describe)
+          .run("hire", site::hireHelpers)
+          .idle(IDLE)
+          .check("stays away while switched off", () -> !site.order.isShared(), site::describe)
+          .run("player sends the builder", site::help)
+          .idle(IDLE)
+          .check("the player's helper stays", () -> site.huts[1].isHelping() && !site.huts[1].isHelpingByItself(), site::describe)
+          .run("stop, switch on", () -> {
+              site.huts[1].stopHelping(site.order.getID());
+              site.huts[1].getSetting(BuildingBuilder.HELP_BUILDERS).trigger();
+          })
+          .idle(IDLE)
+          .check("doesn't come back after the player took it off", () -> !site.order.isShared(), site::describe)
+          .run("a new project instead", () -> {
+              site.colony.getWorkManager().removeWorkOrder(site.order.getID());
+              site.huts[1].getSetting(BuildingBuilder.MODE).set(BuildingBuilder.MANUAL_SETTING);
+              site.order = (IBuilderWorkOrder) site.fixture.addWorkOrder(WorkOrderType.BUILD, site.target);
+          })
+          .idle(IDLE)
+          .check("stays away in manual mode", () -> site.order.isClaimed() && !site.order.isShared(), site::describe)
+          .run("automatic mode", () -> site.huts[1].getSetting(BuildingBuilder.MODE).set(BuildingBuilder.AUTO_SETTING))
+          .awaitUntil("joins", 1000, () -> site.huts[1].isHelpingByItself(), site::describe)
+          .run("switch off", () -> site.huts[1].getSetting(BuildingBuilder.HELP_BUILDERS).trigger())
+          .awaitUntil("leaves", 1000, () -> !site.order.isShared() && !site.huts[1].hasWorkOrder(), site::describe)
+          .succeed();
+    }
+
+    /**
+     * A builder that helps by itself takes a new project of its own, also one meant for its hut. One the player sent goes on helping.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 12000, skyAccess = true)
+    public void shared10_ownProjectFirst(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 2);
+        final IBuilderWorkOrder[] second = new IBuilderWorkOrder[1];
+        site.fixture.flow()
+          .run("set up", () -> site.setUp(false))
+          .awaitUntil("claimed", 600, () -> site.huts[0].hasWorkOrder(), site::describe)
+          .run("hire", site::hireHelpers)
+          .awaitUntil("joins", 1000, () -> site.huts[1].isHelpingByItself(), site::describe)
+          .run("second project", () -> second[0] = site.addSecondProject())
+          .awaitUntil("the helper takes it", 1000, () -> second[0].getClaimedBy().equals(site.huts[1].getID()) && site.huts[1].getWorkOrder() == second[0]
+                                                       && !site.order.isShared(), site::describe)
+          .run("cancel it", () -> site.colony.getWorkManager().removeWorkOrder(second[0].getID()))
+          .awaitUntil("helps again", 1000, () -> site.huts[1].isHelpingByItself(), site::describe)
+          .run("project for this hut", () -> {
+              second[0] = site.addSecondProject();
+              second[0].setClaimedBy(site.huts[1].getID());
+          })
+          .awaitUntil("the helper does it", 1000, () -> site.huts[1].getWorkOrder() == second[0] && !site.order.isShared(), site::describe)
+          .run("cancel it, player sends the builder", () -> {
+              site.colony.getWorkManager().removeWorkOrder(second[0].getID());
+              site.help();
+              second[0] = site.addSecondProject();
+          })
+          .idle(IDLE)
+          .check("the player's helper stays", () -> site.huts[1].getWorkOrder() == site.order && !second[0].isClaimed(), site::describe)
           .succeed();
     }
 

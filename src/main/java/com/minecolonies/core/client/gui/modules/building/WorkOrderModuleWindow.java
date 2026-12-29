@@ -290,7 +290,7 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
                 message = MESSAGE_WARNING_NO_WORKER_ASSIGNED;
                 enabled = false;
             }
-            else if (currentWorkOrderId > 0)
+            else if (hasOwnProject())
             {
                 message = MESSAGE_WARNING_HELP_BUSY;
                 enabled = false;
@@ -304,6 +304,17 @@ public class WorkOrderModuleWindow extends AbstractModuleWindow<WorkOrderListMod
 
         button.setEnabled(enabled);
         PaneBuilders.tooltipBuilder().hoverPane(button).build().setText(Component.translatable(message));
+    }
+
+    /**
+     * Whether this hut works on a project of its own, so that it can't help. A hut that helps can switch to another project.
+     *
+     * @return true if so.
+     */
+    private boolean hasOwnProject()
+    {
+        return buildingView.getColony().getWorkOrders().stream()
+                 .anyMatch(order -> order.getID() == currentWorkOrderId && order.getClaimedBy().equals(buildingView.getPosition()));
     }
 
     /**

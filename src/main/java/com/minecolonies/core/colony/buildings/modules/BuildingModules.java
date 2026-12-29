@@ -431,6 +431,7 @@ public class BuildingModules
     public static final BuildingEntry.ModuleProducer<SettingsModule,SettingsModuleView> BUILDER_SETTINGS                =
       new BuildingEntry.ModuleProducer<>("builder_settings", () -> new SettingsModule()
         .with(BuildingBuilder.MODE, new StringSetting(BuildingBuilder.AUTO_SETTING, BuildingBuilder.MANUAL_SETTING))
+        .with(BuildingBuilder.HELP_BUILDERS, new BoolSetting(true))
         .with(AbstractCraftingBuildingModule.RECIPE_MODE, new CrafterRecipeSetting())
         .with(BuildingBuilder.BUILDING_MODE, new BuilderModeSetting())
         .with(AbstractBuilding.USE_SHEARS, new BoolSetting(false))
