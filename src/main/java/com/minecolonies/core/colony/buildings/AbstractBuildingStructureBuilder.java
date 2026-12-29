@@ -445,7 +445,11 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     {
         super.serializeToView(buf, fullSync);
 
-        buf.writeUtf(getBuilders().stream().map(ICitizenData::getName).collect(Collectors.joining(", ")));
+        // Two full names don't fit into the windows, so several builders go by their first names.
+        final List<ICitizenData> builders = getBuilders();
+        buf.writeUtf(builders.size() == 1
+                       ? builders.get(0).getName()
+                       : builders.stream().map(builder -> builder.getName().split(" ")[0]).collect(Collectors.joining(", ")));
     }
 
     /**
