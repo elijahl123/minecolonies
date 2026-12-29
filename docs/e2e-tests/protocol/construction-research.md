@@ -106,18 +106,6 @@ Save and load showed an older bug that also hits a single builder: the builder w
 and the stuck handler doesn't act within 3 blocks of the goal, so it stood there forever (4 of 25 runs on a loaded machine).
 `EntityAIStructureBuilder.isBlockedCloseToWorkFrom` lets it work from there; 75 of 75 repeats passed afterwards.
 
-## Creative supply and the colony panel
-
-Suite `CreativeSupplyTests`. With the town hall setting *Creative supply* on and a creative mode player in the level who may manage the
-colony, `CreativeSupply` puts the next two batches of materials and the requested tools into every builder's hut: a level 1 residence from an
-empty hut took about 14,400 ticks. The suite also covers survival mode, strangers, the Supply button (all batches at once, nothing twice) and
-fulfilling requests from the player's inventory.
-
-Fake players only count as "around" after `ColonyFixture.addOwnerToPlayerLists()`.
-
-Items put into a hut can settle its open request at once (the rack tells the request system, which assigns the request again). Look the
-request up again before overruling it, otherwise the request manager throws "is not registered".
-
 ## Two workers in one hut
 
 Suite `TwoWorkersTests`. Huts with room for one worker hold two at levels 4 and 5, except the mine (one shaft, one work order). Two builders of
@@ -130,3 +118,15 @@ one hut split its project into strips like helpers from other huts do: 7,455 tic
   (`AbstractBuilding.getHandlers`), and crafters with colleagues put back what they made after each request.
 - Two healers went to the same patient, and an undertaker without a shovel kept the grave from the one who had it.
 - The builder's material list counted the frame blocks twice, also with a single builder.
+
+## Creative supply and the colony panel
+
+Suite `CreativeSupplyTests`. With the town hall setting *Creative supply* on and a creative mode player in the level who may manage the
+colony, `CreativeSupply` puts the next two batches of materials and the requested tools into every builder's hut: a level 1 residence from an
+empty hut took about 14,400 ticks. The suite also covers survival mode, strangers, the Supply button (all batches at once, nothing twice) and
+fulfilling requests from the player's inventory.
+
+Fake players only count as "around" after `ColonyFixture.addOwnerToPlayerLists()`.
+
+Items put into a hut can settle its open request at once (the rack tells the request system, which assigns the request again). Look the
+request up again before overruling it, otherwise the request manager throws "is not registered".
