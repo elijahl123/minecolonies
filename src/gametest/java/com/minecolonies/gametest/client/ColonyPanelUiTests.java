@@ -4,13 +4,20 @@ import com.ldtteam.blockui.BOScreen;
 import com.ldtteam.blockui.Pane;
 import com.ldtteam.blockui.controls.Button;
 import com.ldtteam.blockui.views.BOWindow;
+import com.ldtteam.blockui.views.ScrollingContainer;
+import com.ldtteam.blockui.views.ScrollingList;
+import com.ldtteam.blockui.views.View;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.requestsystem.request.IRequest;
+import com.minecolonies.api.colony.workorders.IServerWorkOrder;
 import com.minecolonies.core.client.gui.citizen.MainWindowCitizen;
+import com.minecolonies.core.client.gui.panel.ColonyOutlook;
 import com.minecolonies.core.client.gui.panel.ColonyPanelHud;
 import com.minecolonies.core.client.gui.panel.WindowColonyPanel;
+import com.minecolonies.core.colony.advice.Advice;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingTownHall;
 import com.minecolonies.gametest.ui.UiBridge;
@@ -75,6 +82,38 @@ final class ColonyPanelUiTests
         final double[] corner = context.computeOnClient(mc -> screenPosition(panel, panel));
         assertThat(corner[0] <= 10 && corner[1] <= 10, "The panel should be at the top left, it is at " + corner[0] + ", " + corner[1]);
 
+        // Build next: the list says the same as the advisor, and a new building opens the build tool
+        clickTab(context, panel, WindowColonyPanel.Tab.ADVICE);
+        final List<Advice> advice = adviceNow(context, colony);
+        assertThat(!advice.isEmpty(), "There should be something to recommend");
+        final String best = context.computeOnClient(mc -> ColonyOutlook.describe(advice.getFirst()).getString());
+        assertThat(texts(context, panel).contains(best), "The best advice '" + best + "' should be on the page. Texts: " + texts(context, panel));
+        assertTranslated("Advice", texts(context, panel));
+        for (final Advice each : advice)
+        {
+            assertTranslated("Advice", context.computeOnClient(mc -> List.of(ColonyOutlook.describe(each).getString(), ColonyOutlook.reason(each).getString(), ColonyOutlook.purpose(each).getString())));
+        }
+        assertThat(context.computeOnClient(mc -> ColonyPanelHud.getLines().stream().anyMatch(line -> line.getString().startsWith("Build next"))), "The summary should name the best advice");
+        shots.add(screenshot(context, "ui23-advice"));
+        final Advice place = advice.stream().filter(each -> each.pos() == null && !each.needsResearch()).findFirst().orElseThrow();
+        final int placeRow = adviceNow(context, colony).indexOf(place);
+        pressRow(context, panel, "advicelist", advice.size(), placeRow, "advised");
+        context.waitFor(mc -> mc.gui.screen() instanceof final BOScreen screen && !(screen.getWindow() instanceof WindowColonyPanel), 200);
+        context.waitTicks(20);
+        shots.add(screenshot(context, "ui23-advice-place"));
+        closeScreen(context);
+        context.getInput().pressKey(InputConstants.KEY_K);
+        final WindowColonyPanel reopened = panelOnScreen(context);
+        context.waitTicks(10);
+        actions(context, server, colony, reopened, shots);
+    }
+
+    /**
+     * The tabs behind the first two.
+     */
+    private static void actions(
+        final ClientGameTestContext context, final TestServerContext server, final UiBridge.Colony colony, final WindowColonyPanel panel, final List<Path> shots)
+    {
         // Builders
         clickTab(context, panel, WindowColonyPanel.Tab.BUILDERS);
         shots.add(screenshot(context, "ui23-builders"));
@@ -164,6 +203,43 @@ final class ColonyPanelUiTests
             colonyOf(s, colony).getWorkManager().removeWorkOrder(second);
         });
         server.waitFor(s -> !hut(s, colony, colony.builder()).hasWorkOrder() && !hut(s, colony, colony.secondBuilder()).hasWorkOrder(), 400);
+        orderAdvised(context, server, colony, shots);
+    }
+
+    /**
+     * With the builders' huts free again, one of them is worth an upgrade: order it from the list, and it leaves the list.
+     */
+    private static void orderAdvised(final ClientGameTestContext context, final TestServerContext server, final UiBridge.Colony colony, final List<Path> shots)
+    {
+        context.waitTicks(60);
+        context.getInput().pressKey(InputConstants.KEY_K);
+        final WindowColonyPanel panel = panelOnScreen(context);
+        context.waitTicks(10);
+        clickTab(context, panel, WindowColonyPanel.Tab.ADVICE);
+        final List<Advice> advice = adviceNow(context, colony);
+        final Advice upgrade = advice.stream().filter(each -> each.pos() != null).findFirst().orElseThrow(() -> new AssertionError("No upgrade in " + advice));
+        pressRow(context, panel, "advicelist", advice.size(), advice.indexOf(upgrade), "advised");
+        shots.add(screenshot(context, "ui23-advice-upgrade"));
+        server.waitFor(s -> orderAt(s, colony, upgrade.pos()) != null, 200);
+        context.waitFor(mc -> ColonyOutlook.advice(viewOf(colony)).stream().noneMatch(each -> upgrade.pos().equals(each.pos())), 400);
+        closeScreen(context);
+        server.runOnServer(s -> colonyOf(s, colony).getWorkManager().removeWorkOrder(orderAt(s, colony, upgrade.pos()).getID()));
+        server.waitFor(s -> orderAt(s, colony, upgrade.pos()) == null, 200);
+    }
+
+    private static List<Advice> adviceNow(final ClientGameTestContext context, final UiBridge.Colony colony)
+    {
+        return context.computeOnClient(mc -> ColonyOutlook.advice(viewOf(colony)));
+    }
+
+    private static IColonyView viewOf(final UiBridge.Colony colony)
+    {
+        return IColonyManager.getInstance().getColonyView(colony.colonyId(), Level.OVERWORLD);
+    }
+
+    private static IServerWorkOrder orderAt(final MinecraftServer server, final UiBridge.Colony colony, final BlockPos pos)
+    {
+        return colonyOf(server, colony).getWorkManager().getWorkOrders().values().stream().filter(order -> order.getLocation().equals(pos)).findFirst().orElse(null);
     }
 
     private static WindowColonyPanel panelOnScreen(final ClientGameTestContext context)
@@ -216,6 +292,31 @@ final class ColonyPanelUiTests
             assertThat(button != null && button.isVisible() && button.isEnabled(), "Button '" + id + "' is missing or disabled");
             button.handleClick(1, 1);
         });
+    }
+
+    /**
+     * Presses a button in a row of a list, also if the row is further down.
+     */
+    private static void pressRow(final ClientGameTestContext context, final BOWindow window, final String list, final int count, final int row, final String id)
+    {
+        // Rows only exist once they were in sight, so go there step by step.
+        for (int seen = 0; seen <= row; seen++)
+        {
+            final int next = seen;
+            context.runOnClient(mc -> rowsOf(window, list).setScrollY((double) next * rowsOf(window, list).getContentHeight() / Math.max(1, count)));
+            context.waitTicks(2);
+        }
+        context.runOnClient(mc -> {
+            final View rows = rowsOf(window, list);
+            final Button button = ((View) rows.getChildren().get(row)).findPaneOfTypeByID(id, Button.class);
+            assertThat(button.isVisible() && button.isEnabled(), "Button '" + id + "' in row " + row + " is hidden or disabled");
+            button.handleClick(1, 1);
+        });
+    }
+
+    private static ScrollingContainer rowsOf(final BOWindow window, final String list)
+    {
+        return (ScrollingContainer) window.findPaneOfTypeByID(list, ScrollingList.class).getChildren().stream().filter(ScrollingContainer.class::isInstance).findFirst().orElseThrow();
     }
 
     private static ServerPlayer player(final MinecraftServer server)

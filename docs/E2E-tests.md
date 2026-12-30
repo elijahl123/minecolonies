@@ -256,4 +256,4 @@ Details: [e2e-tests/ui.md](e2e-tests/ui.md). Run with `./gradlew runClientGameTe
 | [UI-20](e2e-tests/ui.md#ui-20-banner-picker) | Banner picker | The colony flag window draws the flag and patterns, and a pattern can be chosen. | ✅ Passing |
 | [UI-21](e2e-tests/ui.md#ui-21-world-with-normal-terrain) | World with normal terrain | A world with normal terrain can be created, and every MineColonies structure generates in it. | ✅ Passing |
 | [UI-22](e2e-tests/ui.md#ui-22-help-another-builder) | Help another builder | A second builder's hut can join another hut's project from its work order list, and leave it again. Helping by itself can be switched. | ✅ Passing |
-| [UI-23](e2e-tests/ui.md#ui-23-colony-panel) | Colony panel | The summary on the screen and all six tabs of the colony panel show the colony, and their buttons work from far away. | ✅ Passing |
+| [UI-23](e2e-tests/ui.md#ui-23-colony-panel) | Colony panel | The summary on the screen and all seven tabs of the colony panel show the colony, and their buttons work from far away. | ✅ Passing |

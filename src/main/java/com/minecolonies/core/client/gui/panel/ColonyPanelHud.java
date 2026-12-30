@@ -11,6 +11,7 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.core.MineColonies;
+import com.minecolonies.core.colony.advice.Advice;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -164,13 +165,13 @@ public final class ColonyPanelHud
     {
         ticks = 0;
         final IColonyView colony = MineColonies.getConfig().getClient().colonypanel.get() ? managedColony(Minecraft.getInstance().player) : null;
-        lines = colony == null ? List.of() : describe(ColonySummary.of(colony));
+        lines = colony == null ? List.of() : describe(ColonySummary.of(colony), ColonyOutlook.advice(colony));
     }
 
     /**
      * The summary in words.
      */
-    private static List<Component> describe(final ColonySummary summary)
+    private static List<Component> describe(final ColonySummary summary, final List<Advice> advice)
     {
         final List<Component> result = new ArrayList<>();
         result.add(fit(Component.literal(summary.name()), "").copy().withStyle(ChatFormatting.GOLD));
@@ -191,6 +192,10 @@ public final class ColonyPanelHud
         if (!summary.attention().isEmpty())
         {
             result.add(highlight(Component.translatable(PANEL_HUD_ATTENTION, summary.attention().size()), true));
+        }
+        if (!advice.isEmpty())
+        {
+            result.add(fit(Component.translatable(PANEL_HUD_ADVICE, ColonyOutlook.describe(advice.getFirst())), "").copy().withStyle(ChatFormatting.GREEN));
         }
         result.add(Component.translatable(PANEL_HUD_HINT, ModKeyMappings.OPEN_COLONY_PANEL.get().getTranslatedKeyMessage()).withStyle(ChatFormatting.GRAY));
         return result;

@@ -117,3 +117,10 @@ Fake players only count as "around" after `ColonyFixture.addOwnerToPlayerLists()
 
 Items put into a hut can settle its open request at once (the rack tells the request system, which assigns the request again). Look the
 request up again before overruling it, otherwise the request manager throws "is not registered".
+
+## What to build next
+
+Suite `ColonyAdvisorTests`. `ColonyAdvisor` gives every possible project points for happiness, growth and resources and adds them up. It only
+sees a `ColonySituation`, plain numbers, so most tests make up a town and look at the order of the advice. In the game `ColonyOutlook` takes
+the numbers from the colony view of the client; UI-23 covers that part. The gain in happiness repeats the formulas of
+`CitizenHappinessHandler` and `ModHappinessFactorTypeInitializer`: change them together.

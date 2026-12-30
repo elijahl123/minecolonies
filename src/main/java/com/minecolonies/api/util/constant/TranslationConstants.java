@@ -1004,6 +1004,32 @@ public final class TranslationConstants
     public static final String PANEL_CITIZEN_STATE            = "com.minecolonies.core.panel.citizenstate";
     @NonNls
     public static final String PANEL_CITIZEN_STATE_TOOLTIP    = "com.minecolonies.core.panel.citizenstate.tooltip";
+    @NonNls
+    public static final String PANEL_ADVICE_NEW               = "com.minecolonies.core.panel.advice.new";
+    @NonNls
+    public static final String PANEL_ADVICE_LEVEL             = "com.minecolonies.core.panel.advice.level";
+    @NonNls
+    public static final String PANEL_ADVICE_REASON            = "com.minecolonies.core.panel.advice.reason.";
+    @NonNls
+    public static final String PANEL_ADVICE_GOAL              = "com.minecolonies.core.panel.advice.goal.";
+    @NonNls
+    public static final String PANEL_ADVICE_HAPPINESS_GAIN    = "com.minecolonies.core.panel.advice.happinessgain";
+    @NonNls
+    public static final String PANEL_ADVICE_GOAL_AND_GAIN     = "com.minecolonies.core.panel.advice.goalandgain";
+    @NonNls
+    public static final String PANEL_ADVICE_RESEARCH          = "com.minecolonies.core.panel.advice.research";
+    @NonNls
+    public static final String PANEL_ADVICE_BUILD             = "com.minecolonies.core.panel.advice.build";
+    @NonNls
+    public static final String PANEL_ADVICE_BUILD_TOOLTIP     = "com.minecolonies.core.panel.advice.build.tooltip";
+    @NonNls
+    public static final String PANEL_ADVICE_PLACE             = "com.minecolonies.core.panel.advice.place";
+    @NonNls
+    public static final String PANEL_ADVICE_PLACE_TOOLTIP     = "com.minecolonies.core.panel.advice.place.tooltip";
+    @NonNls
+    public static final String PANEL_ADVICE_ORDERED           = "com.minecolonies.core.panel.advice.ordered";
+    @NonNls
+    public static final String PANEL_HUD_ADVICE               = "com.minecolonies.core.panel.hud.advice";
 
     //</editor-fold>
 

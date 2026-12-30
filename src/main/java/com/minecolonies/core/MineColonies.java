@@ -412,6 +412,7 @@ public class MineColonies
         BuilderSelectWorkOrderMessage.TYPE.register(registry);
         BuilderHelpWorkOrderMessage.TYPE.register(registry);
         SupplyBuildersMessage.TYPE.register(registry);
+        OrderBuildingMessage.TYPE.register(registry);
         FulfillRequestMessage.TYPE.register(registry);
         TriggerSettingMessage.TYPE.register(registry);
         AssignFilterableEntityMessage.TYPE.register(registry);

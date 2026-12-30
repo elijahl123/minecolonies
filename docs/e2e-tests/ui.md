@@ -590,7 +590,8 @@ worlds. Since 26.4 the terrain columns structures look at hold `null` for solid 
 
 **What happens**
 1. Stands at the town hall, far from both builder's huts, and orders an upgrade of each hut.
-2. Presses K and clicks through the six tabs with the simulated mouse.
+2. Presses K and clicks through the seven tabs with the simulated mouse. *Build Next* opens the build tool for a new building, and at the end orders an
+   upgrade.
 3. Supplies one builder, switches the automatic supply on and off, and looks at the same tab in survival mode.
 4. Moves a project down, gives all requests, opens a citizen and comes back with Escape, switches a setting and the summary.
 5. Presses K to close the panel, and again to open it.
@@ -600,6 +601,7 @@ worlds. Since 26.4 the terrain columns structures look at hold `null` for solid 
 - Each button has its effect on the server.
 - The supply buttons are disabled in survival mode.
 - The panel opens again with the tab it was closed with.
+- The *Build Next* tab shows what `ColonyAdvisor` recommends, and an ordered building leaves the list.
 - No tab shows an untranslated key.
 
 **Screenshots:** `ui23-*.png`, one per tab and state.
