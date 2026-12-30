@@ -637,6 +637,16 @@ public abstract class AbstractBuildingStructureBuilder extends AbstractBuilding
     }
 
     /**
+     * Go on to a certain stage, for builders who work together. Does nothing if the hut is there already.
+     *
+     * @param stage the number of stages that are done.
+     */
+    public void advanceToStage(final int stage)
+    {
+        getFirstModuleOccurance(BuildingResourcesModule.class).advanceToStage(stage);
+    }
+
+    /**
      * Set the total number of stages.
      * @param total the total.
      */

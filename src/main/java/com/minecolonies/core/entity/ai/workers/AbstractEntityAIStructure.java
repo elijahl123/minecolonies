@@ -8,6 +8,8 @@ import com.ldtteam.structurize.placement.BlockPlacementResult;
 import com.ldtteam.structurize.placement.StructurePhasePlacementResult;
 import com.ldtteam.structurize.placement.StructurePlacer;
 import com.ldtteam.structurize.placement.structure.IStructureHandler;
+import com.ldtteam.structurize.placement.handlers.placement.IPlacementHandler;
+import com.ldtteam.structurize.util.BlockInfo;
 import com.ldtteam.structurize.util.BlockUtils;
 import com.ldtteam.structurize.util.BlueprintPositionInfo;
 import com.minecolonies.api.blocks.AbstractBlockHut;
@@ -38,12 +40,14 @@ import com.minecolonies.core.entity.ai.workers.util.BuildingProgressStage;
 import com.minecolonies.core.entity.ai.workers.util.BuildingStructureHandler;
 import com.minecolonies.core.tileentities.TileEntityDecorationController;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.AirBlock;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -105,6 +109,33 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      * Blueprint frame iterator
      */
     private BlueprintFrameIterator frameIterator = null;
+
+    /**
+     * How long to wait before looking again for work of other builders to take over, in ticks.
+     */
+    private static final int TAKE_OVER_INTERVAL = 200;
+
+    /**
+     * How often a builder takes over work of others in one structure. Enough to share what is left again and again, but it has to end if some blocks
+     * can't be placed.
+     */
+    private static final int MAX_TAKE_OVERS = 6;
+
+    /**
+     * If several builders share the structure: whether we went through our part in the current stage.
+     */
+    private boolean stagePassed = false;
+
+    /**
+     * If several builders share the structure: the first stage in which we left out blocks next to an unfinished part of another builder, or -1.
+     */
+    private int deferredStage = -1;
+
+    /**
+     * When we may look for work of other builders again, and how often we took some over.
+     */
+    private long nextTakeOver = 0;
+    private int  takeOvers    = 0;
 
     /**
      * Different item check result possibilities.
@@ -401,12 +432,12 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                     }
                 }
                 result = placer.executeStructureStep(world, null, progress, StructurePlacer.Operation.BLOCK_PLACEMENT,
-                    () -> frameIterator.increment(this::skipBuilding), false, frameIterator);
+                    () -> frameIterator.increment((info, pos, handler) -> skipBuilding(info, pos, handler) || isPairDeferred(info, pos, handler)), false, frameIterator);
                 break;
             case BUILD_SOLID:
                 //structure
                 result = placer.executeStructureStep(world, null, progress, StructurePlacer.Operation.BLOCK_PLACEMENT,
-                  () -> placer.getIterator().increment(this::skipBuilding), false);
+                  () -> placer.getIterator().increment((info, pos, handler) -> skipBuilding(info, pos, handler) || isPairDeferred(info, pos, handler)), false);
                 break;
             case WEAK_SOLID:
 
@@ -416,12 +447,13 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
                   progress,
                   StructurePlacer.Operation.BLOCK_PLACEMENT,
                   () -> placer.getIterator()
-                          .increment(((info, pos, handler) -> !BlockUtils.isWeakSolidBlock(info.getBlockInfo().getState()) || DONT_TOUCH_PREDICATE.test(info, pos, handler))),
+                          .increment(((info, pos, handler) -> !BlockUtils.isWeakSolidBlock(info.getBlockInfo().getState()) || DONT_TOUCH_PREDICATE.test(info, pos, handler)
+                                                                || isDeferred(info, pos, handler))),
                   false);
                 break;
             case CLEAR_WATER:
-                //water, a whole layer at once: one builder does it for all
-                result = !isLeading()
+                //water, a whole layer at once: whoever comes last does it for all, see maySharedStageStart
+                result = isSplit() && !hasWaterToClear()
                            ? new StructurePhasePlacementResult(BlockPos.ZERO, new BlockPlacementResult(BlockPos.ZERO, BlockPlacementResult.Result.FINISHED))
                            : placer.clearWaterStep(world, progress);
                 break;
@@ -436,7 +468,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             case DECORATE:
                 // not solid
                 result = placer.executeStructureStep(world, null, progress, StructurePlacer.Operation.BLOCK_PLACEMENT,
-                  () -> placer.getIterator().increment(this::skipDecorate), false);
+                  () -> placer.getIterator().increment((info, pos, handler) -> skipDecorate(info, pos, handler) || isDeferred(info, pos, handler)), false);
                 break;
             case SPAWN:
                 if (placer.getHandler().getBluePrint().getEntities().length == 0)
@@ -479,8 +511,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
             frameIterator = null;
             if (isSplit())
             {
-                // The next stage starts once all builders are done with this one, see checkSharedStage.
-                building.getWorkOrder().setStageDone(worker.getCitizenData().getId());
+                // See checkSharedStage for what comes next.
+                onSharedStagePassed();
                 gotoPos = null;
                 blockToMine = null;
                 this.storeProgressPos(NULL_POS, currentStage);
@@ -574,7 +606,7 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      *
      * @return true if so.
      */
-    protected boolean isSplit()
+    public boolean isSplit()
     {
         final IBuilderWorkOrder workOrder = building.getWorkOrder();
         return workOrder != null && building.isBuiltTogether() && workOrder.isSplit();
@@ -606,71 +638,276 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     }
 
     /**
-     * Keeps the builders of a shared structure in the same stage.
+     * How many stages another builder of a shared structure has completely finished.
+     */
+    private int getStagesDone(final int citizenId)
+    {
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
+        return workOrder.getStagesDone(citizenId, structurePlacer.getB().indexOf(workOrder.getStage()));
+    }
+
+    /**
+     * Whether all other builders of a shared structure have finished a number of stages.
+     */
+    private boolean haveOthersDone(final int stages)
+    {
+        for (final int citizenId : building.getWorkOrder().getWorkers())
+        {
+            if (citizenId != worker.getCitizenData().getId() && getStagesDone(citizenId) < stages)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Tell the others how far we are. The project as a whole is at the first stage that somebody still works on.
+     */
+    private void setOwnStagesDone(final int stages)
+    {
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
+        workOrder.setStagesDone(worker.getCitizenData().getId(), stages);
+
+        int first = handler.getStageCount() - 1;
+        for (final int citizenId : workOrder.getWorkers())
+        {
+            first = Math.min(first, getStagesDone(citizenId));
+        }
+        workOrder.setStage(handler.getStage(first));
+    }
+
+    /**
+     * Whether a block has to wait because it is next to the part of another builder who is not that far yet: it may need the other one's blocks as
+     * support, or reach into a place that is still to be cleared. We come back for it, see {@link #checkSharedStage()}.
+     */
+    private boolean isDeferred(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
+    {
+        if (!isSplit())
+        {
+            return false;
+        }
+
+        final BlockPos size = structurePlacer.getA().getIterator().getSize();
+        final int stage = structurePlacer.getB().getStageIndex();
+        for (final Direction direction : Direction.Plane.HORIZONTAL)
+        {
+            final BlockPos neighbor = info.getPos().relative(direction);
+            if (neighbor.getX() < 0 || neighbor.getZ() < 0 || neighbor.getX() >= size.getX() || neighbor.getZ() >= size.getZ() || !isOtherBuildersPart(neighbor))
+            {
+                continue;
+            }
+            if (getStagesDone(building.getWorkOrder().getWorkerFor(neighbor)) < stage
+                  && !IPlacementHandler.doesWorldStateMatchBlueprintState(info.getBlockInfo(), pos, handler))
+            {
+                deferredStage = deferredStage < 0 ? stage : Math.min(deferredStage, stage);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Same as {@link #isDeferred} for the stages that place what needs no support: only beds, which reach across the border as soon as one half is
+     * placed, and blocks like racks that connect to a second one. The rest can be placed at any time.
+     */
+    private boolean isPairDeferred(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
+    {
+        final BlockState state = info.getBlockInfo().getState();
+        return (state.getBlock() instanceof BedBlock || state.hasBlockEntity()) && isDeferred(info, pos, handler);
+    }
+
+    /**
+     * Whether another builder took over the place of the block we are about to clear: by now there can be a new wall.
+     */
+    private boolean isMiningOutdated()
+    {
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        final BlockPos localPos = blockToMine.subtract(handler.getCenterPos()).offset(handler.getBluePrint().getPrimaryBlockOffset());
+        return isOtherBuildersPart(localPos) || building.getWorkOrder().isPartCleared(localPos);
+    }
+
+    /**
+     * Whether there is water in the way anywhere in the structure.
+     */
+    private boolean hasWaterToClear()
+    {
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        for (final BlockInfo info : handler.getBluePrint().getBlockInfoAsList())
+        {
+            final BlockState state = info.getState();
+            if (state != null && state.getFluidState().isEmpty()
+                  && state.getBlock() != com.ldtteam.structurize.blocks.ModBlocks.blockSubstitution.get()
+                  && state.getBlock() != com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get()
+                  && !world.getFluidState(handler.getProgressPosInWorld(info.getPos())).isEmpty())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether we can start with a stage while other builders may still be at an earlier one. Most stages only depend on what is below or above, and
+     * that is in the own part. Blocks at the border are left out for a while instead, see {@link #isDeferred}.
+     */
+    private boolean maySharedStageStart(final int stage)
+    {
+        return switch (structurePlacer.getB().getStage(stage))
+        {
+            // It would flow back in as long as there are walls missing.
+            case CLEAR_WATER -> haveOthersDone(stage) || !hasWaterToClear();
+            // Paintings and the like can hang across the border.
+            case SPAWN -> haveOthersDone(stage) || structurePlacer.getB().getBluePrint().getEntities().length == 0;
+            default -> true;
+        };
+    }
+
+    /**
+     * Called when nothing is left to do for the current stage in the own part of a shared structure, apart from what was left out.
+     */
+    private void onSharedStagePassed()
+    {
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        if (handler.getStage() == CLEAR)
+        {
+            building.getWorkOrder().setPartCleared(worker.getCitizenData().getId());
+        }
+        stagePassed = true;
+        setOwnStagesDone(deferredStage < 0 ? handler.getStageIndex() + 1 : deferredStage);
+    }
+
+    /**
+     * Decides what a builder of a shared structure does once it is through with a stage. The builders don't wait for each other wherever possible.
      *
      * @return the state to go to instead of building, or null to go on building.
      */
     @Nullable
     private IAIState checkSharedStage()
     {
-        final IBuilderWorkOrder workOrder = building.getWorkOrder();
         if (!isSplit())
         {
             return null;
         }
 
+        final IBuilderWorkOrder workOrder = building.getWorkOrder();
         final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
-        if (workOrder.getStage() != null && workOrder.getStage() != handler.getStage() && handler.hasStage(workOrder.getStage()))
+        building.advanceToStage(handler.indexOf(workOrder.getStage()));
+
+        if (workOrder.pollPartReduced(worker.getCitizenData().getId()))
         {
-            // Another builder was the last one to finish and moved on.
-            startSharedStage(workOrder.getStage());
-            return getState();
+            return restartWithNewPart(handler.getStageIndex());
         }
 
-        if (!workOrder.isStageDone(worker.getCitizenData().getId()))
+        if (!stagePassed)
         {
             return null;
         }
 
-        if (!workOrder.isStageDoneByAll())
+        if (deferredStage >= 0 && haveOthersDone(deferredStage))
         {
+            // The others are far enough for the blocks that we left out.
+            final int stage = deferredStage;
+            deferredStage = -1;
+            startSharedStage(stage);
             return getState();
         }
 
-        final BuildingProgressStage nextStage = handler.getNextStage();
-        if (nextStage != null)
+        final int nextStage = handler.getStageIndex() + 1;
+        if (nextStage < handler.getStageCount() && maySharedStageStart(nextStage))
         {
             startSharedStage(nextStage);
             return getState();
         }
 
-        if (!isLeading())
+        if (nextStage >= handler.getStageCount() && deferredStage < 0 && haveOthersDone(handler.getStageCount()))
         {
-            // The first builder finishes the order, that also releases the others.
-            return getState();
+            if (!isLeading())
+            {
+                // The first builder finishes the order, that also releases the others.
+                return getState();
+            }
+
+            building.nextStage();
+            building.setProgressPos(null, null, worker.getCitizenData());
+            worker.getCitizenData().setStatusPosition(null);
+            return COMPLETE_BUILD;
         }
 
-        building.nextStage();
+        if (takeOvers < MAX_TAKE_OVERS && world.getGameTime() >= nextTakeOver)
+        {
+            nextTakeOver = world.getGameTime() + TAKE_OVER_INTERVAL;
+            final int other = workOrder.takeOverWork(worker.getCitizenData().getId(), this::isUnfinished);
+            if (other != 0)
+            {
+                takeOvers++;
+                final int stage = Math.min(getStagesDone(other), handler.getStageIndex());
+                setOwnStagesDone(Math.min(stage, getStagesDone(worker.getCitizenData().getId())));
+                return restartWithNewPart(stage);
+            }
+        }
+
+        setDelay(TICKS_SECOND);
+        return getState();
+    }
+
+    /**
+     * Whether there is something left to do at a position of a shared structure.
+     */
+    private boolean isUnfinished(final BlockPos localPos)
+    {
+        final BuildingStructureHandler<J, B> handler = structurePlacer.getB();
+        if (getStagesDone(building.getWorkOrder().getWorkerFor(localPos)) >= handler.getStageCount())
+        {
+            // Whoever is through can't do more about it.
+            return false;
+        }
+
+        final BlueprintPositionInfo info = handler.getBluePrint().getBluePrintPositionInfo(localPos, false);
+        final BlockPos worldPos = handler.getProgressPosInWorld(localPos);
+        if (handler.indexOf(REMOVE) > 0)
+        {
+            return !isRemoved(info, worldPos, handler);
+        }
+        return info.getBlockInfo().getState() != null && !IPlacementHandler.doesWorldStateMatchBlueprintState(info.getBlockInfo(), worldPos, handler);
+    }
+
+    /**
+     * Go on after our part of a shared structure got bigger or smaller: list the materials again and go through the part from a certain stage on.
+     *
+     * @param stage the index of the stage.
+     * @return the next state.
+     */
+    private IAIState restartWithNewPart(final int stage)
+    {
+        structurePlacer.getB().setStage(structurePlacer.getB().getStage(stage));
+        resetStageProgress();
+        // Without a progress the materials get ordered with the next step.
         building.setProgressPos(null, null, worker.getCitizenData());
-        worker.getCitizenData().setStatusPosition(null);
-        return COMPLETE_BUILD;
+        onPartChanged();
+        return LOAD_STRUCTURE;
+    }
+
+    /**
+     * Called when our part of a shared structure got bigger or smaller, the materials have to be listed again.
+     */
+    protected void onPartChanged()
+    {
+        setMaterialsRequested(false);
     }
 
     /**
      * Start with the own part of a stage of a shared structure.
      *
-     * @param stage the stage.
+     * @param stage the index of the stage.
      */
-    private void startSharedStage(final BuildingProgressStage stage)
+    private void startSharedStage(final int stage)
     {
         final boolean wasClearing = structurePlacer.getB().getStage() == CLEAR;
-        if (isFirstOfHut())
-        {
-            building.nextStage();
-        }
-        structurePlacer.getB().setStage(stage);
+        structurePlacer.getB().setStage(structurePlacer.getB().getStage(stage));
         resetStageProgress();
-        storeProgressPos(NULL_POS, stage);
+        storeProgressPos(NULL_POS, structurePlacer.getB().getStage());
         if (wasClearing)
         {
             building.checkOrRequestBucket(building.getRequiredResources(worker.getCitizenData()), worker.getCitizenData());
@@ -678,10 +915,22 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     }
 
     /**
+     * Forget everything about our part of a shared structure, because there is another structure or it is split in another way.
+     */
+    protected void resetSharedProgress()
+    {
+        resetStageProgress();
+        deferredStage = -1;
+        nextTakeOver = 0;
+        takeOvers = 0;
+    }
+
+    /**
      * Forget where we were within the current stage.
      */
     protected void resetStageProgress()
     {
+        stagePassed = false;
         frameIterator = null;
         gotoPos = null;
         blockToMine = null;
@@ -801,7 +1050,8 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     protected boolean skipClearing(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
     {
         if (info.getBlockInfo().getState().getBlock() == com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get()
-              || isOtherBuildersPart(info.getPos()))
+              || isOtherBuildersPart(info.getPos())
+              || (building.getWorkOrder() != null && building.getWorkOrder().isPartCleared(info.getPos())))
         {
             return true;
         }
@@ -823,10 +1073,17 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
      */
     private boolean skipRemoval(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
     {
+        return isOtherBuildersPart(info.getPos()) || isRemoved(info, pos, handler);
+    }
+
+    /**
+     * Whether there is nothing to remove at a position.
+     */
+    private static boolean isRemoved(final BlueprintPositionInfo info, final BlockPos pos, final IStructureHandler handler)
+    {
         final BlockState infoBlockState = info.getBlockInfo().getState();
         final Block infoBlock = infoBlockState.getBlock();
-        if (isOtherBuildersPart(info.getPos())
-              || infoBlockState.isAir()
+        if (infoBlockState.isAir()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockSolidSubstitution.get()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockSubstitution.get()
               || infoBlock == com.ldtteam.structurize.blocks.ModBlocks.blockFluidSubstitution.get())
@@ -878,6 +1135,12 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
         if (structurePlacer == null)
         {
             return IDLE;
+        }
+
+        if (isSplit() && structurePlacer.getB().getStage() == CLEAR && isMiningOutdated())
+        {
+            blockToMine = null;
+            return BUILDING_STEP;
         }
 
         final BlockState worldState = world.getBlockState(blockToMine);
@@ -1286,6 +1549,9 @@ public abstract class AbstractEntityAIStructure<J extends AbstractJobStructure<?
     public void resetCurrentStructure()
     {
         workFrom = null;
+        stagePassed = false;
+        deferredStage = -1;
+        takeOvers = 0;
         structurePlacer = null;
         building.setProgressPos(null, null, worker.getCitizenData());
         worker.getCitizenData().setStatusPosition(null);

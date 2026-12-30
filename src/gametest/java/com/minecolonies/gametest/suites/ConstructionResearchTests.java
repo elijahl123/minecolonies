@@ -943,7 +943,7 @@ public class ConstructionResearchTests
     /**
      * Puts terrain bumps, grass, a small tree and a water pool inside the footprint (not on the hut block's column).
      */
-    private static void clutter(final ColonyFixture fixture, final BlockPos[] fp, final BlockPos hutPos)
+    static void clutter(final ColonyFixture fixture, final BlockPos[] fp, final BlockPos hutPos)
     {
         final int groundY = fixture.abs(new BlockPos(0, ColonyFixture.GROUND_Y, 0)).getY();
         final int x0 = fp[0].getX() + 1;
@@ -988,7 +988,7 @@ public class ConstructionResearchTests
      * Positions of the blueprint where the world has water, grass plants, oak leaves or logs that the blueprint doesn't have there
      * (the residence itself is built from oak logs).
      */
-    private static List<String> leftoverClutter(final ColonyFixture fixture, final Blueprint blueprint, final BlockPos anchor)
+    static List<String> leftoverClutter(final ColonyFixture fixture, final Blueprint blueprint, final BlockPos anchor)
     {
         final List<String> result = new ArrayList<>();
         final BlockPos origin = anchor.subtract(blueprint.getPrimaryBlockOffset());
