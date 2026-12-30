@@ -147,25 +147,45 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
     }
 
     /**
-     * Get the stage after the current one.
+     * Get the position of the current stage in the order of the stages.
      *
-     * @return the next stage, or null if this is the last one.
+     * @return the index, the number of stages if all are done.
      */
-    @Nullable
-    public BuildingProgressStage getNextStage()
+    public int getStageIndex()
     {
-        return this.stage + 1 < stages.length ? stages[this.stage + 1] : null;
+        return this.stage;
     }
 
     /**
-     * Whether a stage is part of this construction.
+     * Get the number of stages of this construction.
+     *
+     * @return the number.
+     */
+    public int getStageCount()
+    {
+        return stages.length;
+    }
+
+    /**
+     * Get a stage by its position in the order of the stages.
+     *
+     * @param index the index.
+     * @return the stage.
+     */
+    public BuildingProgressStage getStage(final int index)
+    {
+        return stages[index];
+    }
+
+    /**
+     * Get the position of a stage in the order of the stages.
      *
      * @param stage the stage.
-     * @return true if so.
+     * @return the index, 0 if it isn't part of this construction.
      */
-    public boolean hasStage(final BuildingProgressStage stage)
+    public int indexOf(@Nullable final BuildingProgressStage stage)
     {
-        return Arrays.asList(stages).contains(stage);
+        return Math.max(0, Arrays.asList(stages).indexOf(stage));
     }
 
     /**
@@ -180,7 +200,11 @@ public class BuildingStructureHandler<J extends AbstractJobStructure<?, J>, B ex
             if (stages[i] == stage)
             {
                 this.stage = i;
-                workOrder.setStage(stage);
+                if (!structureAI.isSplit())
+                {
+                    // Several builders can be at different stages, the project is at the first of them.
+                    workOrder.setStage(stage);
+                }
                 return;
             }
         }

@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 public interface IBuilderWorkOrder extends IServerWorkOrder
 {
@@ -183,26 +184,54 @@ public interface IBuilderWorkOrder extends IServerWorkOrder
     int getWorkerFor(@NotNull BlockPos localPos);
 
     /**
-     * Remember that a citizen has finished its part of the current stage. Forgotten when the stage or the split changes.
+     * Remember how many stages of the structure a citizen has completely finished for its part. Forgotten when the split changes, not saved.
+     *
+     * @param citizenId the id of the citizen.
+     * @param stages    the number of stages, counted from the first one.
+     */
+    void setStagesDone(int citizenId, int stages);
+
+    /**
+     * How many stages of the structure a citizen has completely finished for its part.
+     *
+     * @param citizenId the id of the citizen.
+     * @param fallback  what to return if the citizen has not told yet.
+     * @return the number of stages, counted from the first one.
+     */
+    int getStagesDone(int citizenId, int fallback);
+
+    /**
+     * Remember that the site is cleared where a citizen works. The builders don't wait for each other, so there can be new blocks already while
+     * another part, or after a new split the same builder, is still at clearing.
      *
      * @param citizenId the id of the citizen.
      */
-    void setStageDone(int citizenId);
+    void setPartCleared(int citizenId);
 
     /**
-     * Whether a citizen has finished its part of the current stage.
+     * Whether the site was cleared at a position already, see {@link #setPartCleared(int)}.
+     *
+     * @param localPos the position in the (rotated) blueprint.
+     * @return true if so.
+     */
+    boolean isPartCleared(@NotNull BlockPos localPos);
+
+    /**
+     * Give a citizen who has nothing to do some of the unfinished work of the one who has the most left.
+     *
+     * @param citizenId  the citizen without work.
+     * @param unfinished whether there is something to do at a position in the (rotated) blueprint.
+     * @return the citizen that has less to do now, 0 if nothing was worth moving.
+     */
+    int takeOverWork(int citizenId, @NotNull Predicate<BlockPos> unfinished);
+
+    /**
+     * Whether another citizen took over some work of this one, see {@link #takeOverWork(int, Predicate)}. Forgotten once asked.
      *
      * @param citizenId the id of the citizen.
      * @return true if so.
      */
-    boolean isStageDone(int citizenId);
-
-    /**
-     * Whether everybody working on this order has finished their part of the current stage.
-     *
-     * @return true if so.
-     */
-    boolean isStageDoneByAll();
+    boolean pollPartReduced(int citizenId);
 
     /**
      * Whether the blueprint is being loaded right now.

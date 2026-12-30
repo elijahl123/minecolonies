@@ -49,6 +49,8 @@ public class SharedConstructionTests
         private Blueprint         blueprint;
         private IBuilderWorkOrder order;
         private long              start;
+        private int               skill = 40;
+        private int               waited;
 
         private Site(final ColonyFixture fixture, final int count)
         {
@@ -99,7 +101,7 @@ public class SharedConstructionTests
         {
             for (int i = 1; i < huts.length; i++)
             {
-                builders[i] = fixture.spawnCitizen(40, huts[i], null);
+                builders[i] = fixture.spawnCitizen(skill, huts[i], null);
             }
         }
 
@@ -139,7 +141,45 @@ public class SharedConstructionTests
 
         private boolean done()
         {
+            // A builder at the start of a stage, apart from the moment when it begins, waits for somebody.
+            for (int i = 0; i < huts.length; i++)
+            {
+                final var progress = builders[i] == null ? null : huts[i].getProgress(builders[i]);
+                if (progress != null && progress.getA().getY() < 0)
+                {
+                    waited++;
+                }
+            }
             return colony.getWorkManager().getWorkOrder(order.getID()) == null;
+        }
+
+        /**
+         * Whether the first builder has more columns to build than right after the split in two halves.
+         */
+        private boolean takenOver()
+        {
+            final int first = order.getWorkers().getFirst();
+            final long own = blueprint().getBlockInfoAsList().stream().filter(info -> order.getWorkerFor(info.getPos()) == first).count();
+            return own * 100 > blueprint().getBlockInfoAsList().size() * 65L;
+        }
+
+        private Blueprint blueprint()
+        {
+            return order.getBlueprint();
+        }
+
+        /**
+         * Solid blocks of the building that are there already. Without dirt, that is also what the site is made of.
+         */
+        private java.util.Set<BlockPos> standing()
+        {
+            final BlockPos corner = target.getPosition().subtract(blueprint.getPrimaryBlockOffset());
+            return blueprint.getBlockInfoAsList().stream()
+              .filter(info -> info.getState() != null && com.ldtteam.structurize.util.BlockUtils.canBlockFloatInAir(info.getState())
+                                && !info.getState().is(net.minecraft.world.level.block.Blocks.DIRT) && !info.getState().is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK)
+                                && fixture.level().getBlockState(corner.offset(info.getPos())).is(info.getState().getBlock()))
+              .map(info -> corner.offset(info.getPos()))
+              .collect(java.util.stream.Collectors.toSet());
         }
 
         private String describe()
@@ -147,7 +187,7 @@ public class SharedConstructionTests
             final StringBuilder text = new StringBuilder("stage " + order.getStage() + ", claimed by " + order.getClaimedBy() + ", helpers " + order.getHelpers());
             for (int i = 0; i < huts.length; i++)
             {
-                text.append("\n  hut ").append(i).append(": placed ").append(placed(i)).append(", stage done ").append(order.isStageDone(builders[i] == null ? 0 : builders[i].getId()))
+                text.append("\n  hut ").append(i).append(": placed ").append(placed(i)).append(", stages done ").append(order.getStagesDone(builders[i] == null ? 0 : builders[i].getId(), -1))
                   .append(", progress ").append(huts[i].getProgress(builders[i]) == null ? "-" : huts[i].getProgress(builders[i]).getA() + " " + huts[i].getProgress(builders[i]).getB())
                   .append(", ").append(ConstructionSupport.describeBuilder(huts[i], builders[i]));
             }
@@ -158,7 +198,7 @@ public class SharedConstructionTests
         {
             return flow.awaitUntil("work order done and removed", 40000, this::done, this::describe)
               .run("log the time", () -> org.slf4j.LoggerFactory.getLogger(SharedConstructionTests.class)
-                .info("SHARED: {} hut(s): {} ticks, placed {}", huts.length, fixture.level().getGameTime() - start,
+                .info("SHARED: {} hut(s), skill of the helpers {}: {} ticks, waited {}, placed {}", huts.length, skill, fixture.level().getGameTime() - start, waited,
                   java.util.stream.IntStream.range(0, huts.length).mapToObj(i -> String.valueOf(placed(i))).toList()))
               .check("residence is level 1", () -> colony.getServerBuildingManager().getBuilding(target.getPosition()).getBuildingLevel() == 1, () -> "not")
               .check("world matches the blueprint", () -> ConstructionSupport.mismatches(fixture.level(), blueprint, target.getPosition(), 10).isEmpty(),
@@ -413,6 +453,142 @@ public class SharedConstructionTests
           .idle(IDLE)
           .check("the player's helper stays", () -> site.huts[1].getWorkOrder() == site.order && !second[0].isClaimed(), site::describe)
           .succeed();
+    }
+
+    /**
+     * A helper that is much slower than the first builder: the first one takes over part of its work.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 44000, skyAccess = true)
+    public void shared11_slowHelper(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 2);
+        site.skill = 1;
+        site.finish(site.fixture.flow()
+            .run("set up", () -> site.setUp(true))
+            .awaitUntil("claimed", 600, () -> site.huts[0].hasWorkOrder(), site::describe)
+            .run("helper joins", () -> {
+                site.hireHelpers();
+                site.help();
+            }))
+          .check("both placed blocks", () -> site.placed(0) > 0 && site.placed(1) > 0, site::describe)
+          .succeed();
+    }
+
+    /**
+     * A helper without any materials: the first builder goes on with the later stages of its own part, and then with what it takes over from the
+     * helper, instead of waiting for the walls of the helper.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 44000, skyAccess = true)
+    public void shared12_helperWithoutMaterials(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 2);
+        final int[] furthest = new int[1];
+        site.finish(site.fixture.flow()
+            .run("set up, materials only in the first hut", () -> {
+                site.setUp(false);
+                site.fixture.fillBuilding(site.huts[0],
+                  ConstructionSupport.materials(site.fixture.level(), site.blueprint, site.target.getPosition()).toArray(ItemStack[]::new));
+            })
+            .awaitUntil("claimed", 600, () -> site.huts[0].hasWorkOrder(), site::describe)
+            .run("helper joins", () -> {
+                site.hireHelpers();
+                site.help();
+            })
+            .awaitUntil("the first builder has more than its own half, the helper is still at the walls", 25000, () -> {
+                final var progress = site.huts[0].getProgress(site.builders[0]);
+                if (progress != null && progress.getB() == BuildingProgressStage.CLEAR_NON_SOLIDS)
+                {
+                    furthest[0]++;
+                }
+                return furthest[0] > 0 && site.order.getStage().ordinal() <= BuildingProgressStage.BUILD_SOLID.ordinal() && site.placed(1) == 0 && site.takenOver();
+            }, site::describe)
+            .run("materials for the helper", () -> site.fixture.fillBuilding(site.huts[1],
+              ConstructionSupport.materials(site.fixture.level(), site.blueprint, site.target.getPosition()).toArray(ItemStack[]::new))))
+          .succeed();
+    }
+
+    /**
+     * The helper is still clearing its part when the first builder has walls already. A save and load, and a third builder who gets the parts split
+     * again, must not make anybody clear these walls away.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 44000, skyAccess = true)
+    public void shared13_wallsStayWhileOthersClear(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 3);
+        final java.util.Set<BlockPos> walls = new java.util.HashSet<>();
+        site.finish(site.fixture.flow()
+            .run("set up", () -> {
+                site.setUp(true);
+                site.skill = 1;
+                // A lot to clear in the half further away from the hut in the corner.
+                final BlockPos[] footprint = ConstructionSupport.footprint(site.blueprint, site.target.getPosition());
+                for (final BlockPos pos : BlockPos.betweenClosed(footprint[0].above(2), footprint[1]))
+                {
+                    if (pos.getY() < footprint[0].getY() + 7 && site.fixture.level().getBlockState(pos).isAir() && isSecondHalf(site.blueprint, footprint, pos))
+                    {
+                        site.fixture.level().setBlockAndUpdate(pos, net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState());
+                    }
+                }
+            })
+            .awaitUntil("claimed", 600, () -> site.huts[0].hasWorkOrder(), site::describe)
+            .run("one helper joins", () -> {
+                site.builders[1] = site.fixture.spawnCitizen(site.skill, site.huts[1], null);
+                site.huts[1].startHelping(site.order.getID(), site.fixture.owner());
+            })
+            .awaitUntil("walls next to a site that is being cleared", 30000,
+              () -> site.order.getStage() == BuildingProgressStage.CLEAR && site.placed(0) > 40, site::describe)
+            .run("save and load, another helper joins", () -> {
+                site.builders[2] = site.fixture.spawnCitizen(site.skill, site.huts[2], null);
+                site.saveAndReload(helper);
+                walls.addAll(site.standing());
+                site.huts[2].startHelping(site.order.getID(), site.fixture.owner());
+            })
+            .check("still clearing, with walls", () -> walls.size() > 20 && site.order.getStage() == BuildingProgressStage.CLEAR && site.order.getHelpers().size() == 2, site::describe)
+            .awaitUntil("everybody is done with clearing, and no wall is gone", 30000, () -> {
+                final java.util.Set<BlockPos> now = site.standing();
+                if (!now.containsAll(walls))
+                {
+                    walls.removeAll(now);
+                    throw new IllegalStateException("walls were cleared away: " + walls);
+                }
+                walls.addAll(now);
+                return site.order.getStage() != BuildingProgressStage.CLEAR;
+            }, site::describe))
+          .succeed();
+    }
+
+    /**
+     * Plants, a tree and a pool on the site of two builders with different speeds: all of it is gone in the end.
+     */
+    @GameTest(environment = ColonyFixture.COLONY_ENVIRONMENT, structure = ColonyFixture.ARENA, maxTicks = 44000, skyAccess = true)
+    public void shared14_clutteredSite(final GameTestHelper helper)
+    {
+        final Site site = new Site(ColonyFixture.create(helper), 2);
+        site.skill = 10;
+        site.finish(site.fixture.flow()
+            .run("set up", () -> {
+                site.setUp(true);
+                ConstructionResearchTests.clutter(site.fixture, ConstructionSupport.footprint(site.blueprint, site.target.getPosition()), site.target.getPosition());
+                for (final BuildingBuilder hut : site.huts)
+                {
+                    site.fixture.fillBuilding(hut, new ItemStack(net.minecraft.world.item.Items.DIRT, 64));
+                }
+            })
+            .awaitUntil("claimed", 600, () -> site.huts[0].hasWorkOrder(), site::describe)
+            .run("helper joins", () -> {
+                site.hireHelpers();
+                site.help();
+            }))
+          .check("no clutter left", () -> ConstructionResearchTests.leftoverClutter(site.fixture, site.blueprint, site.target.getPosition()).isEmpty(),
+            () -> "left: " + ConstructionResearchTests.leftoverClutter(site.fixture, site.blueprint, site.target.getPosition()))
+          .succeed();
+    }
+
+    private static boolean isSecondHalf(final Blueprint blueprint, final BlockPos[] footprint, final BlockPos pos)
+    {
+        return blueprint.getSizeX() >= blueprint.getSizeZ()
+                 ? pos.getX() - footprint[0].getX() > blueprint.getSizeX() / 2
+                 : pos.getZ() - footprint[0].getZ() > blueprint.getSizeZ() / 2;
     }
 
     private static TestFlow joinAndWaitForWalls(final Site site)

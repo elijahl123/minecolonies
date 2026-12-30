@@ -6,6 +6,7 @@ import com.ldtteam.structurize.api.RotationMirror;
 import com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE;
 import com.ldtteam.structurize.blueprints.v1.Blueprint;
 import com.ldtteam.structurize.storage.StructurePacks;
+import com.ldtteam.structurize.util.BlockInfo;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -33,13 +34,16 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import static com.minecolonies.api.util.constant.NbtTagConstants.TAG_ROTATION_MIRROR;
 import static com.ldtteam.structurize.blockentities.interfaces.IBlueprintDataProviderBE.TAG_BLUEPRINTDATA;
@@ -75,6 +79,7 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     private static final String TAG_IS_REQUESTED        = "requested";
     private static final String TAG_BB = "bb";
     private static final String TAG_HELPERS             = "helpers";
+    private static final String TAG_CLEARED_SLICES      = "clearedslices";
 
     /**
      * Bimap of workOrder from string to class.
@@ -118,9 +123,29 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     private final List<BlockPos> helpers = new ArrayList<>();
 
     /**
-     * Citizens that finished their part of the current stage. Not saved: after a load they check their part again.
+     * The number of blocks a builder gets done, roughly, while one who takes over some of its work lists and fetches the materials.
      */
-    private final Set<Integer> stageDone = new HashSet<>();
+    private static final int WORK_DURING_TAKE_OVER = 50;
+
+    /**
+     * The least number of blocks that a builder without work takes over from another one.
+     */
+    private static final int MIN_WORK_TO_TAKE_OVER = 8;
+
+    /**
+     * The number of stages each citizen has finished for its part. Not saved: after a load they check their part again.
+     */
+    private final Map<Integer, Integer> stagesDone = new HashMap<>();
+
+    /**
+     * The slices of the structure where the site is cleared already, while others may still be at it.
+     */
+    private final Set<Integer> clearedSlices = new TreeSet<>();
+
+    /**
+     * Citizens who lost some work to another one and don't know yet.
+     */
+    private final Set<Integer> reducedParts = new HashSet<>();
 
     /**
      * The citizens working on this order, the one that leads first. Not saved, see {@link #updateWorkers(IColony)}.
@@ -485,7 +510,8 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         changed = true;
         splitVersion++;
         split = null;
-        stageDone.clear();
+        stagesDone.clear();
+        reducedParts.clear();
     }
 
     @Override
@@ -555,21 +581,81 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
     }
 
     @Override
-    public final void setStageDone(final int citizenId)
+    public final void setStagesDone(final int citizenId, final int stages)
     {
-        stageDone.add(citizenId);
+        stagesDone.put(citizenId, stages);
     }
 
     @Override
-    public final boolean isStageDone(final int citizenId)
+    public final int getStagesDone(final int citizenId, final int fallback)
     {
-        return stageDone.contains(citizenId);
+        return stagesDone.getOrDefault(citizenId, fallback);
     }
 
     @Override
-    public final boolean isStageDoneByAll()
+    public final void setPartCleared(final int citizenId)
     {
-        return stageDone.containsAll(workers);
+        if (blueprint == null)
+        {
+            return;
+        }
+        for (final BlockInfo info : blueprint.getBlockInfoAsList())
+        {
+            if (getWorkerFor(info.getPos()) == citizenId)
+            {
+                clearedSlices.add(SharedBuildSplit.slice(blueprint, info.getPos()));
+            }
+        }
+        changed = true;
+    }
+
+    @Override
+    public final boolean isPartCleared(@NotNull final BlockPos localPos)
+    {
+        return !clearedSlices.isEmpty() && blueprint != null && clearedSlices.contains(SharedBuildSplit.slice(blueprint, localPos));
+    }
+
+    @Override
+    public final int takeOverWork(final int citizenId, @NotNull final Predicate<BlockPos> unfinished)
+    {
+        final int to = workers.indexOf(citizenId);
+        if (to < 0 || !isSplit() || blueprint == null || split == null || !split.isFor(blueprint))
+        {
+            return 0;
+        }
+
+        final long[] bySlice = new long[split.size()];
+        final long[] byWorker = new long[workers.size()];
+        for (final BlockInfo info : blueprint.getBlockInfoAsList())
+        {
+            final int part = split.getPart(info.getPos());
+            if (part != to && unfinished.test(info.getPos()))
+            {
+                bySlice[SharedBuildSplit.slice(blueprint, info.getPos())]++;
+                byWorker[part]++;
+            }
+        }
+
+        int from = to;
+        for (int i = 0; i < byWorker.length; i++)
+        {
+            if (byWorker[i] > byWorker[from])
+            {
+                from = i;
+            }
+        }
+        if (from == to || !split.moveWork(from, to, bySlice, WORK_DURING_TAKE_OVER, MIN_WORK_TO_TAKE_OVER))
+        {
+            return 0;
+        }
+        reducedParts.add(workers.get(from));
+        return workers.get(from);
+    }
+
+    @Override
+    public final boolean pollPartReduced(final int citizenId)
+    {
+        return reducedParts.remove(citizenId);
     }
 
     @Override
@@ -835,6 +921,11 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             helpers.add(BlockPos.of(helper));
         }
+        clearedSlices.clear();
+        for (final int slice : compound.getIntArray(TAG_CLEARED_SLICES).orElse(new int[0]))
+        {
+            clearedSlices.add(slice);
+        }
         packName = compound.getStringOr(TAG_STRUCTURE_PACK, "");
         path = compound.getStringOr(TAG_STRUCTURE_PATH, "");
         translationKey = compound.getStringOr(TAG_TRANSLATION_KEY, "");
@@ -875,6 +966,10 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         if (!helpers.isEmpty())
         {
             compound.putLongArray(TAG_HELPERS, helpers.stream().mapToLong(BlockPos::asLong).toArray());
+        }
+        if (!clearedSlices.isEmpty())
+        {
+            compound.putIntArray(TAG_CLEARED_SLICES, clearedSlices.stream().mapToInt(Integer::intValue).toArray());
         }
         compound.putString(TAG_STRUCTURE_PACK, packName);
         compound.putString(TAG_STRUCTURE_PATH, path);
@@ -1083,7 +1178,6 @@ public abstract class AbstractWorkOrder implements IBuilderWorkOrder
         {
             changed = true;
             this.stage = stage;
-            stageDone.clear();
         }
     }
 }

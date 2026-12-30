@@ -300,14 +300,30 @@ public abstract class AbstractEntityAIStructureWithWorkOrder<J extends AbstractJ
         building.setProgressPos(null, null, worker.getCitizenData());
         worker.getCitizenData().setStatusPosition(null);
 
-        resetMaterialList();
-        resetStageProgress();
-        recalculated = false;
-        setMaterialsRequested(workOrder.getWorkOrderType() == WorkOrderType.REMOVE);
+        resetSharedProgress();
+        listMaterialsAgain();
         if (workOrder.getStage() != null)
         {
             structurePlacer.getB().setStage(workOrder.getStage());
         }
+    }
+
+    @Override
+    protected void onPartChanged()
+    {
+        // The requests stay: what is on its way is for our hut, and mostly still needed.
+        splitChanged = true;
+        listMaterialsAgain();
+    }
+
+    /**
+     * Throw the list of materials away and make a new one with the next steps.
+     */
+    private void listMaterialsAgain()
+    {
+        resetMaterialList();
+        recalculated = false;
+        setMaterialsRequested(building.getWorkOrder().getWorkOrderType() == WorkOrderType.REMOVE);
     }
 
     @Override

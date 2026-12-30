@@ -507,6 +507,19 @@ public class BuildingResourcesModule extends AbstractBuildingModule implements I
     }
 
     /**
+     * Go on to a certain stage, for builders who work together. Does nothing if the hut is there already.
+     *
+     * @param stage the number of stages that are done.
+     */
+    public void advanceToStage(final int stage)
+    {
+        while (this.currentStage < stage)
+        {
+            nextStage();
+        }
+    }
+
+    /**
      * Set the total number of stages.
      *
      * @param total the total.

@@ -102,6 +102,25 @@ save and load, cancelling, and the refusals.
 Builders with nothing to do join by themselves (setting *Help Other Builders*, on by default, not in manual mode), and leave for a project of
 their own. Turn the setting off in a test that needs a second builder to stay idle.
 
+The builders used to wait for each other after every stage. Now each one goes on with the next stage of its own strip:
+
+- Blocks next to an unfinished strip that need support, and beds and racks that reach across the border, are left out and placed later.
+- All wait for each other only where water has to be cleared, and before entities like paintings.
+- A builder who is through takes over slices of the one with the most work left, if that is worth the way to fetch the materials.
+- The project's stage is the first one that somebody still works on. Slices that are cleared are remembered with the work order: otherwise a
+  save and load, or another helper, made the builder clear its new walls away (`shared13`).
+
+`waited` in the log is the time all builders together stood at the start of a stage. Before and after, same tests (runs differ by a few percent):
+
+| Test | Ticks before | Ticks after | Waited before | Waited after |
+|---|---|---|---|---|
+| three huts (`shared01`, `shared08`) | 6,715 / 6,745 | 6,090 / 6,125 | 3,314 / 3,365 | 1,870 / 720 |
+| helper with skill 1 (`shared11`) | 10,095 | 9,510 to 10,050 | 2,584 | 279 to 1,061 |
+| two builders in one hut (`two` tests, whole build) | 7,710 / 6,690 | 7,065 / 6,165 | not measured | not measured |
+
+A helper without materials no longer stops the others: the first builder placed 441 of 506 blocks on its own (`shared12`). Known limit: the
+materials the helper had ordered already still come to its hut, also for the part somebody else took over.
+
 Save and load showed an older bug that also hits a single builder: the builder walks next to its work place but the path never finishes,
 and the stuck handler doesn't act within 3 blocks of the goal, so it stood there forever (4 of 25 runs on a loaded machine).
 `EntityAIStructureBuilder.isBlockedCloseToWorkFrom` lets it work from there; 75 of 75 repeats passed afterwards.

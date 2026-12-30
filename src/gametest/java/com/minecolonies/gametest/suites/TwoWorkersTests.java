@@ -162,7 +162,7 @@ public class TwoWorkersTests
             }
             for (final ICitizenData builder : builders)
             {
-                text.append("\n  stage done ").append(order.isStageDone(builder.getId())).append(", progress ").append(hut.getProgress(builder) == null ? "-" :
+                text.append("\n  stages done ").append(order.getStagesDone(builder.getId(), -1)).append(", progress ").append(hut.getProgress(builder) == null ? "-" :
                     hut.getProgress(builder).getA() + " " + hut.getProgress(builder).getB()).append(", ").append(ConstructionSupport.describeBuilder(hut, builder));
             }
             return text.toString();
