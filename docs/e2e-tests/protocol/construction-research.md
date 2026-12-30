@@ -106,6 +106,19 @@ Save and load showed an older bug that also hits a single builder: the builder w
 and the stuck handler doesn't act within 3 blocks of the goal, so it stood there forever (4 of 25 runs on a loaded machine).
 `EntityAIStructureBuilder.isBlockedCloseToWorkFrom` lets it work from there; 75 of 75 repeats passed afterwards.
 
+## Two workers in one hut
+
+Suite `TwoWorkersTests`. Huts with room for one worker hold two at levels 4 and 5, except the mine (one shaft, one work order). Two builders of
+one hut split its project into strips like helpers from other huts do: 7,455 ticks instead of 13,425 for the same building.
+
+`ColonyFixture.withColleagues()` gives every hut in a test a second worker, so the tests of single jobs can be run with two (`two11` to
+`two15`). Running the farming, crafting and citizen suites that way showed what broke with two workers:
+
+- Intermediate products of a crafting chain went into the pockets of the colleague, and the chain hung. The hut's own racks now come first
+  (`AbstractBuilding.getHandlers`), and crafters with colleagues put back what they made after each request.
+- Two healers went to the same patient, and an undertaker without a shovel kept the grave from the one who had it.
+- The builder's material list counted the frame blocks twice, also with a single builder.
+
 ## Creative supply and the colony panel
 
 Suite `CreativeSupplyTests`. With the town hall setting *Creative supply* on and a creative mode player in the level who may manage the

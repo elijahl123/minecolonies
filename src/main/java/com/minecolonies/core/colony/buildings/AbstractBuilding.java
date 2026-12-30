@@ -1180,12 +1180,8 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             return Collections.emptyList();
         }
 
-        final Set<IItemHandler> handlers = new HashSet<>();
-        for (final ICitizenData workerEntity : this.getAllAssignedCitizen())
-        {
-            handlers.add(workerEntity.getInventory());
-        }
-
+        // The hut comes first: what is crafted for a later step has to be where every worker of the hut finds it.
+        final Set<IItemHandler> handlers = new LinkedHashSet<>();
         final BlockEntity entity = colony.getWorld().getBlockEntity(getID());
         if (entity != null)
         {
@@ -1194,6 +1190,11 @@ public abstract class AbstractBuilding extends AbstractBuildingContainer
             {
                 handlers.add(handler);
             }
+        }
+
+        for (final ICitizenData workerEntity : this.getAllAssignedCitizen())
+        {
+            handlers.add(workerEntity.getInventory());
         }
 
         return ImmutableList.copyOf(handlers);

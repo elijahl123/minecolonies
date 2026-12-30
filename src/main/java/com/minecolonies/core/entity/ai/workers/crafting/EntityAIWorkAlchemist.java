@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.crafting;
 
+import com.minecolonies.core.util.WorkShareUtils;
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
@@ -356,7 +357,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
         if (currentRecipeStorage != null && currentRecipeStorage.getIntermediate() == Blocks.BREWING_STAND)
         {
             int count = 0;
-            for (final BlockPos pos : building.getAllBrewingStandPositions())
+            for (final BlockPos pos : getOwnBrewingStands())
             {
                 if (WorldUtil.isBlockLoaded(world, pos))
                 {
@@ -410,7 +411,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
 
         if (currentRecipeStorage != null && currentRecipeStorage.getIntermediate() == Blocks.BREWING_STAND)
         {
-            for (final BlockPos pos : building.getAllBrewingStandPositions())
+            for (final BlockPos pos : getOwnBrewingStands())
             {
                 final BlockEntity entity = world.getBlockEntity(pos);
                 if (entity instanceof BrewingStandBlockEntity)
@@ -439,7 +440,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     {
         int count = 0;
         final Level world = building.getColony().getWorld();
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -468,7 +469,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     {
         final int accelerationTicks = (worker.getCitizenData().getCitizenSkillHandler().getLevel(getModuleForJob().getSecondarySkill()) / 10) * 2;
         final Level world = building.getColony().getWorld();
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -499,7 +500,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             return false;
         }
 
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -536,11 +537,11 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
               && !InventoryUtils.hasItemInProvider(building, Items.BLAZE_POWDER)
               && !building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(Stack.class)))
         {
-            worker.getCitizenData().createRequestAsync(new Stack(new ItemStack(Items.BLAZE_POWDER), BREWING_MIN_FUEL_COUNT * building.getAllBrewingStandPositions().size(), 1));
+            worker.getCitizenData().createRequestAsync(new Stack(new ItemStack(Items.BLAZE_POWDER), BREWING_MIN_FUEL_COUNT * getOwnBrewingStands().size(), 1));
             return getState();
         }
 
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -638,7 +639,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     private int getMaxUsableBrewingStands()
     {
         final int maxSkillBrewingStand = (worker.getCitizenData().getCitizenSkillHandler().getLevel(getModuleForJob().getPrimarySkill()) / 10) + 1;
-        return Math.min(maxSkillBrewingStand, building.getAllBrewingStandPositions().size());
+        return Math.min(maxSkillBrewingStand, getOwnBrewingStands().size());
     }
 
     /**
@@ -654,7 +655,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             return null;
         }
 
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof BrewingStandBlockEntity)
@@ -854,7 +855,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             return getState();
         }
 
-        for (final BlockPos pos : building.getAllBrewingStandPositions())
+        for (final BlockPos pos : getOwnBrewingStands())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
 
@@ -887,7 +888,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
      */
     private IAIState fillUpBrewingStand()
     {
-        if (building.getAllBrewingStandPositions().isEmpty())
+        if (getOwnBrewingStands().isEmpty())
         {
             if (worker.getCitizenData() != null)
             {
@@ -1071,7 +1072,7 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
             return super.craft();
         }
 
-        if (building.getAllBrewingStandPositions().isEmpty())
+        if (getOwnBrewingStands().isEmpty())
         {
             if (worker.getCitizenData() != null)
             {
@@ -1115,5 +1116,15 @@ public class EntityAIWorkAlchemist extends AbstractEntityAICrafting<JobAlchemist
     {
         // Alchemist can always work to either craft or go gather mistletoe, netherwart, etc.
         return true;
+    }
+
+    /**
+     * Get the brewing stands of this worker. Each alchemist of the hut has their own ones, else they would take each other's potions.
+     *
+     * @return the positions.
+     */
+    private List<BlockPos> getOwnBrewingStands()
+    {
+        return WorkShareUtils.ownShare(building.getAllBrewingStandPositions(), worker.getCitizenData());
     }
 }

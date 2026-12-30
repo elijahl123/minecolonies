@@ -1,7 +1,6 @@
 package com.minecolonies.core.colony.buildings.workerbuildings;
 
 import com.ldtteam.blockui.views.BOWindow;
-import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyView;
 import com.minecolonies.api.colony.buildings.modules.settings.ISettingKey;
@@ -13,7 +12,6 @@ import com.minecolonies.api.util.MessageUtils;
 import com.minecolonies.api.util.constant.Constants;
 import com.minecolonies.core.client.gui.huts.WindowHutBuilderModule;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
-import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import com.minecolonies.core.colony.buildings.modules.settings.BoolSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.BuilderModeSetting;
 import com.minecolonies.core.colony.buildings.modules.settings.SettingKey;
@@ -101,6 +99,12 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         keepX.put(itemStack -> ItemStackUtils.hasEquipmentLevel(itemStack, ModEquipmentTypes.shears.get(), TOOL_LEVEL_WOOD_OR_GOLD, getMaxEquipmentLevel()), new Tuple<>(1, true));
     }
 
+    @Override
+    public boolean isBuiltTogether()
+    {
+        return true;
+    }
+
     /**
      * Getter of the schematic name.
      *
@@ -175,8 +179,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
      */
     public void setWorkOrder(int orderId, final ServerPlayer serverPlayer)
     {
-        final ICitizenData citizen = getModule(BuildingModules.BUILDER_WORK).getFirstCitizen();
-        if (citizen == null)
+        if (getBuilders().isEmpty())
         {
             MessageUtils.format(MESSAGE_WARNING_NO_WORKER_ASSIGNED).sendTo(serverPlayer);
             return;
@@ -223,7 +226,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
      */
     public void startHelping(final int orderId, final ServerPlayer serverPlayer)
     {
-        if (getModule(BuildingModules.BUILDER_WORK).getFirstCitizen() == null)
+        if (getBuilders().isEmpty())
         {
             MessageUtils.format(MESSAGE_WARNING_NO_WORKER_ASSIGNED).sendTo(serverPlayer);
             return;
@@ -289,8 +292,7 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
         leftOrder = 0;
         wo.addHelper(getID());
         setWorkOrder(wo);
-        setResourceTotal(0);
-        setProgressPos(null, null);
+        resetProgress();
         getColony().getWorkManager().setDirty(true);
         markDirty();
     }
@@ -322,14 +324,13 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
     }
 
     /**
-     * Whether the hut may help other huts by itself: the setting is on, the player doesn't pick the projects, and the builder is well.
+     * Whether the hut may help other huts by itself: the setting is on, the player doesn't pick the projects, and a builder is well.
      *
      * @return true if so.
      */
     public boolean mayHelpByItself()
     {
-        final ICitizenData citizen = getModule(BuildingModules.BUILDER_WORK).getFirstCitizen();
-        return citizen != null && !citizen.getCitizenDiseaseHandler().isSick() && !getManualMode() && getSetting(HELP_BUILDERS).getValue();
+        return getBuilders().stream().anyMatch(citizen -> !citizen.getCitizenDiseaseHandler().isSick()) && !getManualMode() && getSetting(HELP_BUILDERS).getValue();
     }
 
     /**
@@ -339,8 +340,8 @@ public class BuildingBuilder extends AbstractBuildingStructureBuilder
      */
     public void helpByItself(final List<IServerWorkOrder> orders)
     {
-        // Without its entity (unloaded chunk) the builder can't work, and the others would wait for it.
-        if (hasWorkOrder() || !mayHelpByItself() || getModule(BuildingModules.BUILDER_WORK).getFirstCitizen().getEntity().isEmpty())
+        // Without their entities (unloaded chunk) the builders can't work, and the others would wait for it.
+        if (hasWorkOrder() || !mayHelpByItself() || getBuilders().stream().noneMatch(citizen -> citizen.getEntity().isPresent()))
         {
             return;
         }

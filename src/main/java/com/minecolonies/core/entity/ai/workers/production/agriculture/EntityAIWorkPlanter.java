@@ -120,8 +120,8 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
         }
 
         // Get the next field to work on, if any.
-        final IBuildingExtension lastField = module.getCurrentExtension();
-        final IBuildingExtension fieldToWork = module.getBuildingExtensionToWorkOn();
+        final IBuildingExtension lastField = module.getCurrentExtension(worker.getCitizenData());
+        final IBuildingExtension fieldToWork = module.getBuildingExtensionToWorkOn(worker.getCitizenData());
         if (fieldToWork != null)
         {
             // If we suddenly have to work on a new field, always reset the working position.
@@ -279,7 +279,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     private PlantationField getCurrentField()
     {
         BuildingExtensionsModule fieldsModule = building.getFirstModuleOccurance(BuildingExtensionsModule.class);
-        if (fieldsModule.getCurrentExtension() instanceof PlantationField field)
+        if (fieldsModule.getCurrentExtension(worker.getCitizenData()) instanceof PlantationField field)
         {
             return field;
         }
@@ -289,7 +289,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     private void resetActiveField()
     {
         BuildingExtensionsModule fieldsModule = building.getFirstModuleOccurance(BuildingExtensionsModule.class);
-        fieldsModule.resetCurrentExtension();
+        fieldsModule.resetCurrentExtension(worker.getCitizenData());
         currentFieldActionCount = 0;
     }
 
@@ -473,7 +473,7 @@ public class EntityAIWorkPlanter extends AbstractEntityAICrafting<JobPlanter, Bu
     @Override
     public boolean canGoIdle()
     {
-        if (building.getModule(PLANTATION_FIELDS).getBuildingExtensionToWorkOn() == null)
+        if (building.getModule(PLANTATION_FIELDS).getBuildingExtensionToWorkOn(worker.getCitizenData()) == null)
         {
             return !super.hasWorkToDo();
         }

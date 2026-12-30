@@ -253,8 +253,15 @@ public class WorkManager implements IWorkManager
     public void clearWorkForCitizen(@NotNull final ICitizenData citizen)
     {
         dirty = true;
-        if (citizen.getWorkBuilding() != null)
+        final IBuilding workBuilding = citizen.getWorkBuilding();
+        if (workBuilding != null)
         {
+            if (workBuilding instanceof final AbstractBuildingStructureBuilder hut && hut.getBuilders().stream().anyMatch(other -> other != citizen))
+            {
+                // Another builder of the hut goes on with its work.
+                return;
+            }
+
             for (final IServerWorkOrder workOrder : workOrders.values())
             {
                 if (workOrder.isShared())

@@ -1,5 +1,10 @@
 package com.minecolonies.core.colony.jobs;
 
+import java.util.Set;
+import java.util.HashSet;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
+import com.minecolonies.api.colony.IColony;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
@@ -111,6 +116,31 @@ public class JobLumberjack extends AbstractJobCrafter<EntityAIWorkLumberjack, Jo
     public void setTree(@Nullable final Tree tree)
     {
         this.tree = tree;
+    }
+
+    /**
+     * Get the logs of all trees which other foresters of the colony are cutting, so that no two of them go for the same tree.
+     *
+     * @param colony the colony.
+     * @param entity the forester who is looking for a tree.
+     * @return the positions of the logs.
+     */
+    @NotNull
+    public static Set<BlockPos> getLogsOfOthers(@Nullable final IColony colony, @NotNull final Entity entity)
+    {
+        final Set<BlockPos> logs = new HashSet<>();
+        if (colony != null)
+        {
+            for (final ICitizenData citizen : colony.getCitizenManager().getCitizens())
+            {
+                if (citizen.getJob() instanceof JobLumberjack job && job.getTree() != null && citizen.getEntity().orElse(null) != entity)
+                {
+                    logs.add(job.getTree().getLocation());
+                    logs.addAll(job.getTree().getLogs());
+                }
+            }
+        }
+        return logs;
     }
 
     @NotNull

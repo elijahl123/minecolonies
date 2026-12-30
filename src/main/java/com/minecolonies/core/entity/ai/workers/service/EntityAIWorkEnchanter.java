@@ -1,5 +1,8 @@
 package com.minecolonies.core.entity.ai.workers.service;
 
+import java.util.HashSet;
+import java.util.Set;
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -168,7 +171,7 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
                 return IDLE;
             }
 
-            final BlockPos posToDrainFrom = module.getRandomBuildingToDrainFrom();
+            final BlockPos posToDrainFrom = module.getRandomBuildingToDrainFrom(getBuildingsOfOtherEnchanters());
             if (posToDrainFrom == null)
             {
                 return IDLE;
@@ -483,5 +486,23 @@ public class EntityAIWorkEnchanter extends AbstractEntityAICrafting<JobEnchanter
     protected String getCraftingStatName()
     {
         return ITEMS_ENCHANTED;
+    }
+
+    /**
+     * Get the buildings which the other enchanters of this hut are on their way to.
+     *
+     * @return the positions.
+     */
+    private Set<BlockPos> getBuildingsOfOtherEnchanters()
+    {
+        final Set<BlockPos> taken = new HashSet<>();
+        for (final ICitizenData colleague : WorkShareUtils.getColleagues(worker.getCitizenData()))
+        {
+            if (colleague != worker.getCitizenData() && colleague.getJob() instanceof JobEnchanter other && other.getPosToDrainFrom() != null)
+            {
+                taken.add(other.getPosToDrainFrom());
+            }
+        }
+        return taken;
     }
 }

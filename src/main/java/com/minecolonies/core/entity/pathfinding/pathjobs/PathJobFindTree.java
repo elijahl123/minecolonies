@@ -1,5 +1,7 @@
 package com.minecolonies.core.entity.pathfinding.pathjobs;
 
+import java.util.Set;
+import com.minecolonies.core.colony.jobs.JobLumberjack;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.compatibility.Compatibility;
@@ -39,6 +41,11 @@ public class PathJobFindTree extends AbstractPathJob implements ISearchPathJob
      * The Colony the tree is in.
      */
     private final IColony colony;
+
+    /**
+     * The logs of the trees other foresters of the colony are already cutting.
+     */
+    private final Set<BlockPos> takenLogs;
 
     /**
      * Position we want to search towards
@@ -83,6 +90,7 @@ public class PathJobFindTree extends AbstractPathJob implements ISearchPathJob
         this.leavesToSaplingMapCache = IColonyManager.getInstance().getCompatibilityManager().getLeavesToSaplingMapCopy();
 
         this.colony = colony;
+        this.takenLogs = JobLumberjack.getLogsOfOthers(colony, entity);
         this.searchTowards = home;
         this.dyntreesize = dyntreesize;
     }
@@ -128,6 +136,7 @@ public class PathJobFindTree extends AbstractPathJob implements ISearchPathJob
 
         this.excludedTrees = excludedTrees;
         this.colony = colony;
+        this.takenLogs = JobLumberjack.getLogsOfOthers(colony, entity);
         this.dyntreesize = dyntreesize;
         this.leavesToSaplingMapCache = IColonyManager.getInstance().getCompatibilityManager().getLeavesToSaplingMapCopy();
 
@@ -182,7 +191,7 @@ public class PathJobFindTree extends AbstractPathJob implements ISearchPathJob
 
     private boolean isTree(final BlockPos pos)
     {
-        if (Tree.checkTree(world, pos, excludedTrees, dyntreesize, leavesToSaplingMapCache) && Tree.checkIfInColony(pos, colony, world, restrictionBox != null))
+        if (!takenLogs.contains(pos) && Tree.checkTree(world, pos, excludedTrees, dyntreesize, leavesToSaplingMapCache) && Tree.checkIfInColony(pos, colony, world, restrictionBox != null))
         {
             getResult().treeLocation = pos.immutable();
             return true;

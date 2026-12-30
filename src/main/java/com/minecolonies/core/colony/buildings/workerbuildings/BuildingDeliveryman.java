@@ -51,14 +51,13 @@ public class BuildingDeliveryman extends AbstractBuilding implements IBuildingDe
     @Override
     public boolean canEat(final ItemStack stack)
     {
-        final ICitizenData citizenData = getModule(COURIER_WORK).getFirstCitizen();
-        if (citizenData != null)
+        for (final ICitizenData citizenData : getModule(COURIER_WORK).getAssignedCitizen())
         {
             final JobDeliveryman job = (JobDeliveryman) citizenData.getJob();
             final IRequest<? extends IRequestable> currentTask = job.getCurrentTask();
             if (currentTask == null)
             {
-                return super.canEat(stack);
+                continue;
             }
             final IRequestable request = currentTask.getRequest();
             if (request instanceof Delivery && ItemStack.isSameItem(((Delivery) request).getStack(), stack))

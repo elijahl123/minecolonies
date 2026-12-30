@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.production.agriculture;
 
+import com.minecolonies.core.util.WorkShareUtils;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.colony.requestsystem.requestable.StackList;
@@ -313,7 +314,7 @@ public class EntityAIWorkBeekeeper extends AbstractEntityAIInteract<JobBeekeeper
      */
     private BlockPos getHiveToHarvest()
     {
-        for (final BlockPos pos : building.getHives())
+        for (final BlockPos pos : WorkShareUtils.ownShareFirst(building.getHives(), worker.getCitizenData()))
         {
             final BlockState blockState = world.getBlockState(pos);
             if (blockState.is(BlockTags.BEEHIVES))

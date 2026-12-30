@@ -221,7 +221,7 @@ public class BuildingNetherWorker extends AbstractBuilding
             //Make sure we're incrementing if day/night cycle isn't running. 
             this.currentPeriodDay++;
         }
-        return this.currentTrips < getMaxPerPeriod();
+        return this.currentTrips < getMaxPerPeriod() * Math.max(1, getAllAssignedCitizen().size());
     }
 
     /**

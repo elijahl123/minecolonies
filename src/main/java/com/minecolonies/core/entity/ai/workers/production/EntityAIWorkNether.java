@@ -98,6 +98,12 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
         .collect(Collectors.toList());
 
     /**
+     * The log of the worker's current expedition.
+     */
+    @Nullable
+    private ExpeditionLog expeditionLog;
+
+    /**
      * List of items that are required by the guard based on building level and guard level.  This array holds a pointer to the building level and then pointer to GuardGear
      */
     public final List<List<GuardGear>> itemsNeeded = new ArrayList<>();
@@ -336,7 +342,11 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
             return IDLE;
         }
 
-        final ExpeditionLog expeditionLog = building.getFirstModuleOccurance(ExpeditionLogModule.class).getLog();
+        if (expeditionLog == null)
+        {
+            expeditionLog = new ExpeditionLog();
+        }
+        building.getFirstModuleOccurance(ExpeditionLogModule.class).setLog(expeditionLog);
         expeditionLog.reset();
         expeditionLog.setStatus(ExpeditionLog.Status.STARTING);
         expeditionLog.setCitizen(worker);
@@ -382,7 +392,11 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
      */
     protected IAIState stayInNether()
     {
-        final ExpeditionLog expeditionLog = building.getFirstModuleOccurance(ExpeditionLogModule.class).getLog();
+        if (expeditionLog == null)
+        {
+            // The game was restarted while they were away.
+            expeditionLog = building.getFirstModuleOccurance(ExpeditionLogModule.class).getLog();
+        }
 
         //This is the adventure loop. 
         if (!job.getCraftedResults().isEmpty())
@@ -646,6 +660,7 @@ public class EntityAIWorkNether extends AbstractEntityAICrafting<JobNetherWorker
         worker.setInvisible(false);
         job.setInNether(false);
 
+        expeditionLog = null;
         currentRecipeStorage = null;
         StatsUtil.trackStat(building, TRIPS_COMPLETED, 1);
 

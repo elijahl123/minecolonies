@@ -17,12 +17,23 @@ public class ExpeditionLogModule extends AbstractBuildingModule implements IPers
 {
     private static final String TAG_LOG = "expedition";
 
-    @NotNull private final ExpeditionLog log = new ExpeditionLog();
+    @NotNull private ExpeditionLog log = new ExpeditionLog();
     @Nullable private final Identifier research;
 
     public ExpeditionLogModule(@Nullable Identifier research)
     {
         this.research = research;
+    }
+
+    /**
+     * Show the log of another expedition from now on. Two workers can be away at the same time, the hut shows the one who left last.
+     *
+     * @param log the log of the new expedition.
+     */
+    public void setLog(@NotNull final ExpeditionLog log)
+    {
+        this.log = log;
+        markDirty();
     }
 
     @NotNull

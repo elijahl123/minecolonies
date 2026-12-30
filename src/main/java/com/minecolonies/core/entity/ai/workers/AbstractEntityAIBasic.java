@@ -161,7 +161,7 @@ public abstract class AbstractEntityAIBasic<J extends AbstractJob<?, J>, B exten
     /**
      * Already kept items during the dumping cycle.
      */
-    private final List<ItemStorage> alreadyKept = new ArrayList<>();
+    protected final List<ItemStorage> alreadyKept = new ArrayList<>();
 
     /**
      * Counter to count pickup attempts.
@@ -1220,6 +1220,18 @@ public abstract class AbstractEntityAIBasic<J extends AbstractJob<?, J>, B exten
     }
 
     /**
+     * Get how much of a stack in the inventory isn't needed for work.
+     *
+     * @param buildingWorker the building of the worker.
+     * @param stack          the stack.
+     * @return the amount to dump.
+     */
+    protected int getAmountToDump(final IBuilding buildingWorker, final ItemStack stack)
+    {
+        return buildingWorker.buildingRequiresCertainAmountOfItem(stack, alreadyKept, true, job.getJobRegistryEntry());
+    }
+
+    /**
      * Dumps one inventory slot into the building chest.
      *
      * @return true if is has to dump more.
@@ -1266,7 +1278,7 @@ public abstract class AbstractEntityAIBasic<J extends AbstractJob<?, J>, B exten
 
         if (buildingWorker != null && !ItemStackUtils.isEmpty(stackToDump))
         {
-            final int amount = dumpAnyway ? stackToDump.getCount() : buildingWorker.buildingRequiresCertainAmountOfItem(stackToDump, alreadyKept, true, job.getJobRegistryEntry());
+            final int amount = dumpAnyway ? stackToDump.getCount() : getAmountToDump(buildingWorker, stackToDump);
             if (amount > 0)
             {
                 final ItemStack activeStack = getInventory().extractItem(slotAt, amount, false);

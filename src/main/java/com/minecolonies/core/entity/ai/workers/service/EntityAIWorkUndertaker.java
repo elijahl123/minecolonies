@@ -21,6 +21,7 @@ import com.minecolonies.core.entity.ai.workers.AbstractEntityAIInteract;
 import com.minecolonies.core.entity.pathfinding.navigation.EntityNavigationUtils;
 import com.minecolonies.core.network.messages.client.VanillaParticleMessage;
 import com.minecolonies.core.tileentities.TileEntityGrave;
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.core.util.AdvancementUtils;
 import com.minecolonies.core.util.citizenutils.CitizenItemUtils;
 import net.minecraft.core.BlockPos;
@@ -117,13 +118,22 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
         final GraveyardManagementModule module = building.getModule(GraveyardManagementModule.class);
 
         // If we had a pending burial to oversee that was interrupted by a sleep cycle or break, resume it the next time we start working.
-        if (module !=null && module.getLastGraveData() != null)
+        if (module !=null && module.getLastGraveData(worker.getCitizenData()) != null)
         {
             worker.getCitizenData().setJobStatus(JobStatus.WORKING);
             return BURY_CITIZEN;
         }
 
-        @Nullable final BlockPos currentGrave = building.getGraveToWorkOn();
+        if (WorkShareUtils.getColleagues(worker.getCitizenData()).size() > 1
+              && !building.getColony().getGraveManager().getGraves().isEmpty()
+              && checkForToolOrWeapon(ModEquipmentTypes.shovel.get()))
+        {
+            // The grave would decay while we wait for a shovel: leave it to somebody who has one.
+            building.releaseGrave(worker.getCitizenData());
+            return getState();
+        }
+
+        @Nullable final BlockPos currentGrave = building.getGraveToWorkOn(worker.getCitizenData());
         if (currentGrave != null)
         {
             if (!walkToBuilding())
@@ -137,7 +147,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
                 worker.getCitizenData().setJobStatus(JobStatus.WORKING);
                 return EMPTY_GRAVE;
             }
-            building.ClearCurrentGrave();
+            building.clearCurrentGrave(worker.getCitizenData());
         }
         worker.getCitizenData().setJobStatus(JobStatus.IDLE);
         return WANDER;
@@ -176,7 +186,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
     {
         @Nullable final BuildingGraveyard buildingGraveyard = building;
 
-        if (buildingGraveyard == null || checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || buildingGraveyard.getGraveToWorkOn() == null)
+        if (buildingGraveyard == null || checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || buildingGraveyard.getGraveToWorkOn(worker.getCitizenData()) == null)
         {
             return IDLE;
         }
@@ -185,7 +195,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
         worker.setSprinting(worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(UNDERTAKER_RUN) > 0);
         unequip();
 
-        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn();
+        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn(worker.getCitizenData());
 
         if (gravePos == null)
         {
@@ -238,7 +248,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
     {
         @Nullable final BuildingGraveyard buildingGraveyard = building;
 
-        if (checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || buildingGraveyard.getGraveToWorkOn() == null)
+        if (checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || buildingGraveyard.getGraveToWorkOn(worker.getCitizenData()) == null)
         {
             return IDLE;
         }
@@ -246,7 +256,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
         worker.getCitizenData().setVisibleStatus(DIGGING_ICON);
         worker.setSprinting(worker.getCitizenColonyHandler().getColonyOrRegister().getResearchManager().getResearchEffects().getEffectStrength(UNDERTAKER_RUN) > 0);
 
-        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn();
+        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn(worker.getCitizenData());
 
         if (gravePos == null)
         {
@@ -296,8 +306,8 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
             if (mineBlock(position))
             {
                 worker.decreaseSaturationForContinuousAction();
-                building.ClearCurrentGrave();
-                building.getFirstModuleOccurance(GraveyardManagementModule.class).setLastGraveData(graveData);
+                building.clearCurrentGrave(worker.getCitizenData());
+                building.getFirstModuleOccurance(GraveyardManagementModule.class).setLastGraveData(worker.getCitizenData(), graveData);
                 return true;
             }
         }
@@ -315,14 +325,14 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
         @Nullable final BuildingGraveyard buildingGraveyard = building;
 
         if (checkForToolOrWeapon(ModEquipmentTypes.shovel.get())
-              || buildingGraveyard.getGraveToWorkOn() == null)
+              || buildingGraveyard.getGraveToWorkOn(worker.getCitizenData()) == null)
         {
             return IDLE;
         }
 
         unequip();
 
-        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn();
+        @Nullable final BlockPos gravePos = buildingGraveyard.getGraveToWorkOn(worker.getCitizenData());
 
         if (gravePos == null)
         {
@@ -371,7 +381,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
                 worker.getCitizenColonyHandler().getColony().getCitizenManager().updateCitizenMourn(citizenData, false);
                 AdvancementUtils.TriggerAdvancementPlayersForColony(worker.getCitizenColonyHandler().getColony(),
                   playerMP -> AdvancementTriggers.CITIZEN_RESURRECT.get().trigger(playerMP));
-                buildingGraveyard.getFirstModuleOccurance(GraveyardManagementModule.class).setLastGraveData(null);
+                buildingGraveyard.getFirstModuleOccurance(GraveyardManagementModule.class).setLastGraveData(worker.getCitizenData(), null);
                 world.setBlockAndUpdate(gravePos, Blocks.AIR.defaultBlockState());
                 return INVENTORY_FULL;
             }
@@ -444,7 +454,7 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
         @Nullable final BuildingGraveyard buildingGraveyard = building;
         final GraveyardManagementModule module = buildingGraveyard.getModule(GraveyardManagementModule.class);
 
-        if (checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || module.getLastGraveData() == null)
+        if (checkForToolOrWeapon(ModEquipmentTypes.shovel.get()) || module.getLastGraveData(worker.getCitizenData()) == null)
         {
             return IDLE;
         }
@@ -457,13 +467,13 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
 
         if (burialPos == null || burialPos.getA() == null)
         {
-            final String citizenName = module.getLastGraveData().getCitizenName();
+            final String citizenName = module.getLastGraveData(worker.getCitizenData()).getCitizenName();
 
             // couldn't find a place to dig a grave
             MessageUtils.forCitizen(worker, Component.translatable(MESSAGE_INFO_CITIZEN_UNDERTAKER_GRAVEYARD_NO_SPACE, citizenName))
               .sendTo(worker.getCitizenColonyHandler().getColonyOrRegister().getMessagePlayerEntities());
 
-            module.setLastGraveData(null);
+            module.setLastGraveData(worker.getCitizenData(), null);
             burialPos = null;
 
             return INVENTORY_FULL;
@@ -490,10 +500,10 @@ public class EntityAIWorkUndertaker extends AbstractEntityAIInteract<JobUndertak
             return getState();
         }
 
-        //Disabled until Mourning AI update: worker.getCitizenColonyHandler().getColony().setNeedToMourn(false, buildingGraveyard.getLastGraveData().getCitizenName());
+        //Disabled until Mourning AI update: worker.getCitizenColonyHandler().getColony().setNeedToMourn(false, buildingGraveyard.getLastGraveData(worker.getCitizenData()).getCitizenName());
         AdvancementUtils.TriggerAdvancementPlayersForColony(worker.getCitizenColonyHandler().getColony(), playerMP -> AdvancementTriggers.CITIZEN_BURY.get().trigger(playerMP));
 
-        module.setLastGraveData(null);
+        module.setLastGraveData(worker.getCitizenData(), null);
         burialPos = null;
         shouldDumpInventory = true;
 

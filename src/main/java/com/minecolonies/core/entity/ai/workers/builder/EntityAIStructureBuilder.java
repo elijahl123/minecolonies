@@ -113,7 +113,7 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
     {
         if (!building.hasWorkOrder())
         {
-            building.setProgressPos(null, BuildingProgressStage.CLEAR);
+            building.setProgressPos(null, BuildingProgressStage.CLEAR, worker.getCitizenData());
             worker.getCitizenData().setStatusPosition(null);
             return false;
         }
@@ -123,7 +123,7 @@ public class EntityAIStructureBuilder extends AbstractEntityAIStructureWithWorkO
         if (wo == null)
         {
             building.setWorkOrder(null);
-            building.setProgressPos(null, null);
+            building.setProgressPos(null, null, worker.getCitizenData());
             worker.getCitizenData().setStatusPosition(null);
             return false;
         }

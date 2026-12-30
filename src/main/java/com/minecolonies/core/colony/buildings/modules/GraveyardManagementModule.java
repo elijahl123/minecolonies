@@ -1,5 +1,8 @@
 package com.minecolonies.core.colony.buildings.modules;
 
+import java.util.HashMap;
+import java.util.Map;
+import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.blocks.AbstractBlockMinecoloniesNamedGrave;
 import com.minecolonies.api.blocks.ModBlocks;
@@ -51,6 +54,8 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
      * NBTTag to store grave data about the most recent grave.
      */
     private static final String TAG_GRAVE_DATA = "gravedata";
+    private static final String TAG_GRAVE_DATA_LIST = "gravedatalist";
+    private static final String TAG_UNDERTAKER = "undertaker";
 
     /**
      * NBT tag for the list of visible graves.
@@ -80,8 +85,7 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
     /**
      * The data of the last grave dug by the undertaker.
      */
-    @Nullable
-    private GraveData lastGraveData;
+    private final Map<Integer, GraveData> lastGraveData = new HashMap<>();
 
     @Override
     public void deserializeNBT(@NotNull final HolderLookup.Provider provider, final CompoundTag compound)
@@ -97,12 +101,22 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
             }
         }
 
+        lastGraveData.clear();
         if (compound.contains(TAG_GRAVE_DATA))
         {
-            lastGraveData = new GraveData();
-            lastGraveData.read(compound.getCompoundOrEmpty(TAG_GRAVE_DATA));
+            // A save from before a graveyard could have several undertakers, 0 is no citizen's id.
+            final GraveData graveData = new GraveData();
+            graveData.read(compound.getCompoundOrEmpty(TAG_GRAVE_DATA));
+            lastGraveData.put(0, graveData);
         }
-        else lastGraveData = null;
+        final ListTag graveDataTag = compound.getListOrEmpty(TAG_GRAVE_DATA_LIST);
+        for (int i = 0; i < graveDataTag.size(); i++)
+        {
+            final CompoundTag tag = graveDataTag.getCompoundOrEmpty(i);
+            final GraveData graveData = new GraveData();
+            graveData.read(tag.getCompoundOrEmpty(TAG_GRAVE_DATA));
+            lastGraveData.put(tag.getIntOr(TAG_UNDERTAKER, 0), graveData);
+        }
 
         gravePositions.clear();
         if (compound.contains(TAG_VISUAL_GRAVES))
@@ -121,10 +135,15 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
         }
         compound.put(TAG_RIP_CITIZEN_LIST, ripCitizen);
 
-        if(lastGraveData != null)
+        final ListTag graveDataTag = new ListTag();
+        for (final Map.Entry<Integer, GraveData> entry : lastGraveData.entrySet())
         {
-            compound.put(TAG_GRAVE_DATA, lastGraveData.write());
+            final CompoundTag tag = new CompoundTag();
+            tag.putInt(TAG_UNDERTAKER, entry.getKey());
+            tag.put(TAG_GRAVE_DATA, entry.getValue().write());
+            graveDataTag.add(tag);
         }
+        compound.put(TAG_GRAVE_DATA_LIST, graveDataTag);
 
         writeGravePositions(compound);
     }
@@ -276,9 +295,16 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
      * Setter for the last grave data.
      * @param graveData the last grave the worker has dug.
      */
-    public void setLastGraveData(final GraveData graveData)
+    public void setLastGraveData(@NotNull final ICitizenData undertaker, @Nullable final GraveData graveData)
     {
-        this.lastGraveData = graveData;
+        if (graveData == null)
+        {
+            lastGraveData.remove(undertaker.getId());
+        }
+        else
+        {
+            lastGraveData.put(undertaker.getId(), graveData);
+        }
         markDirty();
     }
 
@@ -286,9 +312,22 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
      * Get for the last grave.
      * @return the last grave the worker has dug.
      */
-    public GraveData getLastGraveData()
+    @Nullable
+    public GraveData getLastGraveData(@NotNull final ICitizenData undertaker)
     {
-        return this.lastGraveData;
+        if (!lastGraveData.containsKey(undertaker.getId()))
+        {
+            // Somebody who isn't an undertaker here anymore may have left a citizen unburied.
+            for (final int owner : lastGraveData.keySet())
+            {
+                if (building.getAllAssignedCitizen().stream().noneMatch(citizen -> citizen.getId() == owner))
+                {
+                    lastGraveData.put(undertaker.getId(), lastGraveData.remove(owner));
+                    break;
+                }
+            }
+        }
+        return lastGraveData.get(undertaker.getId());
     }
 
     /**
@@ -317,6 +356,7 @@ public class GraveyardManagementModule extends AbstractBuildingModule implements
      */
     public boolean buryCitizenHere(final Tuple<BlockPos, Direction> positionAndDirection, final AbstractEntityCitizen worker)
     {
+        final GraveData lastGraveData = getLastGraveData(worker.getCitizenData());
         if(lastGraveData != null && !restingCitizen.contains(lastGraveData.getCitizenName()))
         {
             final IColony colony = building.getColony();

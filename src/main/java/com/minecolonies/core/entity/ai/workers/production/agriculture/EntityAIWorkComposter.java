@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.production.agriculture;
 
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.api.colony.requestsystem.requestable.StackList;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.entity.ai.statemachine.AIEventTarget;
@@ -212,7 +213,7 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
 
         final BuildingComposter building = this.building;
 
-        for (final BlockPos barrel : building.getBarrels())
+        for (final BlockPos barrel : WorkShareUtils.ownShareFirst(building.getBarrels(), worker.getCitizenData()))
         {
             final BlockEntity te = world.getBlockEntity(barrel);
             if (te instanceof TileEntityBarrel)
@@ -228,7 +229,7 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
             }
         }
 
-        for (final BlockPos barrel : building.getBarrels())
+        for (final BlockPos barrel : WorkShareUtils.ownShareFirst(building.getBarrels(), worker.getCitizenData()))
         {
             final BlockEntity te = world.getBlockEntity(barrel);
             if (te instanceof TileEntityBarrel && !((TileEntityBarrel) te).checkIfWorking())
@@ -272,10 +273,9 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
             return getState();
         }
 
-        if (world.getBlockEntity(currentTarget) instanceof TileEntityBarrel)
+        // Another composter of the hut may have filled it in the meantime.
+        if (world.getBlockEntity(currentTarget) instanceof TileEntityBarrel barrel && !barrel.checkIfWorking() && !barrel.isDone())
         {
-            final TileEntityBarrel barrel = (TileEntityBarrel) world.getBlockEntity(currentTarget);
-
             CitizenItemUtils.hitBlockWithToolInHand(worker, currentTarget);
 
             String compostingItem =  worker.getItemInHand(InteractionHand.MAIN_HAND).getItem().getDescriptionId();
@@ -306,11 +306,11 @@ public class EntityAIWorkComposter extends AbstractEntityAIInteract<JobComposter
             return getState();
         }
 
-        if (world.getBlockEntity(currentTarget) instanceof TileEntityBarrel)
+        // Another composter of the hut may have emptied it in the meantime.
+        if (world.getBlockEntity(currentTarget) instanceof TileEntityBarrel te && te.isDone())
         {
             CitizenItemUtils.hitBlockWithToolInHand(worker, currentTarget);
 
-            final TileEntityBarrel te = (TileEntityBarrel) world.getBlockEntity(currentTarget);
             final ItemStack compost = te.retrieveCompost(getLootMultiplier(worker.getRandom()));
 
             if (building.getSetting(BuildingComposter.PRODUCE_DIRT).getValue())

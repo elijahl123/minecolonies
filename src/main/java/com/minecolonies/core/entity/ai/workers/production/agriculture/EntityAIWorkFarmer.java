@@ -248,7 +248,7 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
             return IDLE;
         }
 
-        final IBuildingExtension fieldToWork = module.getBuildingExtensionToWorkOn();
+        final IBuildingExtension fieldToWork = module.getBuildingExtensionToWorkOn(worker.getCitizenData());
         if (fieldToWork instanceof FarmField farmField)
         {
             if (checkForToolOrWeapon(ModEquipmentTypes.hoe.get()))
@@ -275,7 +275,7 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
             {
                 skippedState = 0;
                 didWork = true;
-                module.resetCurrentExtension();
+                module.resetCurrentExtension(worker.getCitizenData());
             }
             return IDLE;
         }
@@ -313,9 +313,9 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
         BlockPos position;
         // E2E-FRM-01-2: a pass that was interrupted (leisure, eating, a new day, ...) resumes at the cell it hadn't worked yet. Before, the
         // loop below advanced first, so the farmer skipped that cell until the field's next cycle.
-        if (building.getWorkingOffset() != null)
+        if (progress().getWorkingOffset() != null)
         {
-            position = farmField.getPosition().below().south(building.getWorkingOffset().getZ()).east(building.getWorkingOffset().getX());
+            position = farmField.getPosition().below().south(progress().getWorkingOffset().getZ()).east(progress().getWorkingOffset().getX());
             if (predicate.test(position))
             {
                 return true;
@@ -323,13 +323,13 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
         }
         do
         {
-            building.setWorkingOffset(nextValidCell(farmField));
-            if (building.getWorkingOffset() == null)
+            progress().setWorkingOffset(nextValidCell(farmField));
+            if (progress().getWorkingOffset() == null)
             {
                 return false;
             }
 
-            position = farmField.getPosition().below().south(building.getWorkingOffset().getZ()).east(building.getWorkingOffset().getX());
+            position = farmField.getPosition().below().south(progress().getWorkingOffset().getZ()).east(progress().getWorkingOffset().getX());
         }
         while (!predicate.test(position));
 
@@ -475,19 +475,19 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
         int ring, ringCell, x, z;
         Direction facing;
 
-        if (building.getWorkingOffset() == null)
+        if (progress().getWorkingOffset() == null)
         {
-            building.setCell(-1);
+            progress().setCell(-1);
         }
 
         do
         {
-            if (building.setCell(building.getCell() + 1) == getLargestCell(farmField))
+            if (progress().setCell(progress().getCell() + 1) == getLargestCell(farmField))
             {
                 return null;
             }
-            ring = Math.max(1, (int) Math.floor((Math.sqrt(building.getCell() + 1D) + 1) / 2.0));
-            ringCell = building.getCell() - (int) (4 * Math.pow(ring - 1D, 2) + 4 * (ring - 1));
+            ring = Math.max(1, (int) Math.floor((Math.sqrt(progress().getCell() + 1D) + 1) / 2.0));
+            ringCell = progress().getCell() - (int) (4 * Math.pow(ring - 1D, 2) + 4 * (ring - 1));
             facing = Direction.from2DDataValue(Math.floorDiv(ringCell, 2 * ring));
 
 
@@ -525,14 +525,14 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
     private IAIState workAtField()
     {
         final BuildingExtensionsModule module = building.getFirstModuleOccurance(BuildingExtensionsModule.class);
-        final IBuildingExtension field = module.getCurrentExtension();
+        final IBuildingExtension field = module.getCurrentExtension(worker.getCitizenData());
 
         worker.getCitizenData().setVisibleStatus(FARMING_ICON);
         if (field instanceof FarmField farmField)
         {
-            if (building.getWorkingOffset() != null)
+            if (progress().getWorkingOffset() != null)
             {
-                final BlockPos position = farmField.getPosition().below().south(building.getWorkingOffset().getZ()).east(building.getWorkingOffset().getX());
+                final BlockPos position = farmField.getPosition().below().south(progress().getWorkingOffset().getZ()).east(progress().getWorkingOffset().getX());
 
                 // Still moving to the block
                 if (!walkToSafePos(position.above()))
@@ -569,23 +569,23 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
                         return PREPARING;
                     }
                 }
-                building.setPrevPos(position);
+                progress().setPrevPos(position);
                 setDelay(getLevelDelay());
             }
 
-            building.setWorkingOffset(nextValidCell(farmField));
-            if (building.getWorkingOffset() == null)
+            progress().setWorkingOffset(nextValidCell(farmField));
+            if (progress().getWorkingOffset() == null)
             {
                 shouldDumpInventory = true;
                 farmField.nextState();
                 module.markDirty();
                 if (didWork || ++skippedState >= 4)
                 {
-                    module.resetCurrentExtension();
+                    module.resetCurrentExtension(worker.getCitizenData());
                     skippedState = 0;
                 }
                 didWork = false;
-                building.setPrevPos(null);
+                progress().setPrevPos(null);
                 return IDLE;
             }
         }
@@ -768,7 +768,7 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
             && blockItem.getBlock().defaultBlockState().canSurvive(worker.level(), position.above()))
         {
             @NotNull final Item seed = item.getItem();
-            if ((seed == Items.MELON_SEEDS || seed == Items.PUMPKIN_SEEDS) && building.getPrevPos() != null && !world.isEmptyBlock(building.getPrevPos().above()))
+            if ((seed == Items.MELON_SEEDS || seed == Items.PUMPKIN_SEEDS) && progress().getPrevPos() != null && !world.isEmptyBlock(progress().getPrevPos().above()))
             {
                 return true;
             }
@@ -919,11 +919,21 @@ public class EntityAIWorkFarmer extends AbstractEntityAICrafting<JobFarmer, Buil
     @Override
     public boolean canGoIdle()
     {
-        if (building.getModule(FARMER_FIELDS).getBuildingExtensionToWorkOn() == null)
+        if (building.getModule(FARMER_FIELDS).getBuildingExtensionToWorkOn(worker.getCitizenData()) == null)
         {
             return !super.hasWorkToDo();
         }
 
         return false;
+    }
+
+    /**
+     * How far this farmer is on their field.
+     *
+     * @return the progress.
+     */
+    private BuildingFarmer.FieldProgress progress()
+    {
+        return building.getFieldProgress(worker.getCitizenData());
     }
 }

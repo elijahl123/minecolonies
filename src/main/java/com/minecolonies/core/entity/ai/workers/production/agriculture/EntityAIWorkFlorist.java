@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.production.agriculture;
 
+import com.minecolonies.core.util.WorkShareUtils;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
 import com.minecolonies.api.entity.ai.statemachine.AITarget;
 import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
@@ -225,7 +226,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
         }
 
         final BlockEntity entity = world.getBlockEntity(compostPosition);
-        if (entity instanceof TileEntityCompostedDirt)
+        if (entity instanceof TileEntityCompostedDirt dirt && !dirt.isComposted())
         {
             @Nullable final ItemStack stack = building.getFlowerToGrow();
             if (stack != null)
@@ -346,7 +347,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
     @Nullable
     private BlockPos areThereFlowersToGather()
     {
-        for (final BlockPos pos : building.getPlantGround())
+        for (final BlockPos pos : WorkShareUtils.ownShareFirst(building.getPlantGround(), worker.getCitizenData()))
         {
             if (!world.isEmptyBlock(pos.above()))
             {
@@ -363,7 +364,7 @@ public class EntityAIWorkFlorist extends AbstractEntityAIInteract<JobFlorist, Bu
      */
     private BlockPos getFirstNotCompostedLand()
     {
-        for (final BlockPos pos : building.getPlantGround())
+        for (final BlockPos pos : WorkShareUtils.ownShareFirst(building.getPlantGround(), worker.getCitizenData()))
         {
             if (WorldUtil.isEntityBlockLoaded(world, pos))
             {

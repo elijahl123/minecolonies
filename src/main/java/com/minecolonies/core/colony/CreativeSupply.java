@@ -33,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 
 /**
@@ -115,18 +116,12 @@ public final class CreativeSupply
         final List<BuildingBuilder> huts = new ArrayList<>();
         for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
         {
-            if (building instanceof final BuildingBuilder hut && builderOf(hut) != null)
+            if (building instanceof final BuildingBuilder hut && !hut.getBuilders().isEmpty())
             {
                 huts.add(hut);
             }
         }
         return huts;
-    }
-
-    @Nullable
-    private static ICitizenData builderOf(final BuildingBuilder hut)
-    {
-        return hut.getModule(BuildingModules.BUILDER_WORK).getFirstCitizen();
     }
 
     /**
@@ -138,16 +133,15 @@ public final class CreativeSupply
      */
     public static boolean supply(@NotNull final BuildingBuilder hut, final boolean wholeProject)
     {
-        final ICitizenData builder = builderOf(hut);
-        if (builder == null || !WorldUtil.isBlockLoaded(hut.getColony().getWorld(), hut.getPosition()))
+        if (hut.getBuilders().isEmpty() || !WorldUtil.isBlockLoaded(hut.getColony().getWorld(), hut.getPosition()))
         {
             return true;
         }
 
-        boolean complete = supplyProject(hut, builder, wholeProject);
+        boolean complete = supplyProject(hut, wholeProject);
 
         final List<IRequest<?>> requests = new ArrayList<>(hut.getOpenRequests(-1));
-        requests.addAll(hut.getOpenRequests(builder.getId()));
+        hut.getBuilders().forEach(builder -> requests.addAll(hut.getOpenRequests(builder.getId())));
         for (final IRequest<?> request : requests)
         {
             complete &= create(hut, request) != Result.FULL;
@@ -158,50 +152,57 @@ public final class CreativeSupply
     /**
      * Fill the hut with materials for the project it works on.
      */
-    private static boolean supplyProject(final BuildingBuilder hut, final ICitizenData builder, final boolean wholeProject)
+    private static boolean supplyProject(final BuildingBuilder hut, final boolean wholeProject)
     {
         final BuildingResourcesModule module = hut.getModule(BuildingModules.BUILDING_RESOURCES);
-        final Map<String, Integer> needed = new HashMap<>();
+        // Of each item, what is in the hut and what each builder carries, without what an earlier batch uses up.
         final Map<String, Integer> present = new HashMap<>();
+        final Map<ICitizenData, Map<String, Integer>> carried = new HashMap<>();
+        final List<ICitizenData> builders = hut.getBuilders();
+        final int batches = builders.stream().mapToInt(builder -> module.getBuckets(builder).size()).max().orElse(0);
         boolean complete = true;
         boolean changed = false;
-        int batch = 0;
-        for (final BuilderBucket bucket : module.getBuckets())
+        for (int batch = 0; batch < (wholeProject ? batches : Math.min(batches, BATCHES_AHEAD)); batch++)
         {
-            if (!wholeProject && batch >= BATCHES_AHEAD)
+            for (final ICitizenData builder : builders)
             {
-                break;
-            }
-
-            for (final Map.Entry<String, Integer> entry : bucket.getResourceMap().entrySet())
-            {
-                final BuildingBuilderResource resource = module.getResourceFromIdentifier(entry.getKey());
-                if (resource == null)
+                final BuilderBucket bucket = module.getBuckets(builder).stream().skip(batch).findFirst().orElse(null);
+                if (bucket == null)
                 {
                     continue;
                 }
 
-                final ItemStack stack = resource.getItemStack();
-                final int missing = needed.merge(entry.getKey(), entry.getValue(), Integer::sum)
-                    - present.computeIfAbsent(entry.getKey(), key -> count(hut, builder, other -> ItemStackUtils.compareItemStacksIgnoreStackSize(other, stack)));
-                if (missing <= 0)
+                for (final Map.Entry<String, Integer> entry : bucket.getResourceMap().entrySet())
                 {
-                    continue;
-                }
+                    final BuildingBuilderResource resource = module.getResourceFromIdentifier(entry.getKey(), builder);
+                    if (resource == null)
+                    {
+                        continue;
+                    }
 
-                int amount = missing;
-                if (batch > 0)
-                {
-                    // The current batch may use every slot, the ones after it leave room for what the builder brings back.
-                    amount = Math.min(missing, Math.max(0, InventoryUtils.countEmptySlotsInBuilding(hut) - FREE_SLOTS) * stack.getMaxStackSize());
-                }
+                    final ItemStack stack = resource.getItemStack();
+                    final Predicate<ItemStack> matches = other -> ItemStackUtils.compareItemStacksIgnoreStackSize(other, stack);
+                    int missing = entry.getValue();
+                    missing -= take(carried.computeIfAbsent(builder, key -> new HashMap<>()), entry.getKey(), missing,
+                        () -> InventoryUtils.getItemCountInItemHandler(builder.getInventory(), matches));
+                    missing -= take(present, entry.getKey(), missing, () -> InventoryUtils.getCountFromBuilding(hut, matches));
+                    if (missing <= 0)
+                    {
+                        continue;
+                    }
 
-                final int added = amount <= 0 ? 0 : amount - InventoryUtils.transferItemStackToBuilding(hut, stack, amount);
-                present.merge(entry.getKey(), added, Integer::sum);
-                changed |= added > 0;
-                complete &= added == missing;
+                    int amount = missing;
+                    if (batch > 0)
+                    {
+                        // The current batches may use every slot, the ones after them leave room for what the builders bring back.
+                        amount = Math.min(missing, Math.max(0, InventoryUtils.countEmptySlotsInBuilding(hut) - FREE_SLOTS) * stack.getMaxStackSize());
+                    }
+
+                    final int added = amount <= 0 ? 0 : amount - InventoryUtils.transferItemStackToBuilding(hut, stack, amount);
+                    changed |= added > 0;
+                    complete &= added == missing;
+                }
             }
-            batch++;
         }
 
         if (changed)
@@ -211,9 +212,21 @@ public final class CreativeSupply
         return complete;
     }
 
-    private static int count(final BuildingBuilder hut, final ICitizenData builder, final Predicate<ItemStack> predicate)
+    /**
+     * Use up items that are there already.
+     *
+     * @param left   what is left of each item.
+     * @param key    the item.
+     * @param wanted how many to take.
+     * @param count  counts the item if that wasn't done yet.
+     * @return how many there were.
+     */
+    private static int take(final Map<String, Integer> left, final String key, final int wanted, final IntSupplier count)
     {
-        return InventoryUtils.getCountFromBuilding(hut, predicate) + InventoryUtils.getItemCountInItemHandler(builder.getInventory(), predicate);
+        final int available = left.computeIfAbsent(key, ignored -> count.getAsInt());
+        final int taken = Math.min(available, wanted);
+        left.put(key, available - taken);
+        return taken;
     }
 
     /**

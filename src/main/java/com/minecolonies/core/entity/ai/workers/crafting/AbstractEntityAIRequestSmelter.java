@@ -1,5 +1,6 @@
 package com.minecolonies.core.entity.ai.workers.crafting;
 
+import com.minecolonies.core.util.WorkShareUtils;
 import com.google.common.collect.ImmutableList;
 import com.google.common.reflect.TypeToken;
 import com.minecolonies.api.colony.interactionhandling.ChatPriority;
@@ -109,7 +110,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
             && InventoryUtils.hasBuildingEnoughElseCount(building, isCorrectFuel(possibleFuels), 1) < 1
             && !building.hasWorkerOpenRequestsOfType(worker.getCitizenData().getId(), TypeToken.of(StackList.class)))
         {
-            worker.getCitizenData().createRequestAsync(new StackList(possibleFuels, RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE, STACKSIZE * module.getFurnaces().size(), 1));
+            worker.getCitizenData().createRequestAsync(new StackList(possibleFuels, RequestSystemTranslationConstants.REQUESTS_TYPE_BURNABLE, STACKSIZE * getOwnFurnaces().size(), 1));
         }
 
         return false;
@@ -122,7 +123,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     {
         final int accelerationTicks = (worker.getCitizenData().getCitizenSkillHandler().getLevel(getModuleForJob().getSecondarySkill()) / 10) * 2;
         final Level world = building.getColony().getWorld();
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -148,7 +149,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         if (currentRecipeStorage != null && currentRecipeStorage.getIntermediate() == Blocks.FURNACE)
         {
             int count = 0;
-            for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+            for (final BlockPos pos : getOwnFurnaces())
             {
                 final BlockEntity entity = world.getBlockEntity(pos);
                 if (entity instanceof FurnaceBlockEntity furnaceBlockEntity)
@@ -437,7 +438,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
             return super.executeCraftingAction(toolSlot);
         }
 
-        if (building.getModule(FURNACE).getFurnaces().isEmpty())
+        if (getOwnFurnaces().isEmpty())
         {
             if (worker.getCitizenData() != null)
             {
@@ -509,7 +510,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     private BlockPos getEmptyFurnaceWithFuel()
     {
         final FurnaceUserModule module = building.getModule(FURNACE);
-        for (final BlockPos pos : module.getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof FurnaceBlockEntity furnaceBlockEntity)
@@ -531,7 +532,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
      */
     private BlockPos getFurnaceWithoutFuel()
     {
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof FurnaceBlockEntity furnace && !(((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) && furnace.getItem(FUEL_SLOT).isEmpty())
@@ -551,7 +552,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
      */
     private BlockPos getFurnaceToRetrieveOutputFrom()
     {
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof FurnaceBlockEntity furnace && (!(((com.minecolonies.fabric.mixin.entity.AbstractFurnaceBlockEntityInvoker) furnace).minecolonies$getLitTimeRemaining() > 0) || furnace.getItem(SMELTABLE_SLOT).isEmpty()))
@@ -581,7 +582,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
      */
     private BlockPos getFurnaceToRetrieveUnrelatedInputFrom()
     {
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof FurnaceBlockEntity furnace)
@@ -631,7 +632,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
      */
     private boolean areFurnacesLoaded()
     {
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             if (!WorldUtil.isBlockLoaded(world, pos))
             {
@@ -650,7 +651,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     {
         int count = 0;
         final Level world = building.getColony().getWorld();
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             if (WorldUtil.isBlockLoaded(world, pos))
             {
@@ -676,7 +677,7 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
         final int maxSkillFurnaces = (worker.getCitizenData().getCitizenSkillHandler().getLevel(getModuleForJob().getPrimarySkill()) / 10) + 1;
 
         int count = 0;
-        for (final BlockPos pos : building.getModule(FURNACE).getFurnaces())
+        for (final BlockPos pos : getOwnFurnaces())
         {
             final BlockEntity entity = world.getBlockEntity(pos);
             if (entity instanceof FurnaceBlockEntity furnace && !furnace.getItem(FUEL_SLOT).isEmpty())
@@ -757,5 +758,15 @@ public abstract class AbstractEntityAIRequestSmelter<J extends AbstractJobCrafte
     protected void recordSmeltingBuildingStats(final Component hoverName, final int count)
     {
         StatsUtil.trackStatByName(building, getSmeltingStatName(), hoverName, count);
+    }
+
+    /**
+     * Get the furnaces of this worker. Each worker of the hut has their own ones, else they would take each other's orders for leftovers.
+     *
+     * @return the positions.
+     */
+    private List<BlockPos> getOwnFurnaces()
+    {
+        return WorkShareUtils.ownShare(building.getModule(FURNACE).getFurnaces(), worker.getCitizenData());
     }
 }
